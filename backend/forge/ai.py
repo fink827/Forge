@@ -153,11 +153,18 @@ def catalog_text() -> str:
                 "from the vertical axis), mode:'add'|'cut', angle (≤360), cx, cy} · "
                 "{op:'linear_pattern', target (1-based index of an EARLIER hole/threaded_hole/pocket/slot/boss), "
                 "count, dx, dy, count2, dx2, dy2} · "
-                "{op:'shell', thickness, open:'top'|'bottom'|'none'} · "
+                "{op:'loft', sections:[{z, shape:'circle'|'rect', diameter | length+width, corner_radius, x, y}, …] "
+                "(2–8, z increasing), ruled, mode:'add'|'cut'} · "
+                "{op:'sweep', path:[[x,y,z],…] (2–32 points), path_type:'polyline'|'spline', bend_radius "
+                "(polyline corners), profile:'circle'|'rect', diameter, inner_diameter (tube), width, height, "
+                "mode:'add'|'cut'} · "
+                "{op:'shell', thickness, open:'top'|'bottom'|'both'|'none'} · "
                 "{op:'fillet'|'chamfer', edges:'vertical'|'top'|'bottom'|'all', size}. "
                 "Coordinates are mm on the top face, origin at the part centre. For turned/"
                 "axisymmetric parts (knobs, bushings, spools) set base_shape 'revolve' and make the "
-                "first feature a revolve with mode 'add' whose profile is the half cross-section.")
+                "first feature a revolve with mode 'add' whose profile is the half cross-section. For "
+                "tapers, ducts and rectangle↔circle transitions set base_shape 'loft' (first feature a "
+                "loft, mode 'add'); for bent tubes, handles and rails set base_shape 'sweep'.")
         lines.append("")
     lines.append("## materials\n" + ", ".join(f"`{k}` ({v['name']}, {v['density']} g/cm³)"
                                               for k, v in MATERIALS.items()))
@@ -184,13 +191,14 @@ need groove changes; adding mounting holes needs a bolt circle that fits between
 NEMA17 bolt square 31 mm, pilot Ø22 mm; NEMA23 47.14 mm, pilot Ø38.1 mm.
 - Use the `custom` template only when no specialised template fits and the part is a \
 prismatic block/cylinder/tube or an axisymmetric (revolved) body with holes, pockets, slots, \
-bosses, tapped (threaded) holes, revolved grooves, linear patterns, a shell, fillets or chamfers. For \
+bosses, tapped (threaded) holes, revolved grooves, lofts (tapers/transitions), sweeps (bent \
+tubes, channels), linear patterns, a shell, fillets or chamfers. For \
 custom, features_json must contain the COMPLETE feature list as a JSON array string; otherwise \
 use "".
 - Threads: ISO metric coarse threads are real geometry — bolts, threaded rods and nuts via \
 `threaded_fastener`, tapped holes via the custom `threaded_hole` op. Helical gears: set \
 `helix_angle` (spur_gear / gear_pair). Fine or non-metric threads are not supported.
-- If the request needs geometry FORGE cannot represent (lofts, sweeps, organic shapes, \
+- If the request needs geometry FORGE cannot represent (organic/freeform surfaces, \
 sheet-metal bends, multi-part mechanisms beyond the templates), use action `unsupported` and \
 explain precisely what is missing and the closest supported alternative. Never pretend.
 - Use `clarify` only when a critical dimension is truly ambiguous; otherwise assume and list \
@@ -575,7 +583,7 @@ class RuleInterpreter:
 
         # --- explicit "A x B x C" dimensions
         m = re.search(rf"{NUM}\s*(?:mm)?\s*x\s*{NUM}\s*(?:mm)?(?:\s*x\s*{NUM})?{UNIT}", t)
-        if m and re.match(r"\s*(?:\w+\s+)?(?:pocket|slot|cutout|recess|window)", t[m.end():]):
+        if m and re.match(r"\s*(?:\w+\s+)?(?:pocket|slot|cutout|recess|window|rect\w*|square|section|opening)", t[m.end():]):
             m = None  # "10 x 10 mm pocket" is a feature, not the part size
         if m:
             unit = m.group(4)
@@ -934,7 +942,84 @@ class RuleInterpreter:
                 s = _to_mm(float(m.group(1)), m.group(2))
                 setp("base_shape", "box"), setp("length", s), setp("width", s), setp("height", s)
                 t = t.replace(m.group(0), " ")
-            if re.search(r"\btube\b|pipe|spacer|bushing|\bid\b|inner diameter|inside diameter", t):
+            lofted = swept = False
+            # --- loft: "transition from a 40 x 20 mm rectangle to a 25 mm circle over 50 mm"
+            SEC = rf"(?:a\s+|an\s+)?(?:{NUM}\s*(?:mm)?\s*x\s*{NUM}{UNIT}\s*(?:rect\w*|square|section|opening)?|(?:ø\s*)?{NUM}{UNIT}\s*(?:circle|round|dia\w*|od)?\b)"
+            m = re.search(rf"from\s+(?P<a>{SEC})\s+(?:section\s+)?to\s+(?P<b>{SEC})\s*(?:section\s+)?,?\s*"
+                          rf"(?:over|across|in|and)?\s*(?P<h>\d+(?:\.\d+)?)\s*(?P<hu>mm|cm|in(?:ch(?:es)?)?\b)?\s*(?:tall|long|high|length)?", t)
+            if m and re.search(r"loft|transition|duct|adapter|taper|nozzle|reducer", t):
+                def sec(txt: str, z: float) -> dict:
+                    r = re.search(rf"{NUM}\s*(?:mm)?\s*x\s*{NUM}{UNIT}", txt)
+                    if r:
+                        return {"z": z, "shape": "rect", "length": _to_mm(float(r.group(1)), r.group(3)),
+                                "width": _to_mm(float(r.group(2)), r.group(3))}
+                    r = re.search(rf"{NUM}{UNIT}", txt)
+                    return {"z": z, "shape": "circle", "diameter": _to_mm(float(r.group(1)), r.group(2))}
+                hgt = _to_mm(float(m.group("h")), m.group("hu"))
+                feats = [f for f in feats if f.get("op") != "loft"] if action == "modify" else feats
+                feats.insert(0, {"op": "loft", "sections": [sec(m.group("a"), 0), sec(m.group("b"), hgt)],
+                                 "ruled": bool(re.search(r"straight|ruled|linear|taper|cone|conical", t))})
+                setp("base_shape", "loft")
+                lofted = True
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"(?:cone|conical|tapered\s+(?:cylinder|rod|peg|pin))\b", t)
+            if m and not lofted:
+                d1 = re.search(rf"{NUM}{UNIT}\s*(?:base|bottom)|(?:base|bottom)\s*(?:diameter\s*)?(?:of\s+)?{NUM}{UNIT}", t)
+                d2 = re.search(rf"{NUM}{UNIT}\s*(?:top|tip)|(?:top|tip)\s*(?:diameter\s*)?(?:of\s+)?{NUM}{UNIT}", t)
+                hm = re.search(rf"{NUM}{UNIT}\s*(?:tall|high|long)|(?:height|length)\s*(?:of\s+)?{NUM}{UNIT}", t)
+                if d1 and hm:
+                    g1, gh = [x for x in d1.groups() if x], [x for x in hm.groups() if x]
+                    g2 = [x for x in d2.groups() if x] if d2 else None
+                    top = _to_mm(float(g2[0]), g2[1] if len(g2) > 1 else None) if g2 else None
+                    if top is None:
+                        top = 0.2
+                        assumptions.append("Top diameter not given — cone tip blunted to Ø0.2 mm (a true point "
+                                           "can't be lofted or printed).")
+                    feats = [{"op": "loft", "ruled": True, "sections": [
+                        {"z": 0, "shape": "circle", "diameter": _to_mm(float(g1[0]), g1[1] if len(g1) > 1 else None)},
+                        {"z": _to_mm(float(gh[0]), gh[1] if len(gh) > 1 else None), "shape": "circle", "diameter": top}]}]
+                    setp("base_shape", "loft")
+                    lofted = True
+                    for mm_ in (d1, d2, hm):
+                        if mm_:
+                            t = t.replace(mm_.group(0), " ")
+            # --- sweep: "bent tube 8 mm OD, 6 mm ID, 90° bend, legs 40 and 50 mm, bend radius 15 mm"
+            if not lofted and re.search(r"\bbent\s+(?:tube|pipe|rod)|\belbow\b|\bbend\b|\bsweep|\bswept", t) \
+                    and re.search(r"tube|pipe|rod|elbow|sweep|swept", t):
+                od = re.search(rf"{NUM}{UNIT}\s*(?:od|outer diameter|outside diameter|diameter|dia\b|tube|pipe|rod)", t)
+                idm = re.search(rf"{NUM}{UNIT}\s*(?:id|inner diameter|inside diameter|bore)\b", t)
+                legs = re.search(rf"legs?\s*(?:of\s+)?{NUM}{UNIT}\s*(?:and|x|by|,)\s*{NUM}{UNIT}", t)
+                br = re.search(rf"{NUM}{UNIT}\s*bend radius|bend radius\s*(?:of\s+)?{NUM}{UNIT}", t)
+                ang = re.search(rf"{NUM}\s*(?:°|deg(?:ree)?s?)\s*bend", t)
+                D = _to_mm(float(od.group(1)), od.group(2)) if od else 10.0
+                if not od:
+                    assumptions.append("Tube diameter not given — used Ø10 mm.")
+                L1, L2 = ((_to_mm(float(legs.group(1)), legs.group(2)), _to_mm(float(legs.group(3)), legs.group(4)))
+                          if legs else (40.0, 40.0))
+                if not legs:
+                    assumptions.append("Leg lengths not given — used 40 mm each.")
+                if br:
+                    g = [x for x in br.groups() if x]
+                    R = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                else:
+                    R = round(max(1.5 * D, D / 2 + 1), 1)
+                    assumptions.append(f"Bend radius not given — used {R:g} mm (1.5 × tube diameter).")
+                a_deg = float(ang.group(1)) if ang else 90.0
+                a = math.radians(a_deg)
+                feat = {"op": "sweep", "path": [[0, 0, 0], [0, 0, L1],
+                                                [round(L2 * math.sin(a), 4), 0, round(L1 + L2 * math.cos(a), 4)]],
+                        "bend_radius": R, "profile": "circle", "diameter": D}
+                if idm:
+                    feat["inner_diameter"] = _to_mm(float(idm.group(1)), idm.group(2))
+                feats = [feat]
+                setp("base_shape", "sweep")
+                swept = True
+                for mm_ in (od, idm, legs, br, ang):
+                    if mm_:
+                        t = t.replace(mm_.group(0), " ")
+            if lofted or swept:
+                pass
+            elif re.search(r"\btube\b|pipe|spacer|bushing|\bid\b|inner diameter|inside diameter", t):
                 setp("base_shape", "tube")
             elif re.search(r"cylinder|\bdis[ck]\b|puck|standoff|washer|\brod\b|dowel|\bpeg\b|round bar", t):
                 setp("base_shape", "cylinder")
@@ -1003,10 +1088,13 @@ class RuleInterpreter:
                           rf"|{NUM}{UNIT}\s*(?:thick\s*)?walls?", t) if re.search(r"hollow|shell", t) else None
             if m:
                 g = [x for x in m.groups() if x]
-                opening = "none" if re.search(r"closed|sealed", t) else "bottom" if "bottom" in t else "top"
+                opening = ("none" if re.search(r"closed|sealed", t) else
+                           "both" if re.search(r"both ends|open[\s-]ended|both sides|\bduct\b", t) else
+                           "bottom" if "bottom" in t else "top")
                 feats.append({"op": "shell", "thickness": _to_mm(float(g[0]), g[1] if len(g) > 1 else None),
                               "open": opening})
-                assumptions.append(f"Shell leaves the {opening} face open." if opening != "none"
+                assumptions.append("Shell leaves both end faces open." if opening == "both" else
+                                   f"Shell leaves the {opening} face open." if opening != "none"
                                    else "Closed shell: the part has an internal void.")
                 t = t.replace(m.group(0), " ")
             updates["__features__"] = feats

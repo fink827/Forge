@@ -1,10 +1,17 @@
 """Timing-belt pulley (GT2 2 mm, HTD 3M, HTD 5M) with flanges, hub, bore and set screws.
 
 Pitch geometry is exact for the belt standard: pitch diameter PD = z·p/π and outside diameter
-OD = PD − 2·PLD, where PLD is the belt's pitch-line differential. The groove itself is an
-approximation: a groove with a semicircular bottom and straight flanks opening at FLANK_DEG,
-sized from the belt's nominal tooth height and tip radius. It is NOT the manufacturers' proprietary curvilinear
-profile, and FORGE says so in the checks — print a test pulley before relying on it.
+OD = PD − 2·PLD, where PLD is the belt's pitch-line differential.
+
+Grooves:
+- GT2: the community-measured groove used by droftarts' parametric pulley generator
+  (Thingiverse 16627; same points in paulius-zubavicius/pulleys-profile-generator,
+  ProfileGT22.java): depth 0.764 mm, 1.494 mm wide at the OD, interpolated by a spline. Measured
+  from real belts, widely printed — but not Gates' proprietary PowerGrip GT2 data.
+- HTD 3M/5M: round-bottom groove with straight flanks opening at FLANK_DEG, sized from the belt's
+  nominal tooth height and tip radius (5M: tooth height 2.08 mm, tip radius ≈ 1.5 mm, matching the
+  SDP-SI belt data quoted in public CAD guides). ISO 13050 groove data wasn't available, so this
+  is an approximation and the checks say so.
 """
 from __future__ import annotations
 
@@ -19,8 +26,15 @@ from .base import Check, Component, FeatureNode, History, Param, Template, bore_
 # bottom radius, typical minimum groove count for normal belt life (rule of thumb)
 FLANK_DEG = 20.0  # half-angle of the groove flanks (belt teeth are tapered)
 
+# GT2 groove half-profile (x across the groove, y depth below the OD, mm), from the measured
+# polygon in droftarts' parametric pulley / ProfileGT22.java; mirrored about x = 0.
+GT2_HALF = [(0.747183, 0.0), (0.647876, 0.037218), (0.598311, 0.130528), (0.578556, 0.238423),
+            (0.547158, 0.343077), (0.504649, 0.443762), (0.451556, 0.53975), (0.358229, 0.636924),
+            (0.2484, 0.707276), (0.127259, 0.750044), (0.0, 0.76447)]
+
 PROFILES: dict[str, dict[str, float]] = {
-    "gt2": {"label": "GT2 2 mm", "p": 2.0, "pld": 0.254, "depth": 0.76, "r": 0.555, "z_min": 12},
+    "gt2": {"label": "GT2 2 mm", "p": 2.0, "pld": 0.254, "depth": 0.764, "r": 0.555, "z_min": 12,
+            "measured_w": 1.494},
     "htd3m": {"label": "HTD 3M", "p": 3.0, "pld": 0.381, "depth": 1.22, "r": 0.9, "z_min": 10},
     "htd5m": {"label": "HTD 5M", "p": 5.0, "pld": 0.5715, "depth": 2.08, "r": 1.5, "z_min": 14},
 }
@@ -80,11 +94,10 @@ class TimingPulleyTemplate(Template):
         tw = p["belt_width"] + p["width_clearance"]
         ft = p["flange_thickness"] if p["flanges"] else 0.0
         hub = p["hub_length"] if p["hub_diameter"] > 0 else 0.0
+        gw = pr.get("measured_w") or (2 * pr["r"] + 2 * (pr["depth"] - pr["r"]) * math.tan(math.radians(FLANK_DEG)))
         return {**pr, "pd": pd, "od": od, "root": root, "tw": tw, "ft": ft, "hub": hub,
                 "fd": od + 2 * p["flange_height"], "bore": p["bore_diameter"] + p["bore_clearance"],
-                "groove_w": 2 * pr["r"] + 2 * (pr["depth"] - pr["r"]) * math.tan(math.radians(FLANK_DEG)),
-                "land": pr["p"] * od / pd - 2 * pr["r"]
-                - 2 * (pr["depth"] - pr["r"]) * math.tan(math.radians(FLANK_DEG))}
+                "groove_w": gw, "land": pr["p"] * od / pd - gw}
 
     def validate(self, p: dict[str, Any]) -> list[str]:
         e: list[str] = []
@@ -118,13 +131,26 @@ class TimingPulleyTemplate(Template):
 
         # Groove cutter: semicircular bottom at the groove depth, tangent-ish straight flanks
         # opening at FLANK_DEG out past the OD.
-        r, depth = g["r"], g["depth"]
-        rc = g["od"] / 2 - depth + r  # centre of the bottom radius
-        x1 = g["od"] / 2 + 1
-        w1 = r + (x1 - rc) * math.tan(math.radians(FLANK_DEG))
         wp = cq.Workplane("XY").workplane(offset=z_teeth - 0.5)
-        cutter = (wp.center(rc, 0).circle(r).extrude(tw + 1)
-                  .union(wp.polyline([(rc, -r), (x1, -w1), (x1, w1), (rc, r)]).close().extrude(tw + 1))).val()
+        R = g["od"] / 2
+        if p["profile"] == "gt2":  # measured profile: radial = R − depth, tangential = x
+            half = [cq.Vector(R - y, x, z_teeth - 0.5) for x, y in GT2_HALF]
+            pts = half + [cq.Vector(v.x, -v.y, v.z) for v in reversed(half[:-1])]
+            out = R + 0.5
+            wire = cq.Wire.assembleEdges([
+                cq.Edge.makeLine(cq.Vector(out, pts[0].y, pts[0].z), pts[0]),
+                cq.Edge.makeSpline(pts),
+                cq.Edge.makeLine(pts[-1], cq.Vector(out, pts[-1].y, pts[-1].z)),
+                cq.Edge.makeLine(cq.Vector(out, pts[-1].y, pts[-1].z), cq.Vector(out, pts[0].y, pts[0].z)),
+            ])
+            cutter = cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(0, 0, tw + 1))
+        else:  # HTD approximation: semicircular bottom, straight flanks opening at FLANK_DEG
+            r, depth = g["r"], g["depth"]
+            rc = R - depth + r  # centre of the bottom radius
+            x1 = R + 1
+            w1 = r + (x1 - rc) * math.tan(math.radians(FLANK_DEG))
+            cutter = (wp.center(rc, 0).circle(r).extrude(tw + 1)
+                      .union(wp.polyline([(rc, -r), (x1, -w1), (x1, w1), (rc, r)]).close().extrude(tw + 1))).val()
         tools = [cutter.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 360.0 * (k + 0.5) / p["teeth"])
                  for k in range(p["teeth"])]  # lands centred on ±X
         body = h("Belt grooves", body.cut(cq.Workplane("XY").add(cq.Compound.makeCompound(tools))))
@@ -157,7 +183,9 @@ class TimingPulleyTemplate(Template):
             FeatureNode("Toothed rim", "extrude", f"OD Ø{g['od']:.3f} × {g['tw']:g} mm",
                         ["profile", "teeth", "belt_width", "width_clearance"]),
             FeatureNode("Belt grooves", "circular pattern",
-                        f"{p['teeth']} × {g['label']} groove, depth {g['depth']:g}, R{g['r']:g}, {FLANK_DEG:g}° flanks",
+                        (f"{p['teeth']} × measured GT2 groove, depth {g['depth']:g}, {g['groove_w']:g} wide at OD"
+                         if p["profile"] == "gt2" else
+                         f"{p['teeth']} × {g['label']} groove, depth {g['depth']:g}, R{g['r']:g}, {FLANK_DEG:g}° flanks"),
                         ["profile", "teeth"]),
             FeatureNode("Flanges", "extrude", f"Ø{g['fd']:.2f} × {p['flange_thickness']:g} mm, both sides",
                         ["flanges", "flange_height", "flange_thickness"], p["flanges"]),
@@ -176,11 +204,17 @@ class TimingPulleyTemplate(Template):
             Check("pitch", "Pitch / outside diameter", "info",
                   f"PD Ø{g['pd']:.3f} mm, OD Ø{g['od']:.3f} mm for {p['teeth']} × {g['p']:g} mm pitch "
                   f"({g['label']}, PLD {g['pld']:g} mm)", "PD = z·p/π;  OD = PD − 2·PLD", "geometric"),
-            Check("profile", "Groove profile is approximate", "info",
-                  f"Round-bottom groove (R{g['r']:g}, depth {g['depth']:g} mm, {FLANK_DEG:g}° flanks) sized "
-                  "from the belt's nominal tooth; "
-                  "not the proprietary curvilinear profile. Pitch and OD are exact — print a test "
-                  "pulley and check belt engagement before production.", "", "rule"),
+            (Check("profile", "Groove profile is community-measured", "info",
+                   "GT2 groove from the measured profile used by droftarts' parametric pulley "
+                   f"(depth {g['depth']:g} mm, {g['groove_w']:g} mm wide at the OD) — fitted to real belts, "
+                   "not Gates' proprietary data. Pitch and OD are exact — print a test pulley and check "
+                   "belt engagement before production.", "", "rule")
+             if p["profile"] == "gt2" else
+             Check("profile", "Groove profile is approximate", "info",
+                   f"Round-bottom groove (R{g['r']:g}, depth {g['depth']:g} mm, {FLANK_DEG:g}° flanks) sized "
+                   "from the belt's nominal tooth; "
+                   "not the ISO 13050 curvilinear profile. Pitch and OD are exact — print a test "
+                   "pulley and check belt engagement before production.", "", "rule")),
             Check("teeth", "Groove count",
                   "pass" if p["teeth"] >= g["z_min"] else "warn",
                   f"{p['teeth']} grooves (rule of thumb ≥ {g['z_min']:g} for {g['label']}; fewer increases "

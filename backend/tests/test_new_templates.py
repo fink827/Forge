@@ -1,6 +1,7 @@
 """Timing-belt pulley and bearing housing: geometry vs. standards, validation, exports, parser."""
 import math
 
+import cadquery as cq
 import pytest
 
 from forge.ai import RuleInterpreter
@@ -27,11 +28,21 @@ def test_pulley_outside_diameter_matches_belt_standard(profile, teeth, bore, hub
     od = teeth * pr["p"] / math.pi - 2 * pr["pld"]
     radii = cyl_radii(b)
     assert any(abs(r - od / 2) < 1e-4 for r in radii)  # face info is rounded to 1e-4, (od / 2, sorted(set(radii)))
-    # one groove-bottom face per tooth, at the nominal groove depth
     faces = b["components"][0]["mesh"]["faces"]
-    bottoms = [f for f in faces if f.get("radius") == pytest.approx(pr["r"], abs=1e-6)]
-    assert len(bottoms) == teeth
-    assert all(f["feature"] == "Belt grooves" for f in bottoms)
+    if profile == "gt2":  # one measured-profile spline face per groove, exactly 0.764 mm deep
+        grooves = [f for f in faces if f["feature"] == "Belt grooves" and f["type"] != "CYLINDER"]
+        assert len(grooves) == teeth
+        from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+        _, comps = build_components(spec("timing_pulley", profile=profile, teeth=teeth, bore_diameter=bore,
+                                         hub_diameter=hub))
+        axis = cq.Edge.makeLine(cq.Vector(0, 0, -50), cq.Vector(0, 0, 50))
+        groove_faces = [fc for fc in comps[0].shape.Faces() if fc.geomType() not in ("CYLINDER", "PLANE")]
+        d = min(BRepExtrema_DistShapeShape(axis.wrapped, fc.wrapped).Value() for fc in groove_faces)
+        assert d == pytest.approx(od / 2 - 0.76447, abs=1e-6)
+    else:  # one groove-bottom face per tooth, at the nominal groove radius
+        bottoms = [f for f in faces if f.get("radius") == pytest.approx(pr["r"], abs=1e-6)]
+        assert len(bottoms) == teeth
+        assert all(f["feature"] == "Belt grooves" for f in bottoms)
     assert b["analysis"]["derived"]["Belt travel per rev"] == f"{teeth * pr['p']:g} mm"
 
 
@@ -59,8 +70,12 @@ def test_pulley_validation(params, needle):
 def test_pulley_flags_thin_lands_honestly():
     b = build_design(default_spec("timing_pulley"))
     checks = {c["id"]: c for c in b["analysis"]["checks"]}
-    assert checks["profile"]["status"] == "info" and "not the proprietary" in checks["profile"]["detail"]
-    assert checks["land"]["status"] == "warn"  # 0.66 mm < 0.8 mm FDM guideline
+    assert checks["profile"]["status"] == "info" and "not Gates' proprietary data" in checks["profile"]["detail"]
+    # measured GT2 groove is 1.494 mm wide at the OD: land = 2·OD/PD − 1.494 ≈ 0.43 mm < 0.5 mm
+    assert checks["land"]["status"] == "fail" and checks["land"]["detail"].startswith("0.43 mm")
+    htd = {c["id"]: c for c in build_design(spec("timing_pulley", profile="htd5m", teeth=24, bore_diameter=8,
+                                                   hub_diameter=22))["analysis"]["checks"]}
+    assert "not the ISO 13050" in htd["profile"]["detail"]
     assert b["analysis"]["wall_thickness"]["min"] < 0.8  # the ray-cast agrees
 
 

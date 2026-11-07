@@ -26,7 +26,7 @@ from .templates import TEMPLATES
 
 log = logging.getLogger("forge.ai")
 
-Action = Literal["create", "modify", "unsupported", "clarify", "answer", "simulate"]
+Action = Literal["create", "modify", "unsupported", "clarify", "answer", "simulate", "optimize"]
 
 
 class ParamUpdate(BaseModel):
@@ -44,7 +44,8 @@ class DesignAction(BaseModel):
     explanation: str = ""
     assumptions: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
-    load_n: float = 0.0  # for `simulate`: the load to check, in newtons
+    load_n: float = 0.0  # for `simulate` / `optimize`: the load, in newtons
+    target_sf: float = 0.0  # for `optimize`: required safety factor (default 2)
 
 
 @dataclass
@@ -208,9 +209,12 @@ assumptions. Use `answer` for questions about the current design that need no ch
 is, or for a stress/FEA check: set `load_n` to the load in newtons (kg × 9.81, lbf × 4.448; \
 50 if unstated, and say so in assumptions) and template "none". FORGE then runs a real \
 linear-static FEA with suggested supports; never guess the outcome yourself.
+- Use `optimize` when the user wants the part as light/thin as possible while still carrying a \
+load ("lightest bracket that holds 5 kg with a safety factor of 2"): set `load_n` and \
+`target_sf` (2 if unstated). FORGE sizes the part's main thickness with repeated FEA.
 - `explanation`: 1–3 sentences, engineer-to-engineer, describing what you set and why.
 - `template`: the template id, or "none" for unsupported/clarify/answer/simulate.
-- `load_n`: 0 unless the action is `simulate`.
+- `load_n`: 0 unless the action is `simulate` or `optimize`; `target_sf`: 0 unless `optimize`.
 - `material`: a material id or "" to keep the current/default one.
 
 # Template catalog
@@ -222,10 +226,11 @@ def action_schema() -> dict:
         "type": "object",
         "additionalProperties": False,
         "required": ["action", "template", "name", "material", "param_updates", "features_json",
-                     "explanation", "assumptions", "warnings", "load_n"],
+                     "explanation", "assumptions", "warnings", "load_n", "target_sf"],
         "properties": {
-            "action": {"type": "string", "enum": ["create", "modify", "unsupported", "clarify", "answer", "simulate"]},
+            "action": {"type": "string", "enum": ["create", "modify", "unsupported", "clarify", "answer", "simulate", "optimize"]},
             "load_n": {"type": "number"},
+            "target_sf": {"type": "number"},
             "template": {"type": "string", "enum": list(TEMPLATES) + ["none"]},
             "name": {"type": "string"},
             "material": {"type": "string", "enum": list(MATERIALS) + [""]},
@@ -540,7 +545,9 @@ class RuleInterpreter:
     @staticmethod
     def _simulate(t: str, current: dict | None) -> "Interpretation | None":
         """'Will it hold 5 kg?', 'run a stress test with 200 N', 'is it strong enough for 20 lb?'"""
-        if not re.search(r"\b(simulat\w*|fea\b|finite[\s-]element|stress (?:test|analysis|check)|load test|"
+        opt = re.search(r"\b(as (?:light|thin|small) as possible|lightest|thinnest|minimi[sz]e (?:the )?(?:mass|weight|material)|"
+                        r"optimi[sz]e|size (?:it|the \w+)\s+(?:for|to)|save (?:material|weight))", t)
+        if not opt and not re.search(r"\b(simulat\w*|fea\b|finite[\s-]element|stress (?:test|analysis|check)|load test|"
                          r"(?:will|can|could|does|would) (?:it|this|the \w+) (?:hold|take|support|carry|handle|survive)|"
                          r"strong enough|how (?:much|many) (?:load|weight|force|kg|newtons?)|how strong)", t):
             return None
@@ -557,6 +564,16 @@ class RuleInterpreter:
             load = 50.0
             assumptions.append("Load not given — checked 50 N (≈ 5.1 kg).")
         kg = load / 9.81
+        if opt:
+            ms = re.search(r"(?:safety factor|factor of safety|sf|fos)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)", t)
+            sf = float(ms.group(1)) if ms else 2.0
+            if not ms:
+                assumptions.append("Safety factor not given — sized for 2.")
+            return Interpretation(DesignAction(
+                action="optimize", load_n=round(load, 3), target_sf=sf, assumptions=assumptions,
+                explanation=(f"Sizing the part for {load:.0f} N (≈ {kg:.1f} kg) at a safety factor of {sf:g}: "
+                             "repeated finite-element runs find the lightest thickness that still passes.")),
+                None, engine="rules")
         return Interpretation(DesignAction(
             action="simulate", load_n=round(load, 3), assumptions=assumptions,
             explanation=(f"Running a linear-static finite-element analysis with {load:.0f} N (≈ {kg:.1f} kg) "

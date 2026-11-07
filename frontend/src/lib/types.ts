@@ -75,7 +75,7 @@ export interface Message {
   meta: {
     engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
     errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
-    load_n?: number;
+    load_n?: number; target_sf?: number;
   } | null;
   created_at: number;
   pending?: boolean;
@@ -104,6 +104,7 @@ export interface FeaResult {
   material: { id: string; name: string; e_mpa: number; nu: number; strength_mpa: number; strength_kind: "yield" | "tensile" };
   mesh: { vertices: number; elements: number; dofs: number; element: string; size_mm: number };
   results: {
+    volume_mm3: number; mass_g: number;
     max_von_mises_mpa: number; p99_von_mises_mpa: number; max_displacement_mm: number;
     safety_factor: number; safety_factor_p99: number; reaction_n: number[]; applied_n: number[];
     equilibrium_error: number;
@@ -112,4 +113,10 @@ export interface FeaResult {
   deform_scale: number;
   notes: string[];
   timing_ms: { mesh: number; solve: number; total: number };
+}
+
+export interface OptimizeEval { value: number; valid: boolean; sf?: number; mass_g?: number; max_disp_mm?: number; quality?: string; setup?: string; unit_hint?: string }
+export interface OptimizeResult {
+  param: string; label: string; unit: string; from: number; to: number; target_sf: number; load_n: number;
+  final: OptimizeEval; start: OptimizeEval; mass_change_pct: number; evaluations: OptimizeEval[]; spec: Spec; setup: string;
 }

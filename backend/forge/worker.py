@@ -33,6 +33,12 @@ def _job(kind: str, args: tuple) -> tuple[str, Any]:
         if kind == "fea":
             from . import fea
             return "ok", fea.run_fea(*args)
+        if kind == "fea_suggest":
+            from . import fea
+            return "ok", fea.suggest(*args)
+        if kind == "optimize":
+            from . import fea
+            return "ok", fea.optimize(*args)
         if kind == "warm":
             import cadquery  # noqa: F401
             return "ok", True

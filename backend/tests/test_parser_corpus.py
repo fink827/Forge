@@ -176,6 +176,6 @@ def test_every_ui_suggestion_chip_works_offline(tid, chip):
         cur["params"]["base_shape"] = "box"
     res = R.interpret(chip, cur)
     a = res.action
-    assert a.action in ("modify", "simulate"), (chip, a.action, a.explanation)
+    assert a.action in ("modify", "simulate", "optimize"), (chip, a.action, a.explanation)
     if a.action == "modify":
         assert res.changes and not res.errors, (chip, res.errors, a.explanation)

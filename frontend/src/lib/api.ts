@@ -1,4 +1,4 @@
-import type { Build, FeaLoad, FeaResult, Health, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, FeaLoad, FeaResult, Health, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -64,6 +64,8 @@ export const api = {
   validate: (spec: Spec) => post<{ ok: boolean; errors?: string[] }>("/validate", { spec }),
   drawing: (spec: Spec) => post<Views>("/drawing", { spec }),
   note: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "fea" }),
+  feaSuggest: (spec: Spec) => post<{ component: string; fixtures: number[]; load_faces: number[]; direction: [number, number, number] | "normal"; description: string }>("/fea/suggest", { spec }),
+  optimize: (body: { spec: Spec; load_n: number; target_sf: number; param?: string }) => post<OptimizeResult>("/optimize", body),
   fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string }) =>
     post<FeaResult>("/fea", body),
   projects: () => req<ProjectSummary[]>("/projects"),

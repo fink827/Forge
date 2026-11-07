@@ -148,3 +148,49 @@ def _chat_and_note(client):
     assert n.status_code == 200 and n.json()["reply"]["meta"]["engine"] == "fea"
     other = client.post(f"/api/projects/{p['id']}/notes", json={"content": "x"}, headers={"X-Forge-Client": "fea11111-1111-2222-3333-444444444444"})
     assert other.status_code == 404  # workspace isolation
+
+
+# ----------------------------------------------------------------------------- presets & sizing
+from forge.fea import optimize, suggest  # noqa: E402
+
+
+def test_presets_use_holes_and_pockets():
+    g = suggest(default_spec("bracket"))
+    _, (c, *_) = build_components(default_spec("bracket"))
+    fs = c.shape.Faces()
+    assert all(fs[i].geomType() == "CYLINDER" for i in g["fixtures"])  # the wall bolt holes
+    assert "upright holes" in g["description"] and g["direction"] == [0.0, 0.0, -1.0]
+    hb = default_spec("bearing_housing")
+    g = suggest(hb)
+    _, (c, *_) = build_components(hb)
+    pocket = c.shape.Faces()[g["load_faces"][0]]
+    assert pocket.geomType() == "CYLINDER" and "pocket" in g["description"]
+    g = suggest(default_spec("mounting_plate"))
+    assert len(g["fixtures"]) == 4 and "outermost holes" in g["description"]
+
+
+def test_optimizer_finds_lightest_passing_thickness():
+    r = optimize(default_spec("bracket"), 49.05, 2.0)
+    assert r["param"] == "thickness" and r["to"] < r["from"]
+    assert r["final"]["quality"] == "normal" and r["final"]["sf"] >= 2.0
+    assert r["mass_change_pct"] < -20
+    # minimal to the 0.1 mm grid: a size less than 0.2 mm thinner already failed on the coarse mesh
+    coarse = {e["value"]: e["sf"] for e in r["evaluations"] if e.get("valid") and e["quality"] == "coarse"}
+    assert any(sf < 2.0 and v > r["to"] - 0.2 for v, sf in coarse.items())
+    sfs = [coarse[v] for v in sorted(coarse)]
+    assert sfs == sorted(sfs)  # stress falls monotonically with thickness
+
+
+def test_optimizer_reports_impossible_loads():
+    with pytest.raises(DesignError) as e:
+        optimize(default_spec("bracket"), 20000, 2.0)
+    assert "stays below" in str(e.value)
+    with pytest.raises(DesignError):
+        optimize(default_spec("spur_gear"), 50, 2.0)
+
+
+def test_parser_optimize_intent():
+    from forge.ai import RuleInterpreter
+    a = RuleInterpreter().interpret("Make it as light as possible while still holding 5 kg with a safety factor of 2.5",
+                                    default_spec("bracket")).action
+    assert (a.action, a.load_n, a.target_sf) == ("optimize", pytest.approx(49.05), 2.5)

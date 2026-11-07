@@ -274,6 +274,24 @@ class FeaRequest(BaseModel):
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
 
 
+@app.post("/api/fea/suggest")
+async def fea_suggest(req: BuildRequest):
+    return await POOL.run("fea_suggest", _validate_spec(req.spec))
+
+
+class OptimizeRequest(BaseModel):
+    spec: dict[str, Any]
+    load_n: float = Field(gt=0, le=1e6)
+    target_sf: float = Field(default=2.0, ge=1, le=20)
+    param: str | None = Field(default=None, max_length=40)
+
+
+@app.post("/api/optimize")
+async def optimize(req: OptimizeRequest):
+    return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param,
+                          timeout=max(TIMEOUT_S, 240))
+
+
 @app.post("/api/fea")
 async def fea(req: FeaRequest):
     for ld in req.loads:
@@ -444,8 +462,10 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
                                            "server" if res.engine == "llm" else None),
                             "assumptions": act.assumptions, "warnings": act.warnings,
                             "attempts": res.attempts}
-    if act.action == "simulate":
+    if act.action in ("simulate", "optimize"):
         meta["load_n"] = act.load_n
+    if act.action == "optimize":
+        meta["target_sf"] = act.target_sf
     build = None
     version = None
     if res.spec is not None:

@@ -246,3 +246,20 @@ test("guided demo tour drives the real app end to end", async ({ page }) => {
   await expect(page.getByTestId("motion-rpm")).toContainText("Driven pulley 10 rpm", { timeout: 60_000 });
   await expect(cap).toContainText("Your turn", { timeout: 30_000 });
 });
+
+test("sizing from plain language: lightest bracket for 5 kg at SF 2, saved as a new version", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  const box = page.getByPlaceholder(/Describe a change/);
+  await box.fill("Make it as light as possible while still holding 5 kg with a safety factor of 2");
+  await box.press("Enter");
+  await expect(page.getByTestId("opt-result")).toBeVisible({ timeout: 200_000 });
+  await expect(page.getByTestId("opt-result")).toContainText(/Thickness 4 → 2\.\d mm/);
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 90_000 });
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByText(/finite-element runs:/)).toBeVisible();
+});

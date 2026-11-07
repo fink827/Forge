@@ -1,6 +1,7 @@
 "use client";
 import clsx from "clsx";
-import { Anchor, ArrowDownToLine, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
+import { useState } from "react";
+import { Anchor, ArrowDownToLine, Feather, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
 import { useForge } from "@/lib/store";
 import type { LoadDir } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
@@ -12,6 +13,9 @@ const DIRS: { label: string; v: LoadDir }[] = [
   { label: "+X", v: [1, 0, 0] }, { label: "−X", v: [-1, 0, 0] },
   { label: "+Y", v: [0, 1, 0] }, { label: "−Y", v: [0, -1, 0] },
 ];
+const SIZABLE = ["bracket", "mounting_plate", "bearing_housing", "enclosure", "custom"];
+const SIZABLE_LABEL: Record<string, string> = { bracket: "thickness", mounting_plate: "thickness", bearing_housing: "wall",
+                                                enclosure: "wall", custom: "height" };
 const dirKey = (d: LoadDir) => (d === "normal" ? "normal" : d.join(","));
 
 function sfTone(sf: number) {
@@ -50,7 +54,8 @@ export function FeaLegend() {
 }
 
 export default function SimulatePanel() {
-  const { build, sim, setSim, runSim, autoSim, health, units } = useForge();
+  const { build, sim, setSim, runSim, autoSim, health, units, project, optimizeFromChat, busy } = useForge();
+  const [targetSf, setTargetSf] = useState(2);
   if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
   if (health && health.fea === false) {
     return <div className="p-4 text-[12px] text-slate-400">FEA isn&apos;t available on this server (the gmsh mesher isn&apos;t installed for its platform).</div>;
@@ -87,6 +92,9 @@ export default function SimulatePanel() {
         <PickBtn mode="fixture" icon={Anchor} label="Fixed faces" count={sim.fixtures.length} tone="text-emerald-400" />
         <PickBtn mode="load" icon={ArrowDownToLine} label="Loaded faces" count={sim.load.faces.length} tone="text-orange-400" />
       </div>
+      {sim.setupText && !sim.pick && (
+        <div className="mt-1.5 text-[11px] leading-snug text-slate-500">Suggested: {sim.setupText}</div>
+      )}
       {sim.pick && (
         <div className="mt-1.5 flex items-center gap-1.5 rounded-md bg-sky-500/10 px-2 py-1.5 text-[11px] text-sky-200 ring-1 ring-sky-500/20">
           <MousePointerClick size={12} />Click faces in the viewport to {sim.pick === "fixture" ? "fix" : "load"} them (click again to remove).
@@ -172,6 +180,45 @@ export default function SimulatePanel() {
           <ul className="mt-2 space-y-1 text-[11px] leading-snug text-slate-400">
             {r.notes.map((n) => <li key={n} className="flex gap-1.5"><span className="text-slate-600">•</span>{n}</li>)}
           </ul>
+        </div>
+      )}
+      {SIZABLE.includes(build.spec.template) && (
+        <div className="mt-5 rounded-lg bg-white/[0.02] p-2.5 ring-1 ring-white/[0.06]">
+          <h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">3 · Size it for this load</h4>
+          <p className="mt-1 text-[11px] leading-snug text-slate-500">
+            Finds the lightest {SIZABLE_LABEL[build.spec.template]} that still reaches the safety factor under {sim.load.force_n} N,
+            with repeated FEA (bisection, confirmed on the normal mesh), and saves it as a new version.
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <label className="text-[10.5px] text-slate-500">Safety factor
+              <input type="number" min={1} max={20} step={0.1} value={targetSf} onChange={(e) => setTargetSf(Number(e.target.value))}
+                className="ml-1.5 w-16 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10" />
+            </label>
+            <button disabled={!project || !!busy || sim.opt?.running || !(sim.load.force_n > 0)}
+              onClick={() => project && optimizeFromChat(project.id, sim.load.force_n, targetSf)}
+              className="ml-auto flex items-center gap-1.5 rounded-md bg-white/[0.06] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-40">
+              {sim.opt?.running ? <><Loader2 size={12} className="animate-spin" />Sizing… <Elapsed /></> : <><Feather size={12} />Optimise</>}
+            </button>
+          </div>
+          {sim.opt?.error && <div className="mt-2 text-[11px] text-red-300">{sim.opt.error}</div>}
+          {sim.opt?.result && (
+            <div className="mt-2" data-testid="opt-result">
+              <div className="text-[11.5px] text-emerald-300">
+                {sim.opt.result.label} {sim.opt.result.from} → {sim.opt.result.to} {sim.opt.result.unit} ·
+                mass {sim.opt.result.mass_change_pct.toFixed(1)} % · SF {sim.opt.result.final.sf!.toFixed(2)}
+              </div>
+              <table className="mt-1 w-full font-mono text-[10.5px] text-slate-400">
+                <tbody>
+                  {sim.opt.result.evaluations.filter((e) => e.valid).map((e, i) => (
+                    <tr key={i} className={e.sf! >= sim.opt!.result!.target_sf ? "" : "text-slate-600"}>
+                      <td>{e.value} {sim.opt!.result!.unit}</td><td className="text-right">SF {e.sf!.toFixed(2)}</td>
+                      <td className="text-right">{e.mass_g!.toFixed(1)} g</td><td className="pl-2 text-[9.5px] text-slate-600">{e.quality}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
       <p className="mt-4 text-[10.5px] leading-snug text-slate-600">

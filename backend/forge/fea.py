@@ -15,6 +15,7 @@ are weaker across layers, which the report states instead of hiding.
 from __future__ import annotations
 
 import base64
+import json
 import math
 import os
 import tempfile
@@ -185,14 +186,23 @@ def run_fea(spec: dict, setup: dict) -> dict:
     h = (vol * 6 * math.sqrt(2) / (5.5 * 4000)) ** (1 / 3) * scale
     bb = shape.BoundingBox()
     h = min(h, max(bb.xlen, bb.ylen, bb.zlen) / 6)
-    for _ in range(5):
-        X, tets, surf = _mesh(shape, h, curvature)
+    best = None
+    for _ in range(6):
+        try:
+            X, tets, surf = _mesh(shape, h, curvature)
+        except Exception:  # gmsh can fail when elements get coarse relative to small features
+            break
+        if best is None or len(X) < len(best[0]):
+            best = (X, tets, surf, h)
         if len(X) <= budget * 1.25:
             break
         h *= 1.3
         curvature = max(10, int(curvature * 0.8))
-    else:
-        raise DesignError("This part needs too many elements for an interactive analysis.")
+    if best is None:
+        raise DesignError("The mesher couldn't mesh this part for analysis.")
+    X, tets, surf, h = best
+    if len(X) > budget * 3:
+        raise DesignError("This part needs too many elements for an interactive analysis — try the coarse mesh.")
     t_mesh = time.perf_counter() - t0
 
     fmap = _match_faces(shape, surf, sorted(set(fixtures) | load_faces))
@@ -320,6 +330,8 @@ def run_fea(spec: dict, setup: dict) -> dict:
         "mesh": {"vertices": int(m.nvertices), "elements": int(m.nelements), "dofs": int(ndof),
                  "element": "10-node quadratic tetrahedron", "size_mm": round(h, 3)},
         "results": {
+            "volume_mm3": float(shape.Volume()),
+            "mass_g": float(shape.Volume() * mat["density"] / 1000),
             "max_von_mises_mpa": vm_peak,
             "p99_von_mises_mpa": vm_p99,
             "max_displacement_mm": max_d,
@@ -349,3 +361,204 @@ def run_fea(spec: dict, setup: dict) -> dict:
         "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(t_solve * 1000),
                       "total": round((time.perf_counter() - t0) * 1000)},
     }
+
+
+# ----------------------------------------------------------------------------- presets
+def _faces_info(shape: cq.Shape) -> list[dict]:
+    """Per B-rep face: type, area, centre, plane normal, and for cylinders radius/axis and
+    whether it is a hole (outward normal points toward the axis) or a convex round."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    out = []
+    for i, f in enumerate(shape.Faces()):
+        d = {"id": i, "type": f.geomType(), "area": f.Area(), "center": np.array(f.Center().toTuple())}
+        ad = BRepAdaptor_Surface(f.wrapped)
+        u = (ad.FirstUParameter() + ad.LastUParameter()) / 2
+        v = (ad.FirstVParameter() + ad.LastVParameter()) / 2
+        props = BRepLProp_SLProps(ad, u, v, 1, 1e-6)
+        if props.IsNormalDefined():
+            n = props.Normal()
+            nv = np.array([n.X(), n.Y(), n.Z()]) * (-1 if f.wrapped.Orientation() == TopAbs_REVERSED else 1)
+            p = props.Value()
+            pv = np.array([p.X(), p.Y(), p.Z()])
+            d["normal"] = nv
+            if d["type"] == "CYLINDER":
+                cy = ad.Cylinder()
+                a, o = cy.Axis().Direction(), cy.Axis().Location()
+                av, ov = np.array([a.X(), a.Y(), a.Z()]), np.array([o.X(), o.Y(), o.Z()])
+                foot = ov + av * np.dot(pv - ov, av)
+                d.update(radius=cy.Radius(), axis=av, hole=float(np.dot(nv, foot - pv)) > 0)
+        out.append(d)
+    return out
+
+
+def suggest(spec: dict) -> dict:
+    """A physically sensible starting setup for the part type (the user can change it):
+    which faces are fixed, which carry the load, the direction, and a sentence saying so."""
+    rd, comps = build_components(spec)
+    c = comps[0]
+    fs = _faces_info(c.shape)
+    t = rd.spec.template
+    p = rd.params
+    planes = [f for f in fs if f["type"] == "PLANE" and "normal" in f]
+    holes = [f for f in fs if f.get("hole")]
+
+    def facing(axis: int, sign: int, extreme: str):
+        cand = [f for f in planes if f["normal"][axis] * sign > 0.99]
+        if not cand:
+            return []
+        ext = (min if extreme == "min" else max)(f["center"][axis] for f in cand)
+        return [f for f in cand if abs(f["center"][axis] - ext) < 1e-6]
+
+    def largest(fl):
+        return max(fl, key=lambda f: f["area"]) if fl else None
+
+    fix: list[dict] = []
+    load: list[dict] = []
+    direction: list[float] | str = [0.0, 0.0, -1.0]
+    text = ""
+    if t == "bracket":
+        wall_holes = [f for f in holes if abs(f["axis"][0]) > 0.99]
+        fix = wall_holes or facing(0, -1, "min")
+        shelf = largest([f for f in planes if f["normal"][2] > 0.99 and f["center"][2] < p["upright_height"] / 2])
+        load = [shelf] if shelf else []
+        text = (f"bolted to a wall through its {len(wall_holes)} upright holes" if wall_holes
+                else "clamped at its back face") + "; the load pushes down on the shelf"
+    elif t == "mounting_plate":
+        zholes = [f for f in holes if abs(f["axis"][2]) > 0.99]
+        if zholes:  # the holes farthest from the centre are the mounting bolts
+            rmax = max(np.hypot(*f["center"][:2]) for f in zholes)
+            fix = [f for f in zholes if np.hypot(*f["center"][:2]) > rmax - 1e-3]
+        else:
+            fix = facing(2, -1, "min")
+        top = largest(facing(2, 1, "max"))
+        load = [top] if top else []
+        text = f"bolted at its {len(fix)} outermost holes; the load presses on the top face"
+    elif t == "bearing_housing":
+        pocket_r = (p["bearing_od"] if "bearing_od" in p else None)
+        bores = sorted([f for f in holes if f["radius"] > 4], key=lambda f: -f["area"])
+        pocket = bores[0] if bores else None
+        bolts = [f for f in holes if f["radius"] <= 4 and f is not pocket]
+        fix = bolts or facing(2, -1, "min")
+        load = [pocket] if pocket is not None else []
+        direction = [0.0, 0.0, -1.0] if p["style"] == "pillow_block" else [1.0, 0.0, 0.0]
+        text = (f"bolted through its {len(bolts)} mounting holes; a radial shaft load acts on the "
+                "bearing pocket") + (" (downwards)" if p["style"] == "pillow_block" else " (sideways)")
+        del pocket_r
+    if not fix or not load:
+        fix = facing(2, -1, "min")
+        top = largest(facing(2, 1, "max"))
+        load = [top] if top else []
+        direction = [0.0, 0.0, -1.0]
+        text = "standing on its bottom face; the load pushes down on its top face"
+    if not fix or not load:
+        raise DesignError("No obvious supports for this shape — pick the fixed and loaded faces yourself.")
+    return {"component": c.name, "fixtures": [f["id"] for f in fix], "load_faces": [f["id"] for f in load],
+            "direction": direction, "description": text[0].upper() + text[1:] + "."}
+
+
+# ----------------------------------------------------------------------------- sizing
+SIZING = {"bracket": "thickness", "mounting_plate": "thickness", "bearing_housing": "wall",
+          "enclosure": "wall", "custom": "height"}
+
+
+def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | None = None,
+             direction: list[float] | str | None = None) -> dict:
+    """Lightest value of one sizing parameter that still reaches `target_sf` (99th-percentile
+    von Mises vs strength) under `load_n` with the suggested supports.
+
+    Stress falls monotonically as the section grows, so: evaluate the current value, expand
+    up (×1.5) or down until the target is bracketed, then bisect to 0.1 mm with coarse-mesh
+    FEA; finally re-check the winner on the normal mesh and step up if that check fails."""
+    from .spec import resolve
+
+    rd = resolve(spec)
+    if not rd.ok:
+        raise DesignError("The design is invalid.", rd.errors)
+    t = rd.spec.template
+    name = param or SIZING.get(t)
+    if not name or name not in rd.params:
+        raise DesignError(f"No sizing parameter for a {rd.template.name}; supported: "
+                          + ", ".join(sorted(SIZING)) + ".")
+    if t == "custom" and rd.params["base_shape"] not in ("box", "cylinder", "tube"):
+        raise DesignError("Sizing works on box, cylinder and tube custom parts.")
+    if not 0 < load_n <= 1e6 or not 1 <= target_sf <= 20:
+        raise DesignError("Load must be positive and the safety factor between 1 and 20.")
+    prm = rd.template.param(name)
+    x0 = float(rd.params[name])
+    lo_bound, hi_bound = float(prm.min or 0.5), float(prm.max or 1000)
+    log: list[dict] = []
+    cache: dict[float, dict | None] = {}
+
+    def variant(x: float) -> dict:
+        v = json.loads(json.dumps(rd.canonical()))
+        v["params"][name] = round(x, 2)
+        return v
+
+    def evaluate(x: float, quality: str = "coarse") -> dict | None:
+        x = round(x, 2)
+        key = (x, quality)
+        if key in cache:
+            return cache[key]
+        v = variant(x)
+        if not resolve(v).ok:
+            cache[key] = None
+            log.append({"value": x, "valid": False})
+            return None
+        g = suggest(v)
+        r = run_fea(v, {"fixtures": g["fixtures"], "quality": quality,
+                        "loads": [{"faces": g["load_faces"], "force_n": load_n,
+                                   "direction": direction or g["direction"]}]})
+        res = {"value": x, "valid": True, "sf": r["results"]["safety_factor_p99"],
+               "mass_g": r["results"]["mass_g"], "max_disp_mm": r["results"]["max_displacement_mm"],
+               "quality": quality, "setup": g["description"]}
+        cache[key] = res
+        log.append(res)
+        return res
+
+    def ok(r):
+        return r is not None and r["sf"] >= target_sf
+
+    start = evaluate(x0)
+    if start is None:
+        raise DesignError("The current design can't be analysed.")
+    lo, hi = (None, x0) if ok(start) else (x0, None)
+    x = x0
+    for _ in range(8):  # bracket the target
+        x = x / 1.5 if hi is not None and lo is None else x * 1.5
+        x = min(max(x, lo_bound), hi_bound)
+        r = evaluate(x)
+        if ok(r):
+            hi = x if hi is None or x < hi else hi
+        else:
+            lo = x if lo is None or x > lo else lo
+        if lo is not None and hi is not None:
+            break
+        if x in (lo_bound, hi_bound):
+            break
+    if hi is None:
+        raise DesignError(f"Even at {name.replace('_', ' ')} = {x:g} {prm.unit} the safety factor stays below "
+                          f"{target_sf:g} — the load needs a different design (or another material).")
+    if lo is None:
+        lo = lo_bound
+    while hi - lo > 0.1:  # bisection to 0.1 mm
+        mid = (lo + hi) / 2
+        if ok(evaluate(mid)):
+            hi = mid
+        else:
+            lo = mid
+    best = round(hi + 0.049, 1)  # round up to a printable 0.1 mm
+    final = evaluate(best, "normal")
+    while final is not None and final["sf"] < target_sf and best < hi_bound:
+        best = round(best + 0.1, 1)
+        final = evaluate(best, "normal")
+    if final is None or final["sf"] < target_sf:
+        raise DesignError("The optimiser couldn't confirm a size on the normal mesh.")
+    start_mass = start["mass_g"]
+    return {"param": name, "label": prm.label, "unit": prm.unit, "from": x0, "to": best,
+            "target_sf": target_sf, "load_n": load_n, "final": final, "start": start,
+            "mass_change_pct": (final["mass_g"] - start_mass) / start_mass * 100,
+            "evaluations": [r for r in log if r.get("valid") is not None], "spec": variant(best),
+            "setup": final["setup"]}

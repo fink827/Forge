@@ -8,7 +8,7 @@ import type { Change, Message, ParamValue } from "@/lib/types";
 
 const SUGGEST: Record<string, string[]> = {
   wheel: ["Make the wheel 20% wider", "Add traction grooves", "Change the shaft hole to 6 mm", "Add six evenly spaced mounting holes", "Round the outer edges", "Print it without supports"],
-  bracket: ["Will it hold 5 kg on the shelf?", "Make the bracket thicker", "Add a gusset", "Use M5 holes", "Add slotted holes"],
+  bracket: ["Will it hold 5 kg on the shelf?", "Make it as light as possible for 5 kg", "Make the bracket thicker", "Add a gusset", "Use M5 holes", "Add slotted holes"],
   enclosure: ["Add ventilation slots", "Add a USB port", "Make it 10 mm taller", "Use 2.5 mm walls"],
   spur_gear: ["Make it helical", "Use 32 teeth", "Add a hub", "Make it module 2", "Add lightening holes"],
   shaft_coupler: ["Add a clamp slot", "Use two set screws per side", "Make it 30 mm long"],

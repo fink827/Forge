@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { api, ApiError, setUserKey } from "./api";
-import type { Build, FeaLoad, FeaResult, Health, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
+import type { Build, FeaLoad, FeaResult, Health, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
 
 export type CameraPreset = "front" | "top" | "right" | "iso" | "fit";
 export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "simulate" | "manufacture";
@@ -26,13 +26,16 @@ export interface SimState {
   result: FeaResult | null;
   resultHash: string | null;
   error: string | null;
+  setupText: string | null;
+  opt: null | { running: boolean; result: OptimizeResult | null; error: string | null };
   field: "stress" | "displacement";
   deform: number; // × the auto exaggeration
   show: boolean;
 }
 const SIM0: SimState = {
   component: null, fixtures: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
-  pick: null, running: false, result: null, resultHash: null, error: null, field: "stress", deform: 1, show: true,
+  pick: null, running: false, result: null, resultHash: null, error: null, setupText: null, opt: null,
+  field: "stress", deform: 1, show: true,
 };
 
 interface State {
@@ -66,7 +69,8 @@ interface State {
   stopTour: () => void;
   setSim: (p: Partial<SimState>) => void;
   toggleSimFace: (component: string, faceId: number) => void;
-  autoSim: () => void;
+  autoSim: () => Promise<void>;
+  optimizeFromChat: (projectId: string, loadN: number, targetSf: number) => Promise<void>;
   runSim: () => Promise<void>;
   simulateFromChat: (projectId: string, loadN: number) => Promise<void>;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
@@ -191,43 +195,58 @@ export const useForge = create<State>((set, get) => ({
       set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null } });
     }
   },
-  autoSim: () => {
-    // Suggested starting point: the lowest planar face(s) facing down are fixed (bolted to the
-    // bench); the highest planar face facing up carries 50 N pushing down.
+  autoSim: async () => {
+    // Physically sensible preset from the backend (e.g. a bracket bolted to a wall through its
+    // upright holes with the load on the shelf; a bearing housing loaded through its pocket).
     const b = get().build;
     if (!b) return;
-    const c = b.components[0];
-    const planes = c.mesh.faces.filter((f) => f.type === "PLANE" && f.normal);
-    if (b.spec.template === "bracket") {
-      // shelf bracket: the upright's back face is bolted to the wall, the shelf pushes down on the base
-      const wall = planes.filter((f) => f.normal![0] < -0.99);
-      const xmin = Math.min(...wall.map((f) => f.center[0]));
-      const shelf = planes.filter((f) => f.normal![2] > 0.99).sort((p, q) => q.area - p.area)[0];
-      if (wall.length && shelf) {
-        set({ sim: { ...get().sim, component: c.name, fixtures: wall.filter((f) => Math.abs(f.center[0] - xmin) < 1e-6).map((f) => f.id),
-                     load: { faces: [shelf.id], force_n: get().sim.load.force_n || 50, direction: [0, 0, -1] }, pick: null, result: null, error: null } });
-        return;
+    try {
+      const g = await api.feaSuggest(b.spec);
+      set({ sim: { ...get().sim, component: g.component, fixtures: g.fixtures,
+                   load: { faces: g.load_faces, force_n: get().sim.load.force_n || 50, direction: g.direction },
+                   setupText: g.description, pick: null, result: null, error: null } });
+    } catch (e) {
+      set({ sim: { ...get().sim, error: errOf(e).message } });
+    }
+  },
+  optimizeFromChat: async (projectId, loadN, targetSf) => {
+    const b = get().build;
+    if (!b) return;
+    set({ rightTab: "simulate", sim: { ...get().sim, opt: { running: true, result: null, error: null } },
+          busy: { kind: "build", label: "Sizing with repeated FEA" } });
+    let text: string;
+    try {
+      const r = await api.optimize({ spec: b.spec, load_n: loadN, target_sf: targetSf });
+      set({ busy: null, sim: { ...get().sim, opt: { running: false, result: r, error: null } } });
+      const msg = `Sized for ${loadN.toFixed(0)} N at safety factor ≥ ${targetSf}: ${r.label.toLowerCase()} ${r.from} → ${r.to} ${r.unit}`;
+      const committed = await get().commitSpec(r.spec, msg);
+      const rows = r.evaluations.filter((e) => e.valid).map((e) =>
+        `  ${String(e.value).padEnd(6)} ${e.unit_hint ?? r.unit}  SF ${e.sf!.toFixed(2).padStart(6)}  ${e.mass_g!.toFixed(1).padStart(7)} g${e.quality === "normal" ? "  (confirmed on the normal mesh)" : ""}`);
+      text = `${r.label} ${r.from} → ${r.to} ${r.unit}: mass ${r.mass_change_pct >= 0 ? "+" : ""}${r.mass_change_pct.toFixed(1)} % ` +
+        `(${r.start.mass_g!.toFixed(1)} → ${r.final.mass_g!.toFixed(1)} g), safety factor ${r.final.sf!.toFixed(2)} ≥ ${targetSf} under ` +
+        `${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg). ${r.setup}\n\n${r.evaluations.length} finite-element runs:\n${rows.join("\n")}` +
+        (committed ? "" : "\n\n(The new size couldn't be saved as a version.)");
+      if (committed) {
+        set({ sim: { ...get().sim, fixtures: [], load: { ...get().sim.load, faces: [], force_n: loadN } } });
+        await get().autoSim();
+        set({ rightTab: "simulate" });
+        await get().runSim();
       }
+    } catch (e) {
+      set({ busy: null, sim: { ...get().sim, opt: { running: false, result: null, error: errOf(e).message } } });
+      text = `Sizing didn't finish: ${errOf(e).message}`;
     }
-    const down = planes.filter((f) => f.normal![2] < -0.99);
-    const up = planes.filter((f) => f.normal![2] > 0.99);
-    if (!down.length || !up.length) {
-      set({ sim: { ...get().sim, error: "No horizontal faces to suggest — pick the fixed and loaded faces yourself." } });
-      return;
-    }
-    const zmin = Math.min(...down.map((f) => f.center[2]));
-    const zmax = Math.max(...up.map((f) => f.center[2]));
-    const fixtures = down.filter((f) => Math.abs(f.center[2] - zmin) < 1e-6).map((f) => f.id);
-    const top = up.filter((f) => Math.abs(f.center[2] - zmax) < 1e-6).sort((a, b) => b.area - a.area)[0];
-    set({ sim: { ...get().sim, component: c.name, fixtures, load: { faces: [top.id], force_n: get().sim.load.force_n || 50, direction: [0, 0, -1] },
-                 pick: null, result: null, error: null } });
+    try {
+      const n = await api.note(projectId, text);
+      set({ project: n.project });
+    } catch { /* shown in the FEA tab */ }
   },
   simulateFromChat: async (projectId, loadN) => {
     const sim = get().sim;
     // keep supports the user already picked for this design; otherwise use the suggestion
     const keep = sim.fixtures.length > 0 && sim.load.faces.length > 0;
     set({ sim: { ...sim, load: { ...sim.load, force_n: loadN } } });
-    if (!keep) get().autoSim();
+    if (!keep) await get().autoSim();
     set({ sim: { ...get().sim, load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate" });
     await get().runSim();
     const s2 = get().sim;
@@ -242,6 +261,7 @@ export const useForge = create<State>((set, get) => ({
         `99th-percentile von Mises ${r.p99_von_mises_mpa.toPrecision(3)} MPa, peak ${r.max_von_mises_mpa.toPrecision(3)} MPa, ` +
         `max deflection ${r.max_displacement_mm.toPrecision(3)} mm. The analysis is linear, so the stress reaches that strength at ≈ ` +
         `${cap.toFixed(0)} N (≈ ${(cap / 9.81).toFixed(1)} kg) with ${keep ? "your" : "the suggested"} supports` +
+        `${!keep && s2.setupText ? ` (${s2.setupText.replace(/\.$/, "").toLowerCase()})` : ""}` +
         `${s2.result.notes.some((n) => n.startsWith("FDM")) ? " — less if the load pulls the printed layers apart" : ""}. ` +
         `Reactions balance the load to ${r.equilibrium_error.toExponential(0)}.`;
     } else {
@@ -392,6 +412,11 @@ export const useForge = create<State>((set, get) => ({
       if (res.reply.meta?.action === "simulate" && get().build) {
         set({ busy: null });
         await get().simulateFromChat(project.id, res.reply.meta.load_n || 50);
+        return;
+      }
+      if (res.reply.meta?.action === "optimize" && get().build) {
+        set({ busy: null });
+        await get().optimizeFromChat(project.id, res.reply.meta.load_n || 50, res.reply.meta.target_sf || 2);
         return;
       }
       if (res.build) {

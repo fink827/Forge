@@ -395,7 +395,7 @@ def _to_mm(v: float, unit: str | None) -> float:
 
 def _count(text: str, noun: str) -> int | None:
     words = "|".join(map(re.escape, sorted(NUM_WORDS, key=len, reverse=True)))
-    filler = r"(?:(?!and\b|with\b|or\b|plus\b)[a-z-]+\s+){0,3}?"
+    filler = r"(?:(?!and\b|with\b|or\b|plus\b)[a-z][a-z0-9.-]*\s+){0,3}?"  # allows "m3"
     m = re.search(rf"(?<![a-z\d.])(\d+|{words})\s+{filler}{noun}", text)
     if not m:
         return None
@@ -609,6 +609,73 @@ class RuleInterpreter:
                 setp("base_plate", False)
             elif re.search(r"base\s*plate|mounting plate|on a plate", t):
                 setp("base_plate", True)
+
+        if tid == "timing_pulley":
+            if re.search(r"htd\s*-?\s*5\s*m|\b5m\b|5 ?mm pitch", t):
+                setp("profile", "htd5m")
+            elif re.search(r"htd\s*-?\s*3\s*m|\b3m\b|3 ?mm pitch", t):
+                setp("profile", "htd3m")
+            elif re.search(r"\bgt2\b|\b2gt\b", t):
+                setp("profile", "gt2")
+            m = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth|t)\b", t)
+            if m:
+                setp("teeth", int(m.group(1)))
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:wide\s+)?belt|belt\s*width\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("belt_width", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"double[\s-]?d\b", t):
+                setp("bore_type", "double_d")
+            elif re.search(r"\bd[\s-]?(shaped|shaft|bore|cut)", t):
+                setp("bore_type", "d_shaft")
+            elif re.search(r"\bhex", t):
+                setp("bore_type", "hex")
+            elif re.search(r"round (shaft|bore|hole)", t):
+                setp("bore_type", "round")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:d[\s-]?shaped|d[\s-]?shaft|double[\s-]?d|hex|round)?\s*(?:shaft|bore|hole|axle)|(?:bore|shaft)\s*(?:to|of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("bore_diameter", _to_mm(float(g[0]), g[1] if len(g) > 1 and not g[1][0].isdigit() else None))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"(no|without)\s+flanges?|flangeless", t):
+                setp("flanges", False)
+            if re.search(r"set\s*screws?|grub", t):
+                n = _count(t, r"set\s*screws?")
+                setp("set_screws", min(n or 1, 4))
+                if mkey:
+                    setp("set_screw_diameter", METRIC_TAP[mkey])
+            elif re.search(r"(no|without)\s+(set\s*screws?|hub)", t):
+                setp("set_screws", 0)
+            if re.search(r"(no|without)\s+hub", t):
+                setp("hub_diameter", 0), setp("hub_length", 0), setp("set_screws", 0)
+
+        if tid == "bearing_housing":
+            m = re.search(r"\b(625|626|688|608|6000|6001|6002|6200|6201|6202|6204)(?:[\s-]?(?:2rs|zz|rs))?\b", t)
+            if m:
+                setp("bearing", m.group(1))
+            if re.search(r"pillow|plummer", t):
+                setp("style", "pillow_block")
+            elif re.search(r"square\s+flange|4[\s-]bolt flange|four[\s-]bolt flange", t):
+                setp("style", "flange_square")
+            elif re.search(r"flange", t):
+                setp("style", "flange_round")
+            if mkey:
+                setp("bolt_diameter", METRIC_CLEARANCE[mkey])
+            if re.search(r"\bslots?\b|slotted|tension", t):
+                setp("slotted", True)
+            elif re.search(r"\bholes\b", t) and updates.get("style", base.get("style")) == "pillow_block":
+                setp("slotted", False)
+            n = _count(t, r"(?:bolts?|holes|screws)")
+            if n and updates.get("style", base.get("style")) == "flange_round":
+                setp("bolt_count", n)
+            m = re.search(rf"{NUM}{UNIT}\s*walls?|walls?\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("wall", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            t = re.sub(r"\b(625|626|688|608|6000|6001|6002|6200|6201|6202|6204)\b", " ", t)
 
         if tid == "shaft_coupler":
             m = re.search(rf"{NUM}{UNIT}\s*(?:\w+\s+){{0,3}}?(?:shaft|bore)?\s*to\s*(?:an?\s+)?{NUM}{UNIT}", t)

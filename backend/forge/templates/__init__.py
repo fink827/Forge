@@ -1,4 +1,5 @@
 from .base import Template
+from .bearing_housing import BearingHousingTemplate
 from .bracket import BracketTemplate
 from .coupler import ShaftCouplerTemplate
 from .custom import CustomPartTemplate
@@ -6,12 +7,14 @@ from .enclosure import EnclosureTemplate
 from .gear import SpurGearTemplate
 from .gear_pair import GearPairTemplate
 from .plate import MountingPlateTemplate
+from .pulley import TimingPulleyTemplate
 from .wheel import WheelTemplate
 
 TEMPLATES: dict[str, Template] = {
     t.id: t
     for t in (WheelTemplate(), BracketTemplate(), EnclosureTemplate(), SpurGearTemplate(),
-              ShaftCouplerTemplate(), MountingPlateTemplate(), GearPairTemplate(), CustomPartTemplate())
+              ShaftCouplerTemplate(), MountingPlateTemplate(), GearPairTemplate(), TimingPulleyTemplate(),
+              BearingHousingTemplate(), CustomPartTemplate())
 }
 
 

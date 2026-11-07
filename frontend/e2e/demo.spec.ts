@@ -122,3 +122,23 @@ test("custom part: shell from plain language, measured wall, feature highlight",
   await page.locator('[data-feature="1. shell"]').click();
   await expect(page.getByText(/^Feature:/)).toBeVisible();
 });
+
+test("timing pulley from plain language; bearing housing restyled via parameters", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible();
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/OD Ø12\.224 mm/).first()).toBeVisible();
+  await expect(page.getByText("Groove profile is approximate")).toBeVisible();
+
+  await page.getByRole("button", { name: "New Design" }).click();
+  await page.getByText("Bearing Housing", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  const style = page.locator("div.grid", { has: page.getByText("Style", { exact: true }) }).locator("select");
+  await style.selectOption("pillow_block");
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Features" }).click();
+  await expect(page.locator('[data-feature="Base slots"]')).toBeVisible();
+});

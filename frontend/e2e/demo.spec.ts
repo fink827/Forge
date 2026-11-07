@@ -178,3 +178,26 @@ test("real ISO thread: bolt from plain language, thread feature highlight, simpl
   await page.getByRole("button", { name: "Make" }).click();
   await expect(page.getByText(/ISO 6410 convention/)).toBeVisible({ timeout: 30_000 });
 });
+
+test("FEA: suggested supports on a bracket, solve, stress results and legend", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByRole("button", { name: "Suggest" }).click();
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  const results = page.getByTestId("fea-results");
+  await expect(results).toBeVisible({ timeout: 90_000 });
+  await expect(results.getByText("Safety factor")).toBeVisible();
+  await expect(results.getByText(/reactions -?0\.0 \/ -?0\.0 \/ 50\.0 N/)).toBeVisible();  // equilibrium
+  await expect(page.getByText("von Mises stress")).toBeVisible();  // legend over the viewport
+  // changing the design invalidates the result
+  await page.getByRole("button", { name: "Params" }).click();
+  const thick = page.locator("div.grid", { has: page.getByText("Thickness", { exact: true }) }).locator("input").first();
+  await thick.fill("5");
+  await thick.press("Enter");
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await expect(page.getByText(/design changed since this analysis/)).toBeVisible();
+});

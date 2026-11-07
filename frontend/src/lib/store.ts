@@ -1,10 +1,10 @@
 "use client";
 import { create } from "zustand";
 import { api, ApiError, setUserKey } from "./api";
-import type { Build, Health, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
+import type { Build, FeaLoad, FeaResult, Health, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
 
 export type CameraPreset = "front" | "top" | "right" | "iso" | "fit";
-export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "manufacture";
+export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "simulate" | "manufacture";
 export type SidebarSection = "projects" | "history" | "components" | "templates" | "settings";
 export type Tool = "orbit" | "select" | "measure";
 
@@ -15,6 +15,24 @@ export interface ViewSettings {
 }
 export interface Selection { component: string; faceId: number }
 export interface MeasurePoint { p: [number, number, number] }
+export interface SimState {
+  component: string | null;
+  fixtures: number[];
+  load: FeaLoad;
+  quality: "coarse" | "normal" | "fine";
+  pick: null | "fixture" | "load";
+  running: boolean;
+  result: FeaResult | null;
+  resultHash: string | null;
+  error: string | null;
+  field: "stress" | "displacement";
+  deform: number; // × the auto exaggeration
+  show: boolean;
+}
+const SIM0: SimState = {
+  component: null, fixtures: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
+  pick: null, running: false, result: null, resultHash: null, error: null, field: "stress", deform: 1, show: true,
+};
 
 interface State {
   health: Health | null;
@@ -41,6 +59,11 @@ interface State {
   setFeatureFocus: (name: string | null) => void;
   drawer: boolean;
   setDrawer: (open: boolean) => void;
+  sim: SimState;
+  setSim: (p: Partial<SimState>) => void;
+  toggleSimFace: (component: string, faceId: number) => void;
+  autoSim: () => void;
+  runSim: () => Promise<void>;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
   startCompare: (versionId: string) => Promise<void>;
   endCompare: () => void;
@@ -101,6 +124,63 @@ export const useForge = create<State>((set, get) => ({
   compare: null,
   drawer: false,
   setDrawer: (drawer) => set({ drawer }),
+  sim: SIM0,
+  setSim: (p) => set({ sim: { ...get().sim, ...p } }),
+  toggleSimFace: (component, faceId) => {
+    const sim = get().sim;
+    if (!sim.pick) return;
+    const comp = sim.component ?? get().build?.components[0]?.name ?? null;
+    if (component !== comp) return; // analyses run on one component at a time
+    const flip = (arr: number[]) => (arr.includes(faceId) ? arr.filter((f) => f !== faceId) : [...arr, faceId]);
+    if (sim.pick === "fixture") {
+      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null } });
+    } else {
+      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null } });
+    }
+  },
+  autoSim: () => {
+    // Suggested starting point: the lowest planar face(s) facing down are fixed (bolted to the
+    // bench); the highest planar face facing up carries 50 N pushing down.
+    const b = get().build;
+    if (!b) return;
+    const c = b.components[0];
+    const planes = c.mesh.faces.filter((f) => f.type === "PLANE" && f.normal);
+    if (b.spec.template === "bracket") {
+      // shelf bracket: the upright's back face is bolted to the wall, the shelf pushes down on the base
+      const wall = planes.filter((f) => f.normal![0] < -0.99);
+      const xmin = Math.min(...wall.map((f) => f.center[0]));
+      const shelf = planes.filter((f) => f.normal![2] > 0.99).sort((p, q) => q.area - p.area)[0];
+      if (wall.length && shelf) {
+        set({ sim: { ...get().sim, component: c.name, fixtures: wall.filter((f) => Math.abs(f.center[0] - xmin) < 1e-6).map((f) => f.id),
+                     load: { faces: [shelf.id], force_n: get().sim.load.force_n || 50, direction: [0, 0, -1] }, pick: null, result: null, error: null } });
+        return;
+      }
+    }
+    const down = planes.filter((f) => f.normal![2] < -0.99);
+    const up = planes.filter((f) => f.normal![2] > 0.99);
+    if (!down.length || !up.length) {
+      set({ sim: { ...get().sim, error: "No horizontal faces to suggest — pick the fixed and loaded faces yourself." } });
+      return;
+    }
+    const zmin = Math.min(...down.map((f) => f.center[2]));
+    const zmax = Math.max(...up.map((f) => f.center[2]));
+    const fixtures = down.filter((f) => Math.abs(f.center[2] - zmin) < 1e-6).map((f) => f.id);
+    const top = up.filter((f) => Math.abs(f.center[2] - zmax) < 1e-6).sort((a, b) => b.area - a.area)[0];
+    set({ sim: { ...get().sim, component: c.name, fixtures, load: { faces: [top.id], force_n: get().sim.load.force_n || 50, direction: [0, 0, -1] },
+                 pick: null, result: null, error: null } });
+  },
+  runSim: async () => {
+    const { build, sim } = get();
+    if (!build) return;
+    set({ sim: { ...sim, running: true, error: null, pick: null } });
+    try {
+      const result = await api.fea({ spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures,
+                                     loads: [sim.load], quality: sim.quality });
+      set({ sim: { ...get().sim, running: false, result, resultHash: build.spec_hash, show: true } });
+    } catch (e) {
+      set({ sim: { ...get().sim, running: false, error: errOf(e).message } });
+    }
+  },
 
   startCompare: async (versionId) => {
     const p = get().project;
@@ -163,12 +243,12 @@ export const useForge = create<State>((set, get) => ({
   },
 
   newDesign: async () => {
-    set({ project: null, build: null, selection: null, measure: [], hidden: {}, rightTab: "assistant", error: null, compare: null, featureFocus: null });
+    set({ project: null, build: null, selection: null, measure: [], hidden: {}, rightTab: "assistant", error: null, compare: null, featureFocus: null, sim: SIM0 });
     lsSet(LS_KEY, null);
   },
 
   openProject: async (id) => {
-    set({ busy: { kind: "load", label: "Opening project" }, error: null, selection: null, measure: [], compare: null, featureFocus: null });
+    set({ busy: { kind: "load", label: "Opening project" }, error: null, selection: null, measure: [], compare: null, featureFocus: null, sim: SIM0 });
     try {
       const project = await api.project(id);
       set({ project });
@@ -184,7 +264,7 @@ export const useForge = create<State>((set, get) => ({
   },
 
   startFromTemplate: async (tid) => {
-    set({ busy: { kind: "build", label: "Generating template geometry" }, error: null, selection: null, measure: [], featureFocus: null });
+    set({ busy: { kind: "build", label: "Generating template geometry" }, error: null, selection: null, measure: [], featureFocus: null, sim: SIM0 });
     try {
       const { project, build } = await api.createProject({ template: tid });
       set({ project, build, hidden: {}, rightTab: "parameters" });

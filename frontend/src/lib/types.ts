@@ -87,10 +87,27 @@ export interface ProjectSummary {
   summary: Version["summary"]; versions: number;
 }
 export interface Health {
-  status: string; cad: string; kernel: string; cadquery: string;
+  status: string; cad: string; kernel: string; cadquery: string; fea?: boolean;
   llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules" }; templates: number;
 }
 export interface SavedComponent { id: string; name: string; spec: Spec; summary: Version["summary"]; created_at: number }
 export interface Views {
   [k: string]: { label: string; visible: [number, number][][]; hidden: [number, number][][]; bounds: number[]; note?: string };
+}
+
+export type LoadDir = "normal" | [number, number, number];
+export interface FeaLoad { faces: number[]; force_n: number; direction: LoadDir }
+export interface FeaResult {
+  component: string;
+  material: { id: string; name: string; e_mpa: number; nu: number; strength_mpa: number; strength_kind: "yield" | "tensile" };
+  mesh: { vertices: number; elements: number; dofs: number; element: string; size_mm: number };
+  results: {
+    max_von_mises_mpa: number; p99_von_mises_mpa: number; max_displacement_mm: number;
+    safety_factor: number; safety_factor_p99: number; reaction_n: number[]; applied_n: number[];
+    equilibrium_error: number;
+  };
+  surface: { positions: string; indices: string; von_mises: string; displacement: string; count: number };
+  deform_scale: number;
+  notes: string[];
+  timing_ms: { mesh: number; solve: number; total: number };
 }

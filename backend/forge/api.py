@@ -24,7 +24,7 @@ from .materials import MATERIALS
 from .report import bom_csv, pdf_report
 from .spec import DesignSpec, default_spec, resolve, spec_hash
 from .templates import TEMPLATES
-from .worker import POOL, CadTimeout
+from .worker import POOL, TIMEOUT_S, CadTimeout
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("forge.api")
@@ -186,6 +186,11 @@ def _slug(s: str) -> str:
 
 
 # ----------------------------------------------------------------------------- meta
+def _fea_available() -> bool:
+    from . import fea
+    return fea.available()
+
+
 @app.get("/api/health")
 async def health():
     import importlib.metadata as md
@@ -203,7 +208,7 @@ async def health():
             "kernel": f"OpenCascade via OCP {ocp_version}", "cadquery": cadquery.__version__,
             "llm": {"configured": cfg["configured"], "byok": cfg["byok"], "model": cfg["model"],
                     "mode": "llm" if cfg["configured"] else "byok" if cfg["byok"] else "rules"},
-            "templates": len(TEMPLATES)}
+            "templates": len(TEMPLATES), "fea": _fea_available()}
 
 
 @app.get("/api/templates")
@@ -253,6 +258,30 @@ def validate(req: BuildRequest):
 @app.post("/api/drawing")
 async def drawing(req: BuildRequest):
     return await POOL.run("drawing", _validate_spec(req.spec))
+
+
+class FeaLoad(BaseModel):
+    faces: list[int] = Field(max_length=64)
+    force_n: float = Field(ge=-1e7, le=1e7)
+    direction: list[float] | str = "normal"
+
+
+class FeaRequest(BaseModel):
+    spec: dict[str, Any]
+    component: str | None = Field(default=None, max_length=120)
+    fixtures: list[int] = Field(max_length=64)
+    loads: list[FeaLoad] = Field(max_length=8)
+    quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
+
+
+@app.post("/api/fea")
+async def fea(req: FeaRequest):
+    for ld in req.loads:
+        if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
+            raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
+    setup = {"component": req.component, "fixtures": req.fixtures,
+             "loads": [ld.model_dump() for ld in req.loads], "quality": req.quality}
+    return await POOL.run("fea", _validate_spec(req.spec), setup, timeout=max(TIMEOUT_S, 90))
 
 
 async def _export_response(spec: dict, fmt: str, component: str | None, project: str = "",

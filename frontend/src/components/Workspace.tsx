@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
-import { AlertTriangle, Bot, Boxes, Factory, Gauge, ListTree, SlidersHorizontal, X } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Boxes, Factory, Gauge, ListTree, SlidersHorizontal, X } from "lucide-react";
 import clsx from "clsx";
 import { useForge, type RightTab } from "@/lib/store";
 import Sidebar from "./Sidebar";
@@ -12,6 +12,7 @@ import Assistant, { PromptBox } from "./Assistant";
 import Parameters from "./Parameters";
 import { AnalysisPanel, FeatureTree, ManufacturePanel } from "./Panels";
 import { TemplateIcon } from "./TemplateIcon";
+import SimulatePanel, { FeaLegend } from "./Simulate";
 
 const Viewport = dynamic(() => import("./Viewport"), { ssr: false });
 
@@ -20,6 +21,7 @@ const TABS: { id: RightTab; label: string; icon: typeof Bot }[] = [
   { id: "parameters", label: "Params", icon: SlidersHorizontal },
   { id: "features", label: "Features", icon: ListTree },
   { id: "analysis", label: "Analysis", icon: Gauge },
+  { id: "simulate", label: "FEA", icon: Activity },
   { id: "manufacture", label: "Make", icon: Factory },
 ];
 
@@ -120,7 +122,7 @@ export default function Workspace() {
             {s.build ? (
               <>
                 <div className="absolute inset-0"><Viewport /></div>
-                <div className="pointer-events-none absolute inset-0"><ViewportHud /><ComparePanel /></div>
+                <div className="pointer-events-none absolute inset-0"><ViewportHud /><ComparePanel /><FeaLegend /></div>
               </>
             ) : <EmptyState />}
             {s.busy && !s.build && (
@@ -158,6 +160,7 @@ export default function Workspace() {
               {s.rightTab === "parameters" && <Parameters />}
               {s.rightTab === "features" && <FeatureTree />}
               {s.rightTab === "analysis" && <AnalysisPanel />}
+              {s.rightTab === "simulate" && <SimulatePanel />}
               {s.rightTab === "manufacture" && <ManufacturePanel />}
             </div>
           </aside>

@@ -1,0 +1,351 @@
+"""Linear-static finite-element analysis of a FORGE part.
+
+Pipeline: exact B-rep → gmsh tetrahedral mesh (curvature-refined) → scikit-fem quadratic
+tetrahedra (P2, 10-node; linear tets lock in bending) → sparse direct solve → von Mises stress,
+displacement, reaction forces.
+
+Boundary conditions are applied to B-rep faces chosen in the viewer (same face ids as the
+tessellation). gmsh surfaces are matched to FORGE faces by centre of mass and area, which is
+exact because both come from the same OpenCascade geometry (exchanged as native BREP).
+
+Units: mm, N, MPa. Validated against Euler–Bernoulli beam theory, uniform tension and the
+Kirsch hole concentration in tests/test_fea.py. It is linear elastic and isotropic — FDM parts
+are weaker across layers, which the report states instead of hiding.
+"""
+from __future__ import annotations
+
+import base64
+import math
+import os
+import tempfile
+import time
+from typing import Any
+
+import cadquery as cq
+import numpy as np
+
+from .engine import DesignError, build_components
+from .materials import get_material
+
+# per quality: (× target size, curvature refinement in elements per 2π, vertex budget)
+QUALITY = {"coarse": (2.0, 12, 2000), "normal": (1.5, 18, 3500), "fine": (1.0, 24, 9000)}
+
+
+def available() -> bool:
+    try:
+        import gmsh  # noqa: F401
+        import skfem  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _b64(a: np.ndarray) -> str:
+    return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
+
+
+def _mesh(shape: cq.Shape, h: float, curvature: int = 24) -> tuple[np.ndarray, np.ndarray, dict[int, tuple]]:
+    """Tet mesh of `shape` with target size h. Returns nodes, tets and, per gmsh surface,
+    (centre of mass, area, triangles)."""
+    import gmsh
+
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "part.brep")
+        shape.exportBrep(path)
+        gmsh.initialize(interruptible=False)
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("forge")
+            gmsh.model.occ.importShapes(path)
+            gmsh.model.occ.synchronize()
+            gmsh.option.setNumber("Mesh.MeshSizeMax", h)
+            gmsh.option.setNumber("Mesh.MeshSizeMin", h / 8)
+            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", curvature)  # elements per 2π
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
+            gmsh.option.setNumber("Mesh.Optimize", 1)
+            gmsh.model.mesh.generate(3)
+            tags, coords, _ = gmsh.model.mesh.getNodes()
+            X = coords.reshape(-1, 3)
+            idx = np.full(int(tags.max()) + 1, -1, dtype=np.int64)
+            idx[tags.astype(np.int64)] = np.arange(len(tags))
+            types, _, enodes = gmsh.model.mesh.getElements(3)
+            if 4 not in list(types):
+                raise DesignError("The mesher produced no tetrahedra for this part.")
+            tets = idx[np.asarray(enodes[list(types).index(4)], dtype=np.int64)].reshape(-1, 4)
+            surf: dict[int, tuple] = {}
+            for _, s in gmsh.model.getEntities(2):
+                com = np.array(gmsh.model.occ.getCenterOfMass(2, s))
+                area = gmsh.model.occ.getMass(2, s)
+                st, _, sn = gmsh.model.mesh.getElements(2, s)
+                tri = (idx[np.asarray(sn[list(st).index(2)], dtype=np.int64)].reshape(-1, 3)
+                       if 2 in list(st) else np.zeros((0, 3), np.int64))
+                surf[s] = (com, area, tri)
+        finally:
+            gmsh.finalize()
+    used = np.unique(tets)
+    remap = -np.ones(len(X), dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    surf = {k: (c, a, remap[t]) for k, (c, a, t) in surf.items()}
+    return X[used], remap[tets], surf
+
+
+def _match_faces(shape: cq.Shape, surf: dict[int, tuple], ids: list[int]) -> dict[int, int]:
+    faces = shape.Faces()
+    out = {}
+    for fid in ids:
+        if not 0 <= fid < len(faces):
+            raise DesignError(f"Face {fid} doesn't exist on this part.")
+        f = faces[fid]
+        c, a = f.Center(), f.Area()
+        best, bd = None, math.inf
+        for s, (com, area, _) in surf.items():
+            if abs(area - a) > 1e-3 * max(a, 1e-9) + 1e-9:
+                continue
+            d = float(np.linalg.norm(com - np.array([c.x, c.y, c.z])))
+            if d < bd:
+                best, bd = s, d
+        if best is None or bd > 1e-3 * max(1.0, math.sqrt(a)):
+            raise DesignError(f"Couldn't locate face {fid} in the analysis mesh.")
+        out[fid] = best
+    return out
+
+
+def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray) -> np.ndarray:
+    """Solve K u = f with u = 0 on `fixed` dofs. Smoothed-aggregation AMG (the six rigid-body
+    modes as near-nullspace) preconditions conjugate gradients — seconds where a sparse direct
+    solve takes tens of seconds. Falls back to the direct solver if CG doesn't converge.
+    Dof numbering is interleaved: dof 3·k + i is component i at location locs[:, k]."""
+    from scipy.sparse.linalg import cg, spsolve
+
+    n = A_full.shape[0]
+    free = np.setdiff1d(np.arange(n), fixed)
+    A = A_full[free][:, free].tocsr()
+    b = f[free]
+    comp = free % 3
+    x, y, z = locs[:, free // 3]
+    B = np.zeros((len(free), 6))
+    for k in range(3):
+        B[comp == k, k] = 1.0
+    B[comp == 0, 3], B[comp == 1, 3] = -y[comp == 0], x[comp == 1]
+    B[comp == 1, 4], B[comp == 2, 4] = -z[comp == 1], y[comp == 2]
+    B[comp == 0, 5], B[comp == 2, 5] = z[comp == 0], -x[comp == 2]
+    u = np.zeros(n)
+    try:
+        import pyamg
+        # 3×3 nodal blocks (fixing a face removes whole nodes, so free dofs come in triples) and
+        # energy-minimising prolongation: ~40 % fewer CG iterations than the defaults
+        Ab = A.tobsr(blocksize=(3, 3))
+        ml = pyamg.smoothed_aggregation_solver(Ab, B=B, max_coarse=300, smooth=("energy", {"maxiter": 2}))
+        sol, info = cg(Ab, b, rtol=1e-10, maxiter=800, M=ml.aspreconditioner())
+        if info == 0 and np.linalg.norm(A @ sol - b) <= 1e-8 * max(np.linalg.norm(b), 1e-30):
+            u[free] = sol
+            return u
+    except Exception:
+        pass
+    u[free] = spsolve(A.tocsc(), b)
+    return u
+
+
+def run_fea(spec: dict, setup: dict) -> dict:
+    """Run a linear-static analysis. `setup`:
+    {component?: name, fixtures: [face ids], loads: [{faces: [ids], force_n: N,
+     direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine}"""
+    from skfem import Basis, ElementTetP2, FacetBasis, LinearForm, MeshTet, asm
+
+    if not available():
+        raise DesignError("FEA isn't available on this server (the gmsh mesher isn't installed "
+                          "for this platform).")
+    t0 = time.perf_counter()
+    rd, comps = build_components(spec)
+    name = setup.get("component")
+    comp = next((c for c in comps if c.name == name), None) if name else comps[0]
+    if comp is None:
+        raise DesignError(f"No component named '{name}'.")
+    if comp.mesh_scale > 1:
+        raise DesignError("FEA isn't available for parts with real threads: resolving the thread "
+                          "teeth would need around a million elements. Analyse an unthreaded variant.")
+    fixtures = [int(i) for i in setup.get("fixtures") or []]
+    loads = setup.get("loads") or []
+    if not fixtures:
+        raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
+    if not loads or not any(abs(float(ld.get("force_n", 0))) > 0 for ld in loads):
+        raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
+    load_faces = {int(i) for ld in loads for i in ld.get("faces") or []}
+    if load_faces & set(fixtures):
+        raise DesignError("A face can't be both fixed and loaded.")
+
+    mat = get_material(comp.material or rd.spec.material)
+    E, nu = float(mat["e_mpa"]), float(mat["nu"])
+    strength = float(mat.get("yield_mpa") or mat["tensile_mpa"])
+    shape = comp.shape
+
+    # mesh size from the target vertex count, refined on curvature; coarsen if too large
+    vol = shape.Volume()
+    scale, curvature, budget = QUALITY.get(setup.get("quality", "normal"), QUALITY["normal"])
+    h = (vol * 6 * math.sqrt(2) / (5.5 * 4000)) ** (1 / 3) * scale
+    bb = shape.BoundingBox()
+    h = min(h, max(bb.xlen, bb.ylen, bb.zlen) / 6)
+    for _ in range(5):
+        X, tets, surf = _mesh(shape, h, curvature)
+        if len(X) <= budget * 1.25:
+            break
+        h *= 1.3
+        curvature = max(10, int(curvature * 0.8))
+    else:
+        raise DesignError("This part needs too many elements for an interactive analysis.")
+    t_mesh = time.perf_counter() - t0
+
+    fmap = _match_faces(shape, surf, sorted(set(fixtures) | load_faces))
+    m = MeshTet(X.T.copy(), tets.T.copy())
+    sb = Basis(m, ElementTetP2())  # scalar P2; vector dof 3·d + i (interleaved)
+    lam = E * nu / ((1 + nu) * (1 - 2 * nu))
+    mu = E / (2 * (1 + nu))
+
+    # element stiffness, vectorised: K[(a,i),(b,j)] = Σ_q dx·(λ g_ai g_bj + μ g_aj g_bi + μ δ_ij g_a·g_b)
+    G = np.stack([sb.basis[a][0].grad for a in range(10)])  # (10, 3, nel, nq)
+    dx = sb.dx  # (nel, nq)
+    Gw = G * dx[None, None]
+    Ke = (lam * np.einsum("aiEq,bjEq->Eaibj", Gw, G, optimize=True)
+          + mu * np.einsum("ajEq,biEq->Eaibj", Gw, G, optimize=True))
+    gg = mu * np.einsum("akEq,bkEq->Eab", Gw, G, optimize=True)
+    for i in range(3):
+        Ke[:, :, i, :, i] += gg
+    nel = m.nelements
+    edofs = sb.element_dofs.T  # (nel, 10) scalar dofs
+    vd = (3 * edofs[:, :, None] + np.arange(3)[None, None, :]).reshape(nel, 30)
+    rows = np.repeat(vd, 30, axis=1).ravel()
+    cols = np.tile(vd, (1, 30)).ravel()
+    from scipy.sparse import coo_matrix
+    ndof = 3 * sb.N
+    K = coo_matrix((Ke.reshape(nel, 900).ravel(), (rows, cols)), shape=(ndof, ndof)).tocsr()
+    del Ke, Gw
+
+    fkey = {tuple(f): i for i, f in enumerate(np.sort(m.facets.T, axis=1))}
+
+    def facets(surface: int) -> np.ndarray:
+        tri = np.sort(surf[surface][2], axis=1)
+        return np.array([fkey[tuple(t)] for t in tri], dtype=np.int64)
+
+    fixed_scalar = sb.get_dofs(np.concatenate([facets(fmap[i]) for i in fixtures])).all()
+    fixed = (3 * fixed_scalar[:, None] + np.arange(3)[None, :]).ravel()
+
+    f = np.zeros(ndof)
+    for ld in loads:
+        F = float(ld.get("force_n", 0))
+        ids = [int(i) for i in ld.get("faces") or []]
+        if not F or not ids:
+            continue
+        fac = np.concatenate([facets(fmap[i]) for i in ids])
+        fb = FacetBasis(m, ElementTetP2(), facets=fac)
+        tri = m.p[:, m.facets[:, fac]]  # (3 coords, 3 vertices, n)
+        area = float(0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0], axis=0), axis=0).sum())
+        d = ld.get("direction", [0, 0, -1])
+        if d == "normal":  # pressure pushing into the faces
+            for i in range(3):
+                f[i::3] += asm(LinearForm(lambda v, w, i=i: -F / area * w.n[i] * v), fb)
+        else:
+            dv = np.asarray(d, dtype=float)
+            if dv.shape != (3,) or np.linalg.norm(dv) < 1e-12:
+                raise DesignError("Load direction must be a non-zero 3-vector or 'normal'.")
+            phi = asm(LinearForm(lambda v, w: v), fb)
+            for i in range(3):
+                f[i::3] += dv[i] / np.linalg.norm(dv) * F / area * phi
+    t1 = time.perf_counter()
+    u = _solve(K, f, fixed, sb.doflocs)
+    t_solve = time.perf_counter() - t1
+
+    # equilibrium check: reactions at the supports must balance the applied loads
+    r = K @ u - f
+    react = np.array([r[fixed[fixed % 3 == k]].sum() for k in range(3)])
+    app = np.array([f[k::3].sum() for k in range(3)])
+    eq_err = float(np.linalg.norm(react + app) / max(np.linalg.norm(app), 1e-12))
+
+    # strains/stresses at quadrature points → element von Mises (peak over points) + vertex average
+    ue = u.reshape(-1, 3)[edofs]  # (nel, 10, 3)
+    grad = np.einsum("Eai,ajEq->Eqij", ue, G, optimize=True)  # du_i/dx_j
+    eps = 0.5 * (grad + grad.transpose(0, 1, 3, 2))
+    tr = np.trace(eps, axis1=2, axis2=3)
+    S = 2 * mu * eps + lam * tr[..., None, None] * np.eye(3)
+    vm_q = np.sqrt(0.5 * ((S[..., 0, 0] - S[..., 1, 1]) ** 2 + (S[..., 1, 1] - S[..., 2, 2]) ** 2
+                          + (S[..., 2, 2] - S[..., 0, 0]) ** 2)
+                   + 3 * (S[..., 0, 1] ** 2 + S[..., 1, 2] ** 2 + S[..., 0, 2] ** 2))  # (nel, nq)
+    vm_el = vm_q.mean(axis=1)
+    vol_el = dx.sum(axis=1)
+
+    # surface stresses: evaluate each element's (linear) P2 stress field at its own corners and
+    # average the tensors per vertex — exact for bending, where centroid averaging smears the
+    # surface peak inward by ~20 %
+    corners = np.array([[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    cb = Basis(m, ElementTetP2(), quadrature=(corners, np.full(4, 1 / 24)))
+    Gc = np.stack([cb.basis[a][0].grad for a in range(10)])  # (10, 3, nel, 4 corners)
+    gc = np.einsum("Eai,ajEc->Ecij", ue, Gc, optimize=True)
+    ec = 0.5 * (gc + gc.transpose(0, 1, 3, 2))
+    Sc = 2 * mu * ec + lam * np.trace(ec, axis1=2, axis2=3)[..., None, None] * np.eye(3)  # (nel, 4, 3, 3)
+    Sv = np.zeros((m.nvertices, 3, 3))
+    cnt = np.zeros(m.nvertices)
+    for k in range(4):
+        np.add.at(Sv, m.t[k], Sc[:, k])
+        np.add.at(cnt, m.t[k], 1)
+    Sv /= np.maximum(cnt, 1)[:, None, None]
+    vm_v = np.sqrt(0.5 * ((Sv[:, 0, 0] - Sv[:, 1, 1]) ** 2 + (Sv[:, 1, 1] - Sv[:, 2, 2]) ** 2
+                          + (Sv[:, 2, 2] - Sv[:, 0, 0]) ** 2)
+                   + 3 * (Sv[:, 0, 1] ** 2 + Sv[:, 1, 2] ** 2 + Sv[:, 0, 2] ** 2))
+    vm_peak = float(max(vm_q.max(), vm_v.max()))
+    disp = u.reshape(-1, 3)[sb.nodal_dofs[0]]  # vertex displacements (nvertices, 3)
+    dmag = np.linalg.norm(disp, axis=1)
+
+    # boundary surface for the viewer, oriented outward
+    bf = m.facets[:, m.boundary_facets()].T.copy()
+    el = m.f2t[0, m.boundary_facets()]
+    opp = m.t[:, el].sum(axis=0) - bf.sum(axis=1)  # the tet's fourth vertex
+    P = m.p.T
+    nrm = np.cross(P[bf[:, 1]] - P[bf[:, 0]], P[bf[:, 2]] - P[bf[:, 0]])
+    inward = np.einsum("ij,ij->i", nrm, P[opp] - P[bf[:, 0]]) > 0
+    bf[inward] = bf[inward][:, [0, 2, 1]]
+    verts, inv = np.unique(bf.ravel(), return_inverse=True)
+
+    # 99th percentile over element volume, robust to the singular hot spots at sharp corners
+    order = np.argsort(vm_el)
+    cdf = np.cumsum(vol_el[order]) / vol_el.sum()
+    vm_p99 = float(vm_el[order][np.searchsorted(cdf, 0.99)])
+    fdm = "FDM" in mat["process"]
+    sf_peak = strength / vm_peak if vm_peak > 0 else math.inf
+    sf_p99 = strength / vm_p99 if vm_p99 > 0 else math.inf
+    max_d = float(dmag.max())
+    bbd = math.sqrt(bb.xlen ** 2 + bb.ylen ** 2 + bb.zlen ** 2)
+    return {
+        "component": comp.name,
+        "material": {"id": mat["id"], "name": mat["name"], "e_mpa": E, "nu": nu, "strength_mpa": strength,
+                     "strength_kind": "yield" if mat.get("yield_mpa") else "tensile"},
+        "mesh": {"vertices": int(m.nvertices), "elements": int(m.nelements), "dofs": int(ndof),
+                 "element": "10-node quadratic tetrahedron", "size_mm": round(h, 3)},
+        "results": {
+            "max_von_mises_mpa": vm_peak,
+            "p99_von_mises_mpa": vm_p99,
+            "max_displacement_mm": max_d,
+            "safety_factor": sf_peak,
+            "safety_factor_p99": sf_p99,
+            "reaction_n": react.tolist(),
+            "applied_n": app.tolist(),
+            "equilibrium_error": eq_err,
+        },
+        "surface": {
+            "positions": _b64(P[verts].astype(np.float32)),
+            "indices": _b64(inv.reshape(-1, 3).astype(np.uint32)),
+            "von_mises": _b64(vm_v[verts].astype(np.float32)),
+            "displacement": _b64(disp[verts].astype(np.float32)),
+            "count": int(len(verts)),
+        },
+        "deform_scale": (0.08 * bbd / max_d) if max_d > 0 else 1.0,
+        "notes": [n for n in (
+            "Linear-static, small-displacement, isotropic material.",
+            ("FDM parts are anisotropic: strength across layers is often 50–70 % of the in-plane "
+             "value — orient the print so the highest stress runs along the layers.") if fdm else "",
+            ("TPU is far from linear-elastic; treat these numbers as qualitative.") if mat["id"] == "tpu" else "",
+            "The peak stress sits on sharp re-entrant corners or support edges, where linear "
+            "elasticity predicts infinite stress; the 99th percentile is the robust figure."
+            if vm_peak > 1.5 * vm_p99 else "",
+        ) if n],
+        "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(t_solve * 1000),
+                      "total": round((time.perf_counter() - t0) * 1000)},
+    }

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { decodeF32, decodeU32 } from "@/lib/api";
+import { turbo } from "@/lib/colormap";
 import { fmtLen, useForge } from "@/lib/store";
 import type { BuildComponent } from "@/lib/types";
 
@@ -67,8 +68,99 @@ function subGeometry(geo: Geo, faceIds: number[]): THREE.BufferGeometry | null {
   return g;
 }
 
+/** FEA result: the analysis mesh's surface coloured by von Mises stress or displacement,
+ *  optionally deformed (exaggerated). Colours saturate at the 99th-percentile stress so the
+ *  singular hot spots at sharp corners don't wash out the rest of the part. */
+function FeaResultMesh() {
+  const sim = useForge((s) => s.sim);
+  const r = sim.result!;
+  const base = useMemo(() => {
+    const P = decodeF32(r.surface.positions), I = decodeU32(r.surface.indices);
+    const vm = decodeF32(r.surface.von_mises), D = decodeF32(r.surface.displacement);
+    return { P, I, vm, D };
+  }, [r]);
+  const geometry = useMemo(() => {
+    const { P, I, vm, D } = base;
+    const n = P.length / 3;
+    const k = r.deform_scale * sim.deform;
+    const pos = new Float32Array(P.length);
+    const col = new Float32Array(P.length);
+    const dmax = Math.max(r.results.max_displacement_mm, 1e-12);
+    const smax = Math.max(r.results.p99_von_mises_mpa, 1e-12);
+    for (let i = 0; i < n; i++) {
+      pos[3 * i] = P[3 * i] + k * D[3 * i];
+      pos[3 * i + 1] = P[3 * i + 1] + k * D[3 * i + 1];
+      pos[3 * i + 2] = P[3 * i + 2] + k * D[3 * i + 2];
+      const v = sim.field === "stress" ? vm[i] / smax
+        : Math.hypot(D[3 * i], D[3 * i + 1], D[3 * i + 2]) / dmax;
+      const [cr, cg, cb] = turbo(v);
+      col[3 * i] = cr; col[3 * i + 1] = cg; col[3 * i + 2] = cb;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(I, 1));
+    g.computeVertexNormals();
+    return g;
+  }, [base, r, sim.deform, sim.field]);
+  return (
+    <mesh geometry={geometry} raycast={() => null}>
+      <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
+    </mesh>
+  );
+}
+
+function SimMarkers({ geo }: { geo: Geo }) {
+  const sim = useForge((s) => s.sim);
+  const build = useForge((s) => s.build);
+  const fixGeo = useMemo(() => subGeometry(geo, sim.fixtures), [geo, sim.fixtures]);
+  const loadGeo = useMemo(() => subGeometry(geo, sim.load.faces), [geo, sim.load.faces]);
+  const comp = build?.components.find((c) => c.name === geo.name);
+  if (!build || !comp) return null;
+  const bb = build.analysis.totals.bbox;
+  const len = Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) * 0.14;
+  const arrows = sim.load.faces.flatMap((fid) => {
+    const f = comp.mesh.faces[fid];
+    if (!f) return [];
+    let d: THREE.Vector3 | null = null;
+    if (sim.load.direction === "normal") d = f.normal ? new THREE.Vector3(...f.normal).negate() : null;
+    else d = new THREE.Vector3(...sim.load.direction).normalize();
+    if (!d) return [];
+    const tip = new THREE.Vector3(...f.center);
+    const tail = tip.clone().sub(d.clone().multiplyScalar(len));
+    return [{ tip, tail, d, key: fid }];
+  });
+  return (
+    <group>
+      {fixGeo && (
+        <mesh geometry={fixGeo} raycast={() => null} renderOrder={2}>
+          <meshBasicMaterial color="#22c55e" transparent opacity={0.65} toneMapped={false}
+                             polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        </mesh>
+      )}
+      {loadGeo && (
+        <mesh geometry={loadGeo} raycast={() => null} renderOrder={2}>
+          <meshBasicMaterial color="#f97316" transparent opacity={0.65} toneMapped={false}
+                             polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        </mesh>
+      )}
+      {arrows.map((a) => (
+        <group key={a.key}>
+          <Line points={[a.tail, a.tip.clone().sub(a.d.clone().multiplyScalar(len * 0.22))]} color="#fb923c" lineWidth={3} depthTest={false} renderOrder={6} />
+          <mesh position={a.tip.clone().sub(a.d.clone().multiplyScalar(len * 0.11))}
+                quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.d)}
+                raycast={() => null} renderOrder={6}>
+            <coneGeometry args={[len * 0.07, len * 0.22, 16]} />
+            <meshBasicMaterial color="#fb923c" depthTest={false} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function Part({ geo, index }: { geo: Geo; index: number }) {
-  const { view, tool, selection, select, addMeasure, hidden, featureFocus } = useForge();
+  const { view, tool, selection, select, addMeasure, hidden, featureFocus, sim, toggleSimFace } = useForge();
   const featGeo = useMemo(() => {
     if (!featureFocus) return null;
     const ids = geo.features.flatMap((f, i) => (f === featureFocus ? [i] : []));
@@ -88,6 +180,11 @@ function Part({ geo, index }: { geo: Geo; index: number }) {
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 4) return; // was a drag
     e.stopPropagation();
+    if (sim.pick && e.faceIndex != null) {
+      const fi = faceOfTriangle(geo.ranges, e.faceIndex);
+      if (fi >= 0) toggleSimFace(geo.name, fi);
+      return;
+    }
     if (tool === "measure") {
       addMeasure([e.point.x, e.point.y, e.point.z]);
     } else if (tool === "select" && e.faceIndex != null) {
@@ -213,8 +310,9 @@ function ThinMarkers() {
 }
 
 function Dimensions() {
-  const { build, view, units } = useForge();
+  const { build, view, units, sim } = useForge();
   if (!build || !view.dims) return null;
+  if (sim.result && sim.show && sim.resultHash === build.spec_hash) return null; // deformed results: no CAD dims
   const { min, max } = build.analysis.totals.bbox;
   const off = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.08;
   const segs: { a: number[]; b: number[]; label: string }[] = [
@@ -281,8 +379,11 @@ function CameraRig() {
 }
 
 function Scene() {
-  const { build, view, tool, select } = useForge();
+  const { build, view, tool, select, sim, rightTab } = useForge();
   const geos = useGeometries(build?.components);
+  const showResult = !!(sim.result && sim.show && sim.resultHash === build?.spec_hash);
+  const simComp = sim.component ?? build?.components[0]?.name;
+  const showSetup = rightTab === "simulate" && !showResult;
   const { gl } = useThree();
   useEffect(() => { gl.localClippingEnabled = true; }, [gl]);
   const bb = build?.analysis.totals.bbox;
@@ -306,7 +407,10 @@ function Scene() {
         <Lightformer intensity={0.6} color="#ffd7b5" position={[-10, 5, 2]} rotation={[0, -Math.PI / 2, 0]} scale={[20, 2, 1]} />
       </Environment>
       <group onPointerMissed={() => tool === "select" && select(null)}>
-        {geos.map((g, i) => <Part key={`${build?.spec_hash}-${g.name}`} geo={g} index={i} />)}
+        {geos.map((g, i) => (showResult && g.name === sim.result!.component) ? null
+          : <Part key={`${build?.spec_hash}-${g.name}`} geo={g} index={i} />)}
+        {showSetup && geos.filter((g) => g.name === simComp).map((g) => <SimMarkers key={`sim-${g.name}`} geo={g} />)}
+        {showResult && <FeaResultMesh />}
       </group>
       <Ghost />
       <Measure />
@@ -329,10 +433,11 @@ function Scene() {
 
 export default function Viewport() {
   const tool = useForge((s) => s.tool);
+  const picking = useForge((s) => !!s.sim.pick);
   return (
     <Canvas
       shadows dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }}
-      className={tool === "orbit" ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"}
+      className={tool === "orbit" && !picking ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"}
       onCreated={({ gl }) => { gl.setClearColor("#0b0d10"); gl.toneMapping = THREE.ACESFilmicToneMapping; }}
     >
       <Scene />

@@ -1,0 +1,125 @@
+"""Finite-element analysis validated against closed-form solutions.
+
+Cantilever (Euler–Bernoulli + Timoshenko shear), uniform tension (σ = F/A, δ = FL/EA) and the
+stress concentration at a hole in a wide plate (Peterson Kt_g = 3.03 for d/W = 0.1), plus
+equilibrium of reactions, error handling and the HTTP endpoint."""
+import base64
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from forge.api import app
+from forge.engine import DesignError, build_components
+from forge.fea import run_fea
+from forge.spec import default_spec
+
+E = 3500.0  # PLA
+
+
+def dec(s, k):
+    return np.frombuffer(base64.b64decode(s), np.float32).reshape(-1, k)
+
+
+def box(L, W, H, feats=(), mat="pla"):
+    s = default_spec("custom")
+    s["params"].update(base_shape="box", length=L, width=W, height=H)
+    s["features"] = list(feats)
+    s["material"] = mat
+    return s
+
+
+def faces(s, pred):
+    _, (c, *_) = build_components(s)
+    return [i for i, f in enumerate(c.shape.Faces()) if pred(f.Center())]
+
+
+def ends(s, L):
+    return faces(s, lambda c: abs(c.x + L / 2) < 1e-6), faces(s, lambda c: abs(c.x - L / 2) < 1e-6)
+
+
+def test_cantilever_matches_beam_theory():
+    s = box(100, 10, 10)
+    fix, tip = ends(s, 100)
+    r = run_fea(s, {"fixtures": fix, "loads": [{"faces": tip, "force_n": 100, "direction": [0, 0, -1]}]})
+    I = 10 * 10 ** 3 / 12
+    G = E / (2 * 1.36)
+    timoshenko = 100 * 100 ** 3 / (3 * E * I) + 100 * 100 / (5 / 6 * 100 * G)
+    assert r["results"]["max_displacement_mm"] == pytest.approx(timoshenko, rel=0.015)  # clamped end stiffens slightly
+    P, vm = dec(r["surface"]["positions"], 3), dec(r["surface"]["von_mises"], 1)[:, 0]
+    top_mid = (np.abs(P[:, 0]) < 4) & (np.abs(P[:, 2] - 10) < 1e-4)
+    assert vm[top_mid].mean() == pytest.approx(100 * 50 * 5 / I, rel=0.01)  # σ = M·c/I = 30 MPa
+    res = r["results"]
+    assert res["equilibrium_error"] < 1e-8
+    assert res["applied_n"] == pytest.approx([0, 0, -100], abs=1e-9)
+    assert res["safety_factor"] == pytest.approx(50 / res["max_von_mises_mpa"])
+    assert r["mesh"]["element"] == "10-node quadratic tetrahedron"
+
+
+def test_uniform_tension_stress_and_elongation():
+    s = box(100, 10, 10)
+    fix, end = ends(s, 100)
+    r = run_fea(s, {"fixtures": fix, "loads": [{"faces": end, "force_n": 1000, "direction": [1, 0, 0]}]})
+    P, vm, D = (dec(r["surface"]["positions"], 3), dec(r["surface"]["von_mises"], 1)[:, 0],
+                dec(r["surface"]["displacement"], 3))
+    mid = np.abs(P[:, 0]) < 10
+    assert vm[mid] == pytest.approx(10.0, rel=1e-4)  # σ = F/A
+    tip = np.abs(P[:, 0] - 50) < 1e-4
+    assert D[tip, 0].mean() == pytest.approx(1000 * 100 / (E * 100), rel=0.01)  # δ = FL/EA
+
+
+def test_hole_stress_concentration_matches_peterson():
+    s = box(200, 100, 4, [{"op": "hole", "diameter": 10}])
+    fix, end = ends(s, 200)
+    r = run_fea(s, {"fixtures": fix, "loads": [{"faces": end, "force_n": 4000, "direction": [1, 0, 0]}]})
+    kt = r["results"]["max_von_mises_mpa"] / (4000 / (100 * 4))
+    assert kt == pytest.approx(3.03, rel=0.03)
+
+
+def test_normal_pressure_and_metal_yield():
+    s = box(60, 20, 5, mat="al6061")
+    fix = faces(s, lambda c: abs(c.z) < 1e-6)  # bottom face on the table
+    top = faces(s, lambda c: abs(c.z - 5) < 1e-6)
+    r = run_fea(s, {"fixtures": fix, "loads": [{"faces": top, "force_n": 1200, "direction": "normal"}]})
+    assert r["results"]["applied_n"] == pytest.approx([0, 0, -1200], abs=1e-6)
+    assert r["results"]["reaction_n"] == pytest.approx([0, 0, 1200], abs=1e-6)
+    assert r["material"]["strength_kind"] == "yield" and r["material"]["strength_mpa"] == 276
+    assert not any("FDM" in n for n in r["notes"])
+
+
+@pytest.mark.parametrize("setup,needle", [
+    ({"fixtures": [], "loads": [{"faces": [1], "force_n": 10}]}, "fixed face"),
+    ({"fixtures": [3], "loads": []}, "Add a load"),
+    ({"fixtures": [3], "loads": [{"faces": [3], "force_n": 10, "direction": [0, 0, 1]}]}, "both fixed and loaded"),
+    ({"fixtures": [99], "loads": [{"faces": [1], "force_n": 10, "direction": [0, 0, 1]}]}, "doesn't exist"),
+])
+def test_fea_setup_errors(setup, needle):
+    with pytest.raises(DesignError) as e:
+        run_fea(box(50, 10, 10), setup)
+    assert needle in str(e.value)
+
+
+def test_threaded_parts_refused_honestly():
+    with pytest.raises(DesignError) as e:
+        run_fea(default_spec("threaded_fastener"), {"fixtures": [0], "loads": [{"faces": [1], "force_n": 10}]})
+    assert "threads" in str(e.value)
+
+
+def test_fea_endpoint_on_a_bracket():
+    s = default_spec("bracket")
+    _, (c, *_) = build_components(s)
+    fs = c.shape.Faces()
+    zmin = min(f.Center().z for f in fs)
+    zmax = max(f.Center().z for f in fs)
+    fix = [i for i, f in enumerate(fs) if f.geomType() == "PLANE" and abs(f.Center().z - zmin) < 1e-6]
+    top = [i for i, f in enumerate(fs) if f.geomType() == "PLANE" and abs(f.Center().z - zmax) < 1e-6]
+    client = TestClient(app)
+    r = client.post("/api/fea", json={"spec": s, "fixtures": fix,
+                                       "loads": [{"faces": top, "force_n": 50, "direction": [1, 0, 0]}]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["results"]["equilibrium_error"] < 1e-8
+    assert body["results"]["max_von_mises_mpa"] > 0 and body["surface"]["count"] > 100
+    bad = client.post("/api/fea", json={"spec": s, "fixtures": fix,
+                                         "loads": [{"faces": top, "force_n": 50, "direction": "sideways"}]})
+    assert bad.status_code == 422

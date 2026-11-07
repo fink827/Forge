@@ -62,6 +62,7 @@ export interface Build {
   bom?: BomRow[];
   spec: Spec; spec_hash: string; components: BuildComponent[]; analysis: Analysis;
   feature_tree: FeatureNode[]; timing_ms: Record<string, number>;
+  kinematics?: { component: string; origin: number[]; axis: number[]; ratio: number }[];
 }
 export interface Version {
   id: string; project_id: string; parent_id: string | null; number: number; spec: Spec;

@@ -197,3 +197,9 @@ class GearPairTemplate(Template):
             **({"Overlap ratio": f"{self.overlap_ratio(p):.3f}", "Transverse module": f"{g['m_t']:.4f} mm"}
                if p["helix_angle"] else {}),
         }
+
+    def kinematics(self, p):
+        g = self._g(p)
+        return [{"component": "Pinion", "origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ratio": 1.0},
+                {"component": "Gear", "origin": [g["a"], 0.0, 0.0], "axis": [0.0, 0.0, 1.0],
+                 "ratio": -g["z1"] / g["z2"]}]

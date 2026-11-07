@@ -136,3 +136,7 @@ class ShaftCouplerTemplate(Template):
 
     def derived(self, p):
         return {"Shaft gap": f"{p['length'] - p['bore_a_depth'] - p['bore_b_depth']:.1f} mm"}
+
+    def kinematics(self, p):
+        return [{"component": c, "origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ratio": 1.0}
+                for c in ("Coupler",)]

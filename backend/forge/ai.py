@@ -859,6 +859,49 @@ class RuleInterpreter:
             if re.search(r"(no|without)\s+hub", t):
                 setp("hub_diameter", 0), setp("hub_length", 0), setp("set_screws", 0)
 
+        if tid == "belt_drive":
+            if re.search(r"htd\s*-?\s*5\s*m|\b5m\b", t):
+                setp("profile", "htd5m")
+            elif re.search(r"htd\s*-?\s*3\s*m|\b3m\b", t):
+                setp("profile", "htd3m")
+            elif re.search(r"\bgt2\b|\b2gt\b", t):
+                setp("profile", "gt2")
+            t = re.sub(r"htd\s*-?\s*[35]\s*m\b|\b[35]m\b(?=\s*(?:belt|pulley|profile|,|$))|\bgt2\b|\b2gt\b", " ", t)
+            m = (re.search(r"(?<![\d.])(\d+)\s*(?:and|&|/|to)\s*(\d+)[\s-]*(?:tooth|teeth|t)\b", t)
+                 or re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth|t)\b[^.,]*?(?:driver|motor|input|small)[^.,]*?"
+                              r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth|t)\b", t))
+            if m:
+                setp("driver_teeth", int(m.group(1))), setp("driven_teeth", int(m.group(2)))
+                t = t.replace(m.group(0), " ")
+            else:
+                md = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth|t)\s+(?:driver|motor|input|small)", t)
+                mn = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth|t)\s+(?:driven|output|large|big)", t)
+                if md:
+                    setp("driver_teeth", int(md.group(1)))
+                if mn:
+                    setp("driven_teeth", int(mn.group(1)))
+            mr = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1\b", t)
+            if mr:
+                t = t.replace(mr.group(0), " ratio ")
+            if mr and "driven_teeth" not in updates:
+                z1 = updates.get("driver_teeth", base["driver_teeth"])
+                setp("driven_teeth", int(round(z1 * float(mr.group(1)))),
+                     f"Driven teeth = round({z1} × {float(mr.group(1)):g}) for a {float(mr.group(1)):g}:1 ratio.")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:apart|centres|centers|between (?:the )?shafts)|(?:centre|center)[\s-]*(?:to[\s-]*(?:centre|center)\s*)?distance\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("centre_distance", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"{NUM}\s*(mm|millimet\w*)\s*(?:wide\s+)?belt|{NUM}{UNIT}\s*wide\s+belt|belt\s*width\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("belt_width", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"(no|without)\s+(base\s+)?plate", t):
+                setp("base_plate", False)
+            elif re.search(r"base\s*plate|mounting plate|on a plate", t):
+                setp("base_plate", True)
+
         if tid == "bearing_housing":
             m = re.search(r"\b(625|626|688|608|6000|6001|6002|6200|6201|6202|6204)(?:[\s-]?(?:2rs|zz|rs))?\b", t)
             if m:

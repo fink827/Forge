@@ -193,6 +193,11 @@ class Template:
         """Template-specific derived engineering values (e.g. gear pitch diameter)."""
         return {}
 
+    def kinematics(self, p: dict[str, Any]) -> list[dict[str, Any]]:
+        """Rigid rotations for the viewer's motion preview: per component, a pivot point, an
+        axis and a speed ratio relative to the input (negative = opposite direction)."""
+        return []
+
     def to_json(self) -> dict:
         return {
             "id": self.id,

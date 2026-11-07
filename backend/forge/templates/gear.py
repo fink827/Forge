@@ -293,3 +293,7 @@ class SpurGearTemplate(Template):
                 "Transverse pressure angle": f"{math.degrees(g['alpha_t']):.3f}°",
                 "Lead": f"{g['lead']:.1f} mm ({p['helix_hand']}-hand)"} if p["helix_angle"] else {}),
         }
+
+    def kinematics(self, p):
+        return [{"component": c, "origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ratio": 1.0}
+                for c in ("Gear",)]

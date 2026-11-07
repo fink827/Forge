@@ -22,7 +22,9 @@ STATUS = {"pass": colors.HexColor("#16a34a"), "warn": colors.HexColor("#d97706")
 
 def bom_rows(build: dict) -> list[dict]:
     rows = []
-    for i, c in enumerate(build["analysis"]["components"], 1):
+    made = [c for c in build["analysis"]["components"]
+            if not (build["spec"]["template"] == "belt_drive" and c["name"] == "Belt")]  # bought, listed below
+    for i, c in enumerate(made, 1):
         rows.append({
             "item": i, "part": c["name"], "qty": c["quantity"], "material": c["material_name"],
             "volume_cm3": round(c["volume_mm3"] / 1000, 3), "mass_g": round(c["mass_g"], 2),
@@ -50,6 +52,12 @@ def bom_rows(build: dict) -> list[dict]:
                    (PROFILES[p["profile"]]["label"], p["belt_width"]), 1))
         if p.get("set_screws") and p.get("hub_diameter"):
             hw.append(("Set screw (tap Ø%.1f)" % p["set_screw_diameter"], p["set_screws"]))
+    if spec["template"] == "belt_drive":
+        from .templates.belt_drive import BeltDriveTemplate
+        g = BeltDriveTemplate()._g(p)
+        hw.append(("%s closed-loop timing belt, %d teeth (%g mm), %g mm wide" %
+                   (g["pr"]["label"], g["belt_teeth"], g["L"], p["belt_width"]), 1))
+        hw.append(("Set screw (M3) for pulley hubs", 4))
     if spec["template"] == "bearing_housing":
         from .templates.bearing_housing import BEARINGS
         d, D, B = BEARINGS[p["bearing"]]

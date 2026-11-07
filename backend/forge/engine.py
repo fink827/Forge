@@ -192,6 +192,36 @@ def attribute_face(face_w, tri, history: list[tuple[str, cq.Shape]], face_sets: 
     return history[0][0]
 
 
+def _mesh(shape: cq.Shape, tol: float, control_first: bool = False) -> None:
+    """BRepMesh without surface-deflection control first (spline-extrusion faces such as GT2
+    grooves otherwise get ~8k triangles each); if the mesh volume then differs from the exact
+    volume by > 0.25 %, re-mesh with the control on (lofts, sweeps and threads may need it)."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.BRepTools import BRepTools
+    from OCP.GProp import GProp_GProps
+    from OCP.IMeshTools import IMeshTools_Parameters
+
+    def run(control: bool) -> None:
+        if control:  # OCC's default parameter set (measured faster than the explicit struct)
+            BRepMesh_IncrementalMesh(shape.wrapped, tol, False, 0.12, True)
+            return
+        prm = IMeshTools_Parameters()
+        prm.Deflection, prm.Angle, prm.Relative, prm.InParallel = tol, 0.12, False, True
+        prm.ControlSurfaceDeflection = control
+        BRepMesh_IncrementalMesh(shape.wrapped, prm)
+
+    if control_first:  # helical threads always need it; skip the cheap attempt
+        run(True)
+        return
+    run(False)
+    exact = shape.Volume()
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape.wrapped, props, False, False, True)
+    if exact > 0 and abs(props.Mass() - exact) / exact > 0.0025:
+        BRepTools.Clean_s(shape.wrapped)
+        run(True)
+
+
 def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
                feature: str | None = None, scale: float = 1.0) -> dict:
     """Mesh the whole solid once with BRepMesh, then read each face's triangulation.
@@ -199,7 +229,7 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
     With a build `history`, every face is tagged with the feature-tree node that created it
     (see `attribute_face`); otherwise all faces carry the component-level `feature`."""
     tol = max(diag * 0.0006, 0.005) * scale
-    BRepMesh_IncrementalMesh(shape.wrapped, tol, False, 0.12, True)
+    _mesh(shape, tol, control_first=scale > 1)
     pos: list[np.ndarray] = []
     idx: list[np.ndarray] = []
     face_ranges = []
@@ -560,6 +590,7 @@ def build_design(spec: dict) -> dict:
                        for c, m in zip(comps, meshes)],
         "analysis": analysis,
         "feature_tree": [n.to_json() for n in tree],
+        "kinematics": [k for k in rd.template.kinematics(rd.params) if k["component"] in {c.name for c in comps}],
         "timing_ms": {"build": round(t_build * 1000), "tessellate": round(t_mesh * 1000),
                       "analysis": round(t_an * 1000)},
     }

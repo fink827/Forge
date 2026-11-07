@@ -1,5 +1,5 @@
 "use client";
-import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
+import { Canvas, ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import {
   Environment, GizmoHelper, GizmoViewport, Grid, Html, Lightformer, Line, OrbitControls,
   OrthographicCamera, PerspectiveCamera,
@@ -231,6 +231,26 @@ function Part({ geo, index }: { geo: Geo; index: number }) {
   );
 }
 
+/** Rigid rotation of one component about its kinematic axis (motion preview). */
+function Spin({ kin, children }: { kin?: { origin: number[]; axis: number[]; ratio: number }; children: React.ReactNode }) {
+  const outer = useRef<THREE.Group>(null);
+  const angle = useRef(0);
+  const axis = useMemo(() => (kin ? new THREE.Vector3(...kin.axis).normalize() : null), [kin]);
+  useFrame((_, dt) => {
+    const st = useForge.getState().view;
+    if (!kin || !axis || !outer.current) return;
+    if (st.motion) angle.current += Math.min(dt, 0.1) * (st.rpm / 60) * 2 * Math.PI * kin.ratio;
+    outer.current.quaternion.setFromAxisAngle(axis, angle.current);
+  });
+  if (!kin) return <>{children}</>;
+  const o = kin.origin as [number, number, number];
+  return (
+    <group ref={outer} position={o}>
+      <group position={[-o[0], -o[1], -o[2]]}>{children}</group>
+    </group>
+  );
+}
+
 function Ghost() {
   const compare = useForge((s) => s.compare);
   const geos = useGeometries(compare?.build?.components);
@@ -408,7 +428,9 @@ function Scene() {
       </Environment>
       <group onPointerMissed={() => tool === "select" && select(null)}>
         {geos.map((g, i) => (showResult && g.name === sim.result!.component) ? null
-          : <Part key={`${build?.spec_hash}-${g.name}`} geo={g} index={i} />)}
+          : <Spin key={`${build?.spec_hash}-${g.name}`} kin={build?.kinematics?.find((k) => k.component === g.name)}>
+              <Part geo={g} index={i} />
+            </Spin>)}
         {showSetup && geos.filter((g) => g.name === simComp).map((g) => <SimMarkers key={`sim-${g.name}`} geo={g} />)}
         {showResult && <FeaResultMesh />}
       </group>

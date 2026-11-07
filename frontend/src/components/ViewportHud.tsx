@@ -1,7 +1,7 @@
 "use client";
 import {
   Box, Boxes, Eye, EyeOff, Grid3x3, Hand, Layers, MousePointer2, Ruler, Scan, Scissors, ShieldAlert,
-  SquareDashed, Move3d,
+  SquareDashed, Move3d, Pause, Play,
 } from "lucide-react";
 import clsx from "clsx";
 import { fmtArea, fmtLen, useForge, type CameraPreset } from "@/lib/store";
@@ -42,6 +42,21 @@ export default function ViewportHud() {
         <IconBtn title="Thinnest-wall locations (ray-cast)" active={view.thinWalls} onClick={() => setView({ thinWalls: !view.thinWalls })}><ShieldAlert size={15} /></IconBtn>
         <IconBtn title="Axes gizmo" active={view.axes} onClick={() => setView({ axes: !view.axes })}><Layers size={15} /></IconBtn>
       </div>
+
+      {/* motion preview */}
+      {build.kinematics && build.kinematics.length > 0 && (
+        <div className="pointer-events-auto absolute bottom-8 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur">
+          <button onClick={() => setView({ motion: !view.motion })} aria-label={view.motion ? "Pause motion" : "Play motion"}
+            className={clsx("flex items-center gap-1 rounded-md px-2 py-1 font-medium", view.motion ? "bg-[#ff6b2c]/15 text-[#ff8a50]" : "hover:bg-white/5")}>
+            {view.motion ? <Pause size={13} /> : <Play size={13} />}{view.motion ? "Pause" : "Play motion"}
+          </button>
+          <input type="range" min={5} max={120} step={5} value={view.rpm} onChange={(e) => setView({ rpm: Number(e.target.value) })}
+                 className="w-20 accent-[#ff6b2c]" aria-label="Input speed (rpm)" />
+          <span className="hidden truncate font-mono text-slate-400 sm:inline" data-testid="motion-rpm">
+            {build.kinematics.map((k) => `${k.component} ${Number((view.rpm * Math.abs(k.ratio)).toFixed(1))} rpm${k.ratio < 0 ? " ↺" : ""}`).join(" · ")}
+          </span>
+        </div>
+      )}
 
       {/* camera */}
       <div className="pointer-events-auto absolute right-2 top-2 flex max-w-[calc(100%-4rem)] flex-wrap items-center justify-end gap-0.5 rounded-lg sm:right-3 sm:top-3 sm:gap-1 border border-white/[0.07] bg-[#0f1216]/90 p-1 shadow-xl backdrop-blur">

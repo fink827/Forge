@@ -321,3 +321,7 @@ class WheelTemplate(Template):
             "Travel per rev": f"{circ / 1000:.3f} m",
             "Speed @ 100 rpm": f"{circ * 100 / 60000:.3f} m/s",
         }
+
+    def kinematics(self, p):
+        return [{"component": c, "origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ratio": 1.0}
+                for c in ("Wheel", "Tire")]

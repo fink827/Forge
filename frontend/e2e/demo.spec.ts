@@ -217,3 +217,17 @@ test("plain-language load check runs FEA and answers in the chat", async ({ page
   await expect(page.getByText(/under 49 N \(≈ 5\.0 kg\)/)).toBeVisible();
   await expect(page.getByText("FEA · gmsh + scikit-fem")).toBeVisible();
 });
+
+test("belt drive: whole-tooth belt, solved centre distance, motion preview at the right ratio", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/closed loops come in whole teeth/)).toBeVisible();
+  await page.getByRole("button", { name: "Play motion" }).click();
+  await expect(page.getByTestId("motion-rpm")).toHaveText(/Driver pulley 30 rpm · Driven pulley 10 rpm/);
+  await expect(page.getByRole("button", { name: "Pause motion" })).toBeVisible();
+});

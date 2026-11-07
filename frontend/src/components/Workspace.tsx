@@ -35,6 +35,7 @@ const EXAMPLES = [
   "Make an M8 x 30 hex bolt.",
   "Make a 60 x 30 x 8 mm bar with a row of 4 M5 tapped holes 12 mm apart.",
   "Design a 3:1 helical gear pair, module 1.5, 20° helix.",
+  "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.",
 ];
 
 function EmptyState() {

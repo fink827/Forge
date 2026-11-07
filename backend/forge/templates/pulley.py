@@ -129,39 +129,47 @@ class TimingPulleyTemplate(Template):
         z_teeth = hub + ft
         body = h("Toothed rim", cq.Workplane("XY").workplane(offset=z_teeth).circle(g["od"] / 2).extrude(tw))
 
-        # Groove cutter: semicircular bottom at the groove depth, tangent-ish straight flanks
-        # opening at FLANK_DEG out past the OD.
-        wp = cq.Workplane("XY").workplane(offset=z_teeth - 0.5)
         R = g["od"] / 2
-        if p["profile"] == "gt2":  # measured profile: radial = R − depth, tangential = x
-            half = [cq.Vector(R - y, x, z_teeth - 0.5) for x, y in GT2_HALF]
-            pts = half + [cq.Vector(v.x, -v.y, v.z) for v in reversed(half[:-1])]
-            out = R + 0.5
-            wire = cq.Wire.assembleEdges([
-                cq.Edge.makeLine(cq.Vector(out, pts[0].y, pts[0].z), pts[0]),
-                cq.Edge.makeSpline(pts),
-                cq.Edge.makeLine(pts[-1], cq.Vector(out, pts[-1].y, pts[-1].z)),
-                cq.Edge.makeLine(cq.Vector(out, pts[-1].y, pts[-1].z), cq.Vector(out, pts[0].y, pts[0].z)),
-            ])
-            cutter = cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(0, 0, tw + 1))
+        if p["profile"] == "gt2":
+            # Measured profile wrapped onto the OD by arc length (angle = x/R, radius = R − depth):
+            # the whole toothed outline is one wire of lands (arcs) and grooves (splines), extruded
+            # once — no booleans, which took 8–16 s for 20–40 spline grooves.
+            z = p["teeth"]
+            half_w = GT2_HALF[0][0] / R  # angular half-width of a groove at the OD
+
+            def pol(rad: float, ang: float) -> cq.Vector:
+                return cq.Vector(rad * math.cos(ang), rad * math.sin(ang), z_teeth)
+            edges = []
+            for k in range(z):
+                c = 2 * math.pi * (k + 0.5) / z  # lands centred on ±X, as for the HTD cutters
+                pts = ([pol(R - y, c - x / R) for x, y in GT2_HALF]
+                       + [pol(R - y, c + x / R) for x, y in reversed(GT2_HALF[:-1])])
+                edges.append(cq.Edge.makeSpline(pts))
+                nxt = 2 * math.pi * (k + 1.5) / z
+                a0, a1 = c + half_w, nxt - half_w
+                edges.append(cq.Edge.makeThreePointArc(pol(R, a0), pol(R, (a0 + a1) / 2), pol(R, a1)))
+            rim = cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.assembleEdges(edges)), cq.Vector(0, 0, tw))
+            body = h("Belt grooves", cq.Workplane("XY").add(rim))
         else:  # HTD approximation: semicircular bottom, straight flanks opening at FLANK_DEG
+            wp = cq.Workplane("XY").workplane(offset=z_teeth - 0.5)
             r, depth = g["r"], g["depth"]
             rc = R - depth + r  # centre of the bottom radius
             x1 = R + 1
             w1 = r + (x1 - rc) * math.tan(math.radians(FLANK_DEG))
             cutter = (wp.center(rc, 0).circle(r).extrude(tw + 1)
                       .union(wp.polyline([(rc, -r), (x1, -w1), (x1, w1), (rc, r)]).close().extrude(tw + 1))).val()
-        tools = [cutter.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 360.0 * (k + 0.5) / p["teeth"])
-                 for k in range(p["teeth"])]  # lands centred on ±X
-        body = h("Belt grooves", body.cut(cq.Workplane("XY").add(cq.Compound.makeCompound(tools))))
+            tools = [cutter.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), 360.0 * (k + 0.5) / p["teeth"])
+                     for k in range(p["teeth"])]  # lands centred on ±X
+            body = h("Belt grooves", body.cut(cq.Workplane("XY").add(cq.Compound.makeCompound(tools))))
 
+        # flanges and hub only touch the rim on planar faces: glue-mode fusion without the
+        # per-step face merging (one clean at the end) — ~10× faster on the spline-grooved rim
         if p["flanges"]:
-            for z0 in (hub, z_teeth + tw):
-                fl = cq.Workplane("XY").workplane(offset=z0).circle(g["fd"] / 2).extrude(ft)
-                body = h("Flanges", body.union(fl))
+            fls = [cq.Solid.makeCylinder(g["fd"] / 2, ft, cq.Vector(0, 0, z0)) for z0 in (hub, z_teeth + tw)]
+            body = h("Flanges", cq.Workplane("XY").add(body.val().fuse(*fls, glue=True)))
         if hub > 0:
-            hb = cq.Workplane("XY").circle(p["hub_diameter"] / 2).extrude(hub + 0.01)
-            body = h("Hub", body.union(hb))
+            hb = cq.Solid.makeCylinder(p["hub_diameter"] / 2, hub, cq.Vector(0, 0, 0))
+            body = h("Hub", cq.Workplane("XY").add(body.val().fuse(hb, glue=True)))
 
         total = hub + 2 * ft + tw
         bore = bore_profile(cq.Workplane("XY").workplane(offset=-1), p["bore_type"], g["bore"], p["flat_depth"])
@@ -249,3 +257,7 @@ class TimingPulleyTemplate(Template):
             "Belt travel per rev": f"{p['teeth'] * g['p']:g} mm",
             "Belt speed @ 1000 rpm": f"{math.pi * g['pd'] * 1000 / 60000:.3f} m/s",
         }
+
+    def kinematics(self, p):
+        return [{"component": c, "origin": [0.0, 0.0, 0.0], "axis": [0.0, 0.0, 1.0], "ratio": 1.0}
+                for c in ("Pulley",)]

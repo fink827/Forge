@@ -51,7 +51,7 @@ test("NL wheel → edit → measurements → verified exports", async ({ page, r
 
 test("invalid parameter edit is rejected and reverted", async ({ page }) => {
   await page.goto("/");
-  await page.getByText("Spur Gear", { exact: true }).click();
+  await page.getByText("Spur / Helical Gear", { exact: true }).click();
   const teeth = page.locator('input[title^="Number of teeth"]');
   await expect(teeth).toHaveValue("24");
   await teeth.fill("10");
@@ -161,4 +161,20 @@ test("sidebar shows kernel-rendered project thumbnails that follow the head vers
   await edit.press("Enter");
   await expect(page.getByText("→ v2")).toBeVisible();
   await expect.poll(() => thumb.getAttribute("src")).not.toBe(v1);
+});
+
+test("real ISO thread: bolt from plain language, thread feature highlight, simplified drawing note", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make an M8 x 30 hex bolt.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/Tensile stress area/).first()).toBeVisible();
+  await expect(page.getByText(/ISO 68-1 basic profile/)).toBeVisible();
+  await page.getByRole("button", { name: "Features" }).click();
+  await expect(page.locator('[data-feature="Thread"]')).toBeVisible();
+  await page.getByRole("button", { name: "Make" }).click();
+  await expect(page.getByText(/ISO 6410 convention/)).toBeVisible({ timeout: 30_000 });
 });

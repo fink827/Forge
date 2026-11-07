@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal, Union
 import cadquery as cq
 from pydantic import BaseModel, Field, TypeAdapter
 
+from ..threads import SIMPLIFIED_NOTE, SIZES, countersink_cones, iso, tap_cutter, thread_dims
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 Num = Annotated[float, Field(ge=-1000, le=1000)]
@@ -81,6 +82,23 @@ class BossOp(BaseModel):
     hole_diameter: Depth = 0
 
 
+class ThreadedHoleOp(BaseModel):
+    """Tapped ISO metric coarse hole from the top face (real helical internal thread);
+    depth 0 = through. `clearance` is radial (capped at h/4 to keep ≥ 50 % engagement)."""
+    op: Literal["threaded_hole"]
+    x: Num = 0
+    y: Num = 0
+    size: Literal[SIZES]  # type: ignore[valid-type]
+    depth: Depth = 0
+    clearance: Annotated[float, Field(ge=0, le=0.6)] = 0.15
+    countersink: bool = True
+
+
+def tap_clearance(f: ThreadedHoleOp) -> float:
+    t = iso(f.size)
+    return min(f.clearance, round(thread_dims(t["d"], t["P"])["depth"] / 4, 3))
+
+
 class RevolveOp(BaseModel):
     """Closed (r, z) profile revolved about a vertical axis through (cx, cy).
 
@@ -124,13 +142,13 @@ class EdgeOp(BaseModel):
     size: Pos
 
 
-Feature = Annotated[Union[HoleOp, CircularHolesOp, GridHolesOp, PocketOp, SlotOp, BossOp, RevolveOp,
+Feature = Annotated[Union[HoleOp, ThreadedHoleOp, CircularHolesOp, GridHolesOp, PocketOp, SlotOp, BossOp, RevolveOp,
                           LinearPatternOp, ShellOp, EdgeOp],
                     Field(discriminator="op")]
 FeatureList = TypeAdapter(list[Feature])
 MAX_FEATURES = 24
 MAX_PATTERN_INSTANCES = 400
-PATTERNABLE = ("hole", "pocket", "slot", "boss")
+PATTERNABLE = ("hole", "threaded_hole", "pocket", "slot", "boss")
 
 
 def _segments_cross(a, b, c, d) -> bool:
@@ -169,6 +187,9 @@ def _half_size(f: Any) -> tuple[float, float]:
     """Axis-aligned half extents of a patternable feature's footprint (conservative for slots)."""
     if f.op in ("hole", "boss"):
         return f.diameter / 2, f.diameter / 2
+    if f.op == "threaded_hole":
+        r = iso(f.size)["d"] / 2 + f.clearance + (iso(f.size)["P"] if f.countersink else 0)
+        return r, r
     if f.op == "pocket":
         return f.length / 2, f.width / 2
     return f.length / 2, f.length / 2  # slot at any angle stays within its half length
@@ -179,6 +200,8 @@ def _web(f: Any, vx: float, vy: float) -> float:
     step = math.hypot(vx, vy)
     if f.op in ("hole", "boss"):
         return step - f.diameter
+    if f.op == "threaded_hole":
+        return step - 2 * _half_size(f)[0]
     if f.op == "pocket":  # rectangle extent along the step direction
         ux, uy = (abs(vx) / step, abs(vy) / step) if step else (1, 0)
         return step - (f.length * ux + f.width * uy)
@@ -267,7 +290,13 @@ class CustomPartTemplate(Template):
             if f.op in PATTERNABLE:
                 if abs(f.x) > ex or abs(f.y) > ey:
                     e.append(f"Feature {i} ({f.op}) centre lies outside the part.")
-            if f.op in ("hole", "circular_holes", "grid_holes", "slot") and f.depth > h:
+            if f.op == "threaded_hole":
+                hx, _ = _half_size(f)
+                if abs(f.x) + hx > ex or abs(f.y) + hx > ey:
+                    e.append(f"Feature {i}: {f.size.upper()} threaded hole breaks out of the side of the part.")
+                if f.depth and f.depth < 3 * iso(f.size)["P"]:
+                    e.append(f"Feature {i}: thread depth must be at least three pitches ({3 * iso(f.size)['P']:g} mm).")
+            if f.op in ("hole", "threaded_hole", "circular_holes", "grid_holes", "slot") and f.depth > h:
                 e.append(f"Feature {i} ({f.op}) depth exceeds part height; use 0 for through.")
             if f.op == "pocket" and f.depth >= h:
                 e.append(f"Feature {i}: pocket depth must be less than the height (it would split the part).")
@@ -287,7 +316,7 @@ class CustomPartTemplate(Template):
                     continue
                 tgt = feats[f.target - 1]
                 if tgt.op not in PATTERNABLE:
-                    e.append(f"Feature {i}: can only pattern a hole, pocket, slot or boss "
+                    e.append(f"Feature {i}: can only pattern a hole, threaded hole, pocket, slot or boss "
                              f"(feature {f.target} is a {tgt.op}).")
                     continue
                 if abs(f.dx) + abs(f.dy) < 1e-6 or (f.count2 > 1 and abs(f.dx2) + abs(f.dy2) < 1e-6):
@@ -338,6 +367,8 @@ class CustomPartTemplate(Template):
 
         if f.op == "hole":
             return drill([(f.x + dx, f.y + dy)], f.diameter, f.depth)
+        if f.op == "threaded_hole":
+            return cq.Workplane().add(body.val().cut(self._tap_tool(f, fr, [(dx, dy)])))
         if f.op == "circular_holes":
             pts = [(f.cx + f.pcd / 2 * math.cos(math.radians(f.start_angle + 360 * k / f.count)),
                     f.cy + f.pcd / 2 * math.sin(math.radians(f.start_angle + 360 * k / f.count)))
@@ -380,7 +411,43 @@ class CustomPartTemplate(Template):
             return sel.fillet(f.size) if f.op == "fillet" else sel.chamfer(f.size)
         raise ValueError(f"Unsupported operation {f.op}")
 
-    def build_features(self, p: dict[str, Any], feats: list[Any]) -> list[Component]:
+    _display = False
+
+    def _tap_tool(self, f: ThreadedHoleOp, fr: dict, offsets: list[tuple[float, float]]) -> cq.Shape:
+        """One cutting tool for every instance (a single boolean is far faster than one per hole).
+        In display mode: the ISO 6410 simplified hole at the major diameter."""
+        t, c = iso(f.size), tap_clearance(f)
+        z0, z1 = fr["z0"], fr["z1"]
+        through = f.depth == 0
+        zb = z0 - t["P"] if through else z1 - f.depth
+        tools = []
+        for dx, dy in offsets:
+            ctr = (f.x + dx, f.y + dy)
+            if self._display:
+                tools.append(cq.Solid.makeCylinder(t["d"] / 2 + c, z1 - zb + 1, cq.Vector(ctr[0], ctr[1], zb)))
+                if f.countersink:
+                    tools += countersink_cones(t["d"], t["P"], c, z1, z0 if through else None, ctr)
+            else:
+                tools.append(tap_cutter(t["d"], t["P"], zb, z1, c, ctr, f.countersink, through))
+        return tools[0] if len(tools) == 1 else cq.Compound.makeCompound(tools)
+
+    def build_features(self, p: dict[str, Any], feats: list[Any], display: bool = False) -> list[Component]:
+        threaded = [i for i, f in enumerate(feats, 1) if f.op == "threaded_hole" or (
+            f.op == "linear_pattern" and feats[f.target - 1].op == "threaded_hole")]
+        self._display = display
+        try:
+            comps = self._build_features(p, feats)
+        finally:
+            self._display = False
+        if threaded and not display:
+            c = comps[0]
+            c.mesh_scale = 3.0
+            c.wall_exclude = tuple(self.node_name(i, feats[i - 1]) for i in threaded)
+            c.display_shape = self.build_features(p, feats, display=True)[0].shape
+            c.drawing_note = SIMPLIFIED_NOTE
+        return comps
+
+    def _build_features(self, p: dict[str, Any], feats: list[Any]) -> list[Component]:
         h = p["height"]
         fr = self._frame(p, feats)
         hist = History()
@@ -401,8 +468,11 @@ class CustomPartTemplate(Template):
         for i, f in enumerate(feats[start:], start + 1):
             if f.op == "linear_pattern":
                 tgt = feats[f.target - 1]
-                for ox, oy in self._offsets(f):
-                    body = self._apply(body, tgt, fr, ox, oy)
+                if tgt.op == "threaded_hole":
+                    body = cq.Workplane().add(body.val().cut(self._tap_tool(tgt, fr, self._offsets(f))))
+                else:
+                    for ox, oy in self._offsets(f):
+                        body = self._apply(body, tgt, fr, ox, oy)
             else:
                 body = self._apply(body, f, fr)
             hist(self.node_name(i, f), body)
@@ -473,6 +543,16 @@ class CustomPartTemplate(Template):
                                  f"{web:.2f} mm between neighbouring {tgt.op}s"
                                  + (" (rule of thumb: ≥ 1 × hole Ø)" if tgt.op == "hole" else ""),
                                  "w = |Δ| − size", "rule"))
+            if f.op == "threaded_hole":
+                t = iso(f.size)
+                c = tap_clearance(f)
+                out.append(Check(f"thread_{i}", f"Tapped hole {f.size.upper()} (feature {i})",
+                                 "pass" if t["P"] >= 1.0 else "warn" if t["P"] >= 0.7 else "fail",
+                                 f"{f.size.upper()}×{t['P']:g}, radial clearance {c:g} mm"
+                                 + (f" (capped from {f.clearance:g})" if c < f.clearance else "")
+                                 + ". FDM threads finer than ~1 mm pitch print poorly — for these use a "
+                                   "heat-set insert or tap the hole after printing.",
+                                 "P ≥ 1 mm for printed threads", "rule"))
             if f.op == "revolve" and f.angle < 360:
                 out.append(Check(f"revolve_{i}", f"Partial revolve (feature {i})", "info",
                                  f"{f.angle:g}° sweep starting on the +X side of the axis.", "", "rule"))

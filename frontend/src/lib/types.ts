@@ -92,5 +92,5 @@ export interface Health {
 }
 export interface SavedComponent { id: string; name: string; spec: Spec; summary: Version["summary"]; created_at: number }
 export interface Views {
-  [k: string]: { label: string; visible: [number, number][][]; hidden: [number, number][][]; bounds: number[] };
+  [k: string]: { label: string; visible: [number, number][][]; hidden: [number, number][][]; bounds: number[]; note?: string };
 }

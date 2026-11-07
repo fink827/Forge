@@ -139,6 +139,11 @@ def pdf_report(build: dict, views: dict, project_name: str = "", version: int | 
         col, row = i % 2, i // 2
         _view(c, views[k], M + col * (vw + 8), y_top - (row + 1) * vh - row * 8, vw, vh)
     y = y_top - 2 * vh - 8 - 16
+    if views.get("front", {}).get("note"):
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica-Oblique", 7)
+        c.drawString(M, y + 6, views["front"]["note"])
+        y -= 6
 
     def kv_table(title, rows, x, y, w):
         c.setFillColor(INK)

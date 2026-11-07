@@ -142,6 +142,8 @@ def catalog_text() -> str:
             lines.append(
                 "- features (only for `custom`): ordered list of objects, each with an `op`:\n"
                 "  {op:'hole', x, y, diameter, depth(0=through)} · "
+                "{op:'threaded_hole', x, y, size:'m2'…'m24' (ISO coarse), depth(0=through), clearance, "
+                "countersink} (real helical internal thread) · "
                 "{op:'circular_holes', count, pcd, diameter, depth, start_angle, cx, cy} · "
                 "{op:'grid_holes', rows, cols, spacing_x, spacing_y, diameter, depth} · "
                 "{op:'pocket', x, y, length, width, depth, corner_radius} · "
@@ -149,7 +151,7 @@ def catalog_text() -> str:
                 "{op:'boss', x, y, diameter, height, hole_diameter} · "
                 "{op:'revolve', profile:[[r,z],...] (3–64 points, closed polygon, r ≥ 0 = distance "
                 "from the vertical axis), mode:'add'|'cut', angle (≤360), cx, cy} · "
-                "{op:'linear_pattern', target (1-based index of an EARLIER hole/pocket/slot/boss), "
+                "{op:'linear_pattern', target (1-based index of an EARLIER hole/threaded_hole/pocket/slot/boss), "
                 "count, dx, dy, count2, dx2, dy2} · "
                 "{op:'shell', thickness, open:'top'|'bottom'|'none'} · "
                 "{op:'fillet'|'chamfer', edges:'vertical'|'top'|'bottom'|'all', size}. "
@@ -182,10 +184,13 @@ need groove changes; adding mounting holes needs a bolt circle that fits between
 NEMA17 bolt square 31 mm, pilot Ø22 mm; NEMA23 47.14 mm, pilot Ø38.1 mm.
 - Use the `custom` template only when no specialised template fits and the part is a \
 prismatic block/cylinder/tube or an axisymmetric (revolved) body with holes, pockets, slots, \
-bosses, revolved grooves, linear patterns, a shell, fillets or chamfers. For \
+bosses, tapped (threaded) holes, revolved grooves, linear patterns, a shell, fillets or chamfers. For \
 custom, features_json must contain the COMPLETE feature list as a JSON array string; otherwise \
 use "".
-- If the request needs geometry FORGE cannot represent (threads, lofts, sweeps, organic shapes, \
+- Threads: ISO metric coarse threads are real geometry — bolts, threaded rods and nuts via \
+`threaded_fastener`, tapped holes via the custom `threaded_hole` op. Helical gears: set \
+`helix_angle` (spur_gear / gear_pair). Fine or non-metric threads are not supported.
+- If the request needs geometry FORGE cannot represent (lofts, sweeps, organic shapes, \
 sheet-metal bends, multi-part mechanisms beyond the templates), use action `unsupported` and \
 explain precisely what is missing and the closest supported alternative. Never pretend.
 - Use `clarify` only when a critical dimension is truly ambiguous; otherwise assume and list \
@@ -440,6 +445,9 @@ def _describe_op(f: dict) -> str:
     at = f" at ({f.get('x', 0):g}, {f.get('y', 0):g})" if f.get("x") or f.get("y") else ""
     if op == "hole":
         return f"a Ø{f['diameter']:g} mm {'through ' if not f.get('depth') else ''}hole{at}"
+    if op == "threaded_hole":
+        return (f"an {f['size'].upper()} tapped hole" + (f" {f['depth']:g} mm deep" if f.get("depth") else " (through)")
+                + at)
     if op == "pocket":
         return f"a {f['length']:g} × {f['width']:g} × {f['depth']:g} mm pocket{at}"
     if op == "slot":
@@ -656,6 +664,51 @@ class RuleInterpreter:
             if re.search(r"\btpu (tire|tyre)|(separate|printed|flexible) (tpu )?(tire|tyre)|(tire|tyre) (part|component)", t):
                 setp("include_tire", True)
                 setp("tire_groove", True)
+
+        if tid in ("spur_gear", "gear_pair"):
+            m = re.search(rf"{NUM}\s*(?:°|deg(?:ree)?s?)\s*(?:helix|helical)|helix\s*(?:angle)?\s*(?:of|=|to)?\s*{NUM}", t)
+            if m:
+                setp("helix_angle", float(m.group(1) or m.group(2)))
+                t = t.replace(m.group(0), " helical ")
+            elif re.search(r"\bno\s+helix|\bstraight[\s-]cut|\bspur\b", t) and not re.search(r"helical", t):
+                if base.get("helix_angle"):
+                    setp("helix_angle", 0.0)
+            elif re.search(r"\bhelical\b", t) and not base.get("helix_angle"):
+                setp("helix_angle", 20.0, "Helix angle not given — used 20° (typical 15–30°).")
+            if re.search(r"left[\s-]hand", t):
+                setp("helix_hand", "left")
+            elif re.search(r"right[\s-]hand", t):
+                setp("helix_hand", "right")
+
+        if tid == "threaded_fastener":
+            from .threads import SIZES
+            m = re.search(r"\bm(\d+(?:\.\d+)?)\b(?:\s*x\s*(\d+(?:\.\d+)?)\b)?", t)
+            if m and f"m{m.group(1)}" in SIZES:
+                setp("size", f"m{m.group(1)}")
+                if m.group(2):
+                    setp("length", float(m.group(2)))
+                t = t.replace(m.group(0), " ")
+            elif m:
+                assumptions.append(f"M{m.group(1)} isn't an ISO coarse size FORGE has — kept {base['size'].upper()}.")
+            if re.search(r"\bnuts?\b", t):
+                setp("kind", "hex_nut")
+            elif re.search(r"threaded rod|all[\s-]?thread|\bstuds?\b", t):
+                setp("kind", "threaded_rod")
+            elif re.search(r"\bbolts?\b|machine screw", t):
+                setp("kind", "hex_bolt")
+            if re.search(r"fully threaded", t):
+                setp("thread_length", 0.0)
+            m = re.search(rf"thread(?:ed)?\s*length\s*(?:of)?\s*{NUM}{UNIT}|{NUM}{UNIT}\s*(?:of\s+)?thread\b", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("thread_length", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"nominal|no clearance|exact size|for machining", t):
+                setp("clearance", 0.0)
+            m = re.search(rf"{NUM}{UNIT}\s*(?:long\s+)?(?:threaded rod|all[\s-]?thread|studs?|bolts?|rod)\b", t)
+            if m and "length" not in updates:
+                setp("length", _to_mm(float(m.group(1)), m.group(2)))
+                t = t.replace(m.group(0), " ")
 
         if tid == "spur_gear":
             if re.search(r"double[\s-]?d\b", t):
@@ -885,7 +938,7 @@ class RuleInterpreter:
                 setp("base_shape", "tube")
             elif re.search(r"cylinder|\bdis[ck]\b|puck|standoff|washer|\brod\b|dowel|\bpeg\b|round bar", t):
                 setp("base_shape", "cylinder")
-            m = re.search(rf"(?:row|line) of (\w+)\s+(?:{NUM}{UNIT}|m(\d+(?:\.\d+)?)\b)\s*(?:through\s+)?holes?\s*,?\s*"
+            m = re.search(rf"(?:row|line) of (\w+)\s+(?:{NUM}{UNIT}|m(\d+(?:\.\d+)?)\b)\s*(?:through\s+|threaded\s+|tapped\s+)?holes?\s*,?\s*"
                           rf"(?:spaced|at|every)?\s*(?:at\s+)?{NUM}{UNIT}\s*(?:apart|pitch|spacing|on cent(?:er|re)s)?", t)
             n_row = (int(m.group(1)) if m.group(1).isdigit() else NUM_WORDS.get(m.group(1))) if m else None
             if m and n_row and n_row >= 2:
@@ -893,7 +946,11 @@ class RuleInterpreter:
                 d = (_to_mm(float(m.group(2)), m.group(3)) if m.group(2)
                      else METRIC_CLEARANCE.get(f"m{m.group(4)}", float(m.group(4)) + 0.4))
                 pitch = _to_mm(float(m.group(5)), m.group(6))
-                feats.append({"op": "hole", "x": -pitch * (n - 1) / 2, "y": 0, "diameter": d, "depth": 0})
+                if m.group(4) and re.search(r"threaded|tapped", m.group(0)):
+                    feats.append({"op": "threaded_hole", "x": -pitch * (n - 1) / 2, "y": 0,
+                                  "size": f"m{m.group(4)}", "depth": 0})
+                else:
+                    feats.append({"op": "hole", "x": -pitch * (n - 1) / 2, "y": 0, "diameter": d, "depth": 0})
                 feats.append({"op": "linear_pattern", "target": len(feats), "count": n, "dx": pitch, "dy": 0})
                 assumptions.append("Hole row is centred on the part along X.")
                 t = t.replace(m.group(0), " ")
@@ -914,6 +971,19 @@ class RuleInterpreter:
                     feats.append({"op": "pocket", "x": x, "y": y, "length": L, "width": W,
                                   "depth": depth or cur_val(updates, base, "height")})
                 t = t.replace(m.group(0), " ")
+            from .threads import SIZES
+            for m in list(re.finditer(r"(?:an?\s+)?(?:(?:threaded|tapped)\s+)?m(\d+(?:\.\d+)?)\b(?:\s*x\s*[\d.]+)?\s*"
+                                      r"(?:(?:threaded|tapped)\s+holes?|thread(?:ed)?\b|tapped\b(?:\s+holes?)?)"
+                                      r"|(?:threaded|tapped)\s+m(\d+(?:\.\d+)?)\s+holes?", t)):
+                size = f"m{m.group(1) or m.group(2)}"
+                if size not in SIZES:
+                    continue
+                after = t[m.end():m.end() + 50]
+                dm = re.match(rf"\s*,?\s*{NUM}{UNIT}\s*deep", after)
+                depth = _to_mm(float(dm.group(1)), dm.group(2)) if dm else 0
+                x, y = _position(after[dm.end():] if dm else after)
+                feats.append({"op": "threaded_hole", "x": x, "y": y, "size": size, "depth": depth})
+                t = t.replace(m.group(0) + (dm.group(0) if dm else ""), " ", 1)
             m = re.search(rf"{NUM}{UNIT}\s*(?:through\s*)?(?:hole|bore)|(?:hole|bore)\s*(?:of)?\s*{NUM}{UNIT}", t)
             if m:
                 g = [x for x in m.groups() if x]

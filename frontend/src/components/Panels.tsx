@@ -154,7 +154,9 @@ export function AnalysisPanel() {
 
 function Drawing({ views }: { views: Views }) {
   const order = ["front", "right", "top", "iso"];
+  const note = views.front?.note;
   return (
+    <>
     <div className="grid grid-cols-2 gap-1.5">
       {order.map((k) => {
         const v = views[k];
@@ -176,6 +178,8 @@ function Drawing({ views }: { views: Views }) {
         );
       })}
     </div>
+    {note && <p className="mt-1.5 text-[10.5px] italic leading-snug text-slate-500">{note}</p>}
+    </>
   );
 }
 

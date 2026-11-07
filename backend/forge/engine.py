@@ -72,13 +72,66 @@ def build_components(spec: dict) -> tuple[Any, list[Component]]:
     return rd, comps
 
 
-def exact_bbox(shape: cq.Shape) -> cq.BoundBox:
-    """Tight bounding box from the exact B-rep geometry (ignores mesh/shape tolerances)."""
+ANALYTIC = ("PLANE", "CYLINDER", "CONE", "SPHERE", "TORUS")
+
+
+def fast_diag(shape: cq.Shape) -> float:
+    """Bounding-box diagonal from control points (slightly conservative, but instant) — only
+    used to pick mesh tolerances."""
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
     b = Bnd_Box()
-    BRepBndLib.AddOptimal_s(shape.wrapped, b, False, False)
+    BRepBndLib.Add_s(shape.wrapped, b, False)
+    return cq.BoundBox(b).DiagonalLength
+
+
+def _surface_extremes(face_w, tri, loc) -> list[np.ndarray]:
+    """Exact extreme points of a free-form face in ±X/±Y/±Z: start from the extreme mesh node
+    and sample the true surface densely over the triangles around it (in UV, so the samples
+    stay inside the trimmed face)."""
+    ad = BRepAdaptor_Surface(face_w)
+    trsf = loc.Transformation()
+    n = tri.NbNodes()
+    xyz = np.array([[q.X(), q.Y(), q.Z()] for q in (tri.Node(i).Transformed(trsf) for i in range(1, n + 1))])
+    tris = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)]) - 1
+    uv = np.array([[tri.UVNode(i).X(), tri.UVNode(i).Y()] for i in range(1, n + 1)])
+    bary = [(a / 10, b / 10) for a in range(11) for b in range(11 - a)]
+    out = []
+    for ax in range(3):
+        for sgn in (1, -1):
+            i = int(np.argmax(sgn * xyz[:, ax]))
+            best = xyz[i]
+            for t in tris[(tris == i).any(axis=1)]:
+                a, b, c = uv[t]
+                for wa, wb in bary:
+                    u, v = a * wa + b * wb + c * (1 - wa - wb)
+                    q = ad.Value(float(u), float(v))
+                    pt = np.array([q.X(), q.Y(), q.Z()])
+                    if sgn * pt[ax] > sgn * best[ax]:
+                        best = pt
+            out.append(best)
+    return out
+
+
+def exact_bbox(shape: cq.Shape) -> cq.BoundBox:
+    """Tight bounding box from the exact B-rep geometry (ignores mesh/shape tolerances).
+
+    Analytic faces use OCC's optimal bounds. Free-form (B-spline/swept) faces of a shape that
+    is already meshed are bounded by sampling the exact surface around their extreme mesh
+    nodes — the same answer to ~1e-4 mm, but seconds faster on helical threads."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    b = Bnd_Box()
+    for f in shape.Faces():
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(f.wrapped, loc)
+        if f.geomType() in ANALYTIC or tri is None or not tri.HasUVNodes():
+            BRepBndLib.AddOptimal_s(f.wrapped, b, False, False)
+        else:
+            for pt in _surface_extremes(f.wrapped, tri, loc):
+                b.Add(cq.Vector(*pt).toPnt())
     return cq.BoundBox(b)
 
 
@@ -140,12 +193,12 @@ def attribute_face(face_w, tri, history: list[tuple[str, cq.Shape]], face_sets: 
 
 
 def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
-               feature: str | None = None) -> dict:
+               feature: str | None = None, scale: float = 1.0) -> dict:
     """Mesh the whole solid once with BRepMesh, then read each face's triangulation.
 
     With a build `history`, every face is tagged with the feature-tree node that created it
     (see `attribute_face`); otherwise all faces carry the component-level `feature`."""
-    tol = max(diag * 0.0006, 0.005)
+    tol = max(diag * 0.0006, 0.005) * scale
     BRepMesh_IncrementalMesh(shape.wrapped, tol, False, 0.12, True)
     pos: list[np.ndarray] = []
     idx: list[np.ndarray] = []
@@ -239,18 +292,23 @@ def mesh_signed_volume(P: np.ndarray, I: np.ndarray) -> float:
     return float(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum() / 6.0)
 
 
-def wall_thickness(P: np.ndarray, I: np.ndarray, samples: int = 400, seed: int = 7) -> dict | None:
+def wall_thickness(P: np.ndarray, I: np.ndarray, samples: int = 400, seed: int = 7,
+                   origin_mask: np.ndarray | None = None) -> dict | None:
     """Sampled ray-cast wall thickness: from points on the surface, cast a ray along the inward
     normal and measure distance to the opposite surface (Möller–Trumbore, vectorised)."""
     if len(I) == 0:
         return None
     v0, v1, v2, n, area = _tri_geometry(P, I)
     keep = area > 1e-9
+    if origin_mask is not None:
+        keep &= origin_mask
     if keep.sum() == 0:
         return None
     rng = np.random.default_rng(seed)
-    prob = area / area.sum()
-    k = min(samples, len(I))
+    prob = np.where(keep, area, 0.0) / np.where(keep, area, 0.0).sum()
+    # cost is samples × triangles; thread meshes run to ~200k triangles, so sample fewer there
+    samples = samples if len(I) <= 60_000 else max(150, int(samples * 60_000 / len(I)))
+    k = min(samples, int(keep.sum()))
     pick = rng.choice(len(I), size=k, replace=False if k < len(I) else True, p=prob)
     # random barycentric points inside picked triangles (away from edges)
     r1 = rng.uniform(0.15, 0.7, k)
@@ -371,7 +429,13 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
 
     primary = comps[0]
     pm = meshes[0]
-    wt = wall_thickness(pm["_P"], pm["_I"])
+    origin_mask = None
+    if primary.wall_exclude:
+        origin_mask = np.ones(len(pm["_I"]), bool)
+        for (start, count), f in zip(pm["face_ranges"], pm["faces"]):
+            if f.get("feature") in primary.wall_exclude:
+                origin_mask[start:start + count] = False
+    wt = wall_thickness(pm["_P"], pm["_I"], origin_mask=origin_mask)
     orient = print_orientations(pm["_P"], pm["_I"])
     cyl_radii = [f["radius"] for f in pm["faces"] if f.get("radius")]
     min_hole = min(cyl_radii) * 2 if cyl_radii else None
@@ -415,9 +479,16 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
                        "status": status,
                        "detail": f"min {wt['min']:.2f} mm, 5th pct {wt['p05']:.2f} mm, median "
                                  f"{wt['median']:.2f} mm over {wt['samples']} surface samples. FDM "
-                                 "with a 0.4 mm nozzle needs ≥ 0.8 mm (≥ 1.2 mm recommended).",
+                                 "with a 0.4 mm nozzle needs ≥ 0.8 mm (≥ 1.2 mm recommended)."
+                                 + (" Thread teeth are not sampled (see the thread check)."
+                                    if primary.wall_exclude else ""),
                        "formula": "inward-normal ray → first opposite-surface hit",
                        "kind": "geometric"})
+    elif primary.wall_exclude:
+        checks.append({"id": "wall_raycast", "title": "Measured minimum wall (ray-cast)", "status": "info",
+                       "detail": "Not measured: every surface of this part belongs to the thread, whose "
+                                 "teeth are judged by the thread check instead.",
+                       "formula": "inward-normal ray → first opposite-surface hit", "kind": "geometric"})
     if min_hole is not None:
         checks.append({"id": "min_radius", "title": "Smallest cylindrical feature",
                        "status": "pass" if min_hole >= 2 else "warn",
@@ -463,9 +534,9 @@ def build_design(spec: dict) -> dict:
     t_build = time.perf_counter() - t0
     diag = 0.0
     for c in comps:
-        bb = c.shape.BoundingBox()
-        diag = max(diag, bb.DiagonalLength)
-    meshes = [tessellate(c.shape, diag, c.history, c.feature or (None if c.history else c.name))
+        diag = max(diag, fast_diag(c.shape))
+    meshes = [tessellate(c.shape, diag, c.history, c.feature or (None if c.history else c.name),
+                         c.mesh_scale)
               for c in comps]
     t_mesh = time.perf_counter() - t0 - t_build
     analysis = analyse(rd, comps, meshes)
@@ -518,24 +589,26 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
             assy.export(path, "STEP")
         elif fmt == "stl":
             shp = _compound(comps, component)
-            bb = shp.BoundingBox()
-            tol = max(bb.DiagonalLength * 0.0003, 0.002)
+            scale = max(c.mesh_scale for c in comps if component in (None, "", c.name))
+            tol = max(fast_diag(shp) * 0.0003, 0.002) * scale
+            mesh_tol = tol
             cq.exporters.export(shp, path, cq.exporters.ExportTypes.STL, tolerance=tol,
                                 angularTolerance=0.1)
         elif fmt == "3mf":
             shp = _compound(comps, component)
-            bb = shp.BoundingBox()
-            cq.exporters.export(shp, path, "3MF", tolerance=max(bb.DiagonalLength * 0.0003, 0.002),
+            scale = max(c.mesh_scale for c in comps if component in (None, "", c.name))
+            cq.exporters.export(shp, path, "3MF", tolerance=max(fast_diag(shp) * 0.0003, 0.002) * scale,
                                 angularTolerance=0.1)
         else:
             raise DesignError(f"Unsupported export format '{fmt}'.")
         with open(path, "rb") as fh:
             data = fh.read()
-        report = verify_export(fmt, path, comps, component)
+        report = verify_export(fmt, path, comps, component, locals().get("mesh_tol"))
     return data, report
 
 
-def verify_export(fmt: str, path: str, comps: list[Component], component: str | None) -> dict:
+def verify_export(fmt: str, path: str, comps: list[Component], component: str | None,
+                  mesh_tol: float | None = None) -> dict:
     sel = [c for c in comps if component in (None, "", c.name)]
     expected = sum(c.shape.Volume() for c in sel)
     rep: dict[str, Any] = {"format": fmt, "bytes": os.path.getsize(path), "expected_volume_mm3": expected}
@@ -553,7 +626,12 @@ def verify_export(fmt: str, path: str, comps: list[Component], component: str | 
         wt = is_watertight(I)
         rep.update(triangles=int(len(I)), mesh_volume_mm3=vol,
                    volume_error_pct=abs(vol - expected) / expected * 100, watertight=wt)
-        rep["ok"] = len(I) > 0 and wt and rep["volume_error_pct"] < 0.5
+        # Every facet lies within mesh_tol of the exact surface, so |ΔV| ≤ tol·A rigorously.
+        # Threads (huge area per volume) can exceed 0.5 % yet sit well inside that bound.
+        area = sum(c.shape.Area() for c in sel)
+        bound = (mesh_tol or 0) * area / expected * 100
+        rep["chordal_bound_pct"] = bound
+        rep["ok"] = len(I) > 0 and wt and rep["volume_error_pct"] < max(0.5, bound)
     elif fmt == "3mf":
         import zipfile
         with zipfile.ZipFile(path) as z:
@@ -637,10 +715,15 @@ def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]
     return [p for p, k in zip(pts, keep) if k]
 
 
+def _display_compound(comps: list[Component]) -> cq.Shape:
+    shapes = [c.display_shape or c.shape for c in comps]
+    return shapes[0] if len(shapes) == 1 else cq.Compound.makeCompound(shapes)
+
+
 def thumbnail_svg(spec: dict, size: int = 96) -> str:
     """Isometric hidden-line thumbnail (OCC HLR, visible edges only) as a compact SVG string."""
     rd, comps = build_components(spec)
-    shp = _compound(comps, None)
+    shp = _display_compound(comps)
     svg = cq.exporters.getSVG(shp, {"projectionDir": (1, -1, 1), "showHidden": False,
                                     "width": 400, "height": 400, "showAxes": False})
     vis, _ = _svg_polylines(svg)
@@ -664,7 +747,8 @@ def thumbnail_svg(spec: dict, size: int = 96) -> str:
 def drawing_views(spec: dict) -> dict:
     """Orthographic hidden-line views from OCC's HLR algorithm (via CadQuery's SVG exporter)."""
     rd, comps = build_components(spec)
-    shp = _compound(comps, None)
+    shp = _display_compound(comps)
+    note = " ".join(dict.fromkeys(c.drawing_note for c in comps if c.drawing_note))
     out = {}
     for key, (d, label) in VIEWS.items():
         svg = cq.exporters.getSVG(shp, {"projectionDir": d, "showHidden": key != "iso",
@@ -674,4 +758,6 @@ def drawing_views(spec: dict) -> dict:
         ys = [p[1] for pl in vis + hid for p in pl] or [0]
         out[key] = {"label": label, "visible": vis, "hidden": hid,
                     "bounds": [min(xs), min(ys), max(xs), max(ys)]}
+        if note:
+            out[key]["note"] = note
     return out

@@ -114,6 +114,14 @@ class Component:
     history: list[tuple[str, cq.Shape]] = field(default_factory=list)
     # Feature-tree node that owns the whole component when there is no history (assemblies).
     feature: str | None = None
+    # Mesh coarsening for the viewer/STL (helical threads mesh into 100k+ triangles otherwise).
+    mesh_scale: float = 1.0
+    # Feature-tree nodes whose faces are excluded as ray-cast wall-thickness origins (thread
+    # teeth are thin by design; their printability is judged by a dedicated check).
+    wall_exclude: tuple[str, ...] = ()
+    # Stand-in for hidden-line drawings/thumbnails (e.g. threads simplified per ISO 6410).
+    display_shape: cq.Shape | None = None
+    drawing_note: str = ""
 
 
 class History:

@@ -1,4 +1,4 @@
-"""Meshing spur-gear pair assembly with an optional base plate that locates both shafts at the
+"""Meshing spur- or helical-gear pair assembly with an optional base plate that locates both shafts at the
 exact operating centre distance."""
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 import cadquery as cq
 
 from .base import Check, Component, FeatureNode, Param, Template, bore_profile
-from .gear import involute_gear_wire
+from .gear import gear_geom, gear_solid, z_min_undercut
 
 
 class GearPairTemplate(Template):
@@ -16,12 +16,14 @@ class GearPairTemplate(Template):
     name = "Gear Pair (assembly)"
     category = "Power transmission"
     description = (
-        "Two meshing involute spur gears (pinion + gear) positioned at the standard centre "
-        "distance a = m(z₁+z₂)/2 and phased so the teeth interlock, with an optional base plate "
-        "whose shaft holes are located at that exact distance. Reports ratio and contact ratio."
+        "Two meshing involute gears (pinion + gear), spur or helical with opposite hands, positioned "
+        "at the standard centre distance a = m_t(z₁+z₂)/2 and phased so the teeth interlock, with an "
+        "optional base plate whose shaft holes are located at that exact distance. Reports ratio, "
+        "transverse and overlap contact ratios and axial thrust."
     )
     keywords = ("gear pair", "gear train", "gearbox", "pinion and gear", "reduction", "gear set",
-                "meshing gears", "two gears", "pinion", "gear reduction", "speed reducer")
+                "meshing gears", "two gears", "pinion", "gear reduction", "speed reducer",
+                "helical gear pair", "helical gears")
     default_material = "nylon"
     example_prompt = "Make a 3:1 gear reduction with module 1.5, an 18-tooth pinion on a 5 mm D-shaft and an 8 mm gear bore, on a base plate."
     params = (
@@ -35,6 +37,9 @@ class GearPairTemplate(Template):
               "Standard is 20°"),
         Param("backlash", "Backlash", "float", 0.1, 0, 1, "mm", "Tooth geometry",
               "Circular backlash removed from each gear's teeth"),
+        Param("helix_angle", "Helix angle", "float", 0.0, 0, 45, "°", "Tooth geometry",
+              "0 = spur; helical gears mesh with opposite hands (pinion right, gear left)",
+              aliases=("helix angle", "helix")),
         Param("face_width", "Face width", "float", 8.0, 1, 200, "mm", "Body", "Face width of both gears",
               aliases=("face width", "width", "thick", "thickness")),
         Param("pinion_bore_type", "Pinion bore", "enum", "d_shaft", group="Shafts",
@@ -56,23 +61,28 @@ class GearPairTemplate(Template):
     )
 
     def _g(self, p):
-        m, a = p["module"], math.radians(p["pressure_angle"])
         z1, z2 = p["pinion_teeth"], p["gear_teeth"]
-        r1, r2 = m * z1 / 2, m * z2 / 2
-        return {"m": m, "alpha": a, "z1": z1, "z2": z2, "r1": r1, "r2": r2,
-                "ra1": r1 + m, "ra2": r2 + m, "rf1": r1 - 1.25 * m, "rf2": r2 - 1.25 * m,
-                "rb1": r1 * math.cos(a), "rb2": r2 * math.cos(a), "a": r1 + r2}
+        g1 = gear_geom(p["module"], z1, p["pressure_angle"], p["helix_angle"])
+        g2 = gear_geom(p["module"], z2, p["pressure_angle"], p["helix_angle"])
+        return {"m": p["module"], "m_t": g1["m_t"], "alpha": g1["alpha_t"], "beta": g1["beta"],
+                "z1": z1, "z2": z2, "r1": g1["r"], "r2": g2["r"],
+                "ra1": g1["ra"], "ra2": g2["ra"], "rf1": g1["rf"], "rf2": g2["rf"],
+                "rb1": g1["rb"], "rb2": g2["rb"], "a": g1["r"] + g2["r"]}
 
     def contact_ratio(self, p) -> float:
+        """Transverse contact ratio ε_α (equals the classic spur value when β = 0)."""
         g = self._g(p)
         num = (math.sqrt(g["ra1"] ** 2 - g["rb1"] ** 2) + math.sqrt(g["ra2"] ** 2 - g["rb2"] ** 2)
                - g["a"] * math.sin(g["alpha"]))
-        return num / (math.pi * g["m"] * math.cos(g["alpha"]))
+        return num / (math.pi * g["m_t"] * math.cos(g["alpha"]))
+
+    def overlap_ratio(self, p) -> float:
+        return p["face_width"] * math.sin(math.radians(p["helix_angle"])) / (math.pi * p["module"])
 
     def validate(self, p):
         e = []
         g = self._g(p)
-        z_min = 2 / math.sin(g["alpha"]) ** 2
+        z_min = z_min_undercut(p["pressure_angle"], p["helix_angle"])
         for name, z in (("Pinion", g["z1"]), ("Gear", g["z2"])):
             if z < z_min:
                 e.append(f"{name} with {z} teeth undercuts at {p['pressure_angle']:g}° "
@@ -85,13 +95,13 @@ class GearPairTemplate(Template):
         for name, t, d in (("Pinion", p["pinion_bore_type"], p["pinion_bore"]), ("Gear", p["gear_bore_type"], p["gear_bore"])):
             if t in ("d_shaft", "double_d") and p["flat_depth"] >= d / 2:
                 e.append(f"{name} D-flat depth must be less than its bore radius.")
-        if not e and self.contact_ratio(p) < 1.2:
-            e.append(f"Contact ratio {self.contact_ratio(p):.2f} < 1.2 — the mesh would be rough.")
+        if not e and self.contact_ratio(p) + self.overlap_ratio(p) < 1.2:
+            e.append(f"Contact ratio {self.contact_ratio(p) + self.overlap_ratio(p):.2f} < 1.2 — the mesh would be rough.")
         return e
 
-    def _gear(self, z, p, bore_type, bore):
-        wire = involute_gear_wire(p["module"], z, p["pressure_angle"], p["backlash"])
-        solid = cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(0, 0, p["face_width"]))
+    def _gear(self, z, p, bore_type, bore, hand):
+        solid = gear_solid(p["module"], z, p["pressure_angle"], p["backlash"], p["face_width"],
+                           p["helix_angle"], hand)
         body = cq.Workplane("XY").add(solid)
         cut = bore_profile(cq.Workplane("XY").workplane(offset=-1), bore_type, bore,
                            p["flat_depth"]).extrude(p["face_width"] + 2)
@@ -99,8 +109,10 @@ class GearPairTemplate(Template):
 
     def build(self, p: dict[str, Any]) -> list[Component]:
         g = self._g(p)
-        pinion = self._gear(g["z1"], p, p["pinion_bore_type"], p["pinion_bore"])
-        gear = self._gear(g["z2"], p, p["gear_bore_type"], p["gear_bore"])
+        # Helical: pinion right-hand, gear left-hand. Both flanks advance by b·tan β along the
+        # pitch line over the face width, so phasing at z = 0 holds through the whole face.
+        pinion = self._gear(g["z1"], p, p["pinion_bore_type"], p["pinion_bore"], 1)
+        gear = self._gear(g["z2"], p, p["gear_bore_type"], p["gear_bore"], -1)
         # Pinion has a tooth on +X; rotate the gear so a tooth gap faces the pinion (180° + half pitch).
         phase = 180.0 + 180.0 / g["z2"]
         gear = gear.rotate((0, 0, 0), (0, 0, 1), phase).translate((g["a"], 0, 0))
@@ -127,8 +139,10 @@ class GearPairTemplate(Template):
                         ["pinion_teeth", "pinion_bore_type", "pinion_bore"]),
             FeatureNode("Gear", "component", f"z={g['z2']}, Ø{2 * g['ra2']:.2f} OD, {p['gear_bore_type']} Ø{p['gear_bore']:g}",
                         ["gear_teeth", "gear_bore_type", "gear_bore"]),
-            FeatureNode("Mate: centre distance", "constraint", f"a = m(z₁+z₂)/2 = {g['a']:.3f} mm",
-                        ["module", "pinion_teeth", "gear_teeth"]),
+            FeatureNode("Mate: centre distance", "constraint",
+                        (f"a = m_t(z₁+z₂)/2 = {g['a']:.3f} mm, β = {p['helix_angle']:g}° (pinion RH, gear LH)"
+                         if p["helix_angle"] else f"a = m(z₁+z₂)/2 = {g['a']:.3f} mm"),
+                        ["module", "pinion_teeth", "gear_teeth", "helix_angle"]),
             FeatureNode("Mate: tooth phasing", "constraint", f"gear rotated 180° + 180°/z₂ = {180 + 180 / g['z2']:.3f}°", []),
             FeatureNode("Base plate", "component", f"t={p['plate_thickness']:g}, holes at a={g['a']:.3f}",
                         ["base_plate", "plate_thickness", "plate_margin", "shaft_clearance", "gap"], p["base_plate"]),
@@ -139,10 +153,23 @@ class GearPairTemplate(Template):
         eps = self.contact_ratio(p)
         m = g["m"]
         tooth_t = math.pi * m / 2 - p["backlash"]
+        helical = []
+        if p["helix_angle"]:
+            eb = self.overlap_ratio(p)
+            helical = [
+                Check("overlap", "Overlap contact ratio", "pass" if eb >= 1 else "info",
+                      f"ε_β = {eb:.3f}; total ε_γ = ε_α + ε_β = {eps + eb:.3f}",
+                      "ε_β = b·sin β / (π·m_n)", "geometric"),
+                Check("thrust", "Axial thrust", "info",
+                      f"F_a = F_t·tan β = {math.tan(g['beta']):.3f}·F_t on each shaft — needs shoulders or "
+                      "thrust-capable bearings", "F_a = F_t·tan β", "estimate"),
+            ]
         return [
-            Check("contact_ratio", "Contact ratio", "pass" if eps >= 1.4 else "warn",
-                  f"ε = {eps:.3f} (≥ 1.4 recommended; ≥ 1.2 minimum for smooth transmission)",
-                  "ε = [√(ra₁²−rb₁²) + √(ra₂²−rb₂²) − a·sin α] / (π·m·cos α)", "geometric"),
+            Check("contact_ratio", "Contact ratio" + (" (transverse)" if p["helix_angle"] else ""),
+                  "pass" if eps >= 1.4 or (p["helix_angle"] and eps + self.overlap_ratio(p) >= 2) else "warn",
+                  f"ε_α = {eps:.3f} (≥ 1.4 recommended; ≥ 1.2 minimum for smooth transmission)",
+                  "ε_α = [√(ra₁²−rb₁²) + √(ra₂²−rb₂²) − a·sin α_t] / (π·m_t·cos α_t)", "geometric"),
+            *helical,
             Check("ratio", "Speed ratio", "info",
                   f"i = z₂/z₁ = {g['z2']}/{g['z1']} = {g['z2'] / g['z1']:.4f} : 1 — output turns "
                   f"{g['z1'] / g['z2']:.4f}× input speed, torque × {g['z2'] / g['z1']:.3f} (ideal, lossless)",
@@ -163,4 +190,6 @@ class GearPairTemplate(Template):
             "Pinion pitch Ø": f"{2 * g['r1']:.3f} mm",
             "Gear pitch Ø": f"{2 * g['r2']:.3f} mm",
             "Contact ratio": f"{self.contact_ratio(p):.3f}",
+            **({"Overlap ratio": f"{self.overlap_ratio(p):.3f}", "Transverse module": f"{g['m_t']:.4f} mm"}
+               if p["helix_angle"] else {}),
         }

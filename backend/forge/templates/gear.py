@@ -13,8 +13,12 @@ def inv(a: float) -> float:
 
 
 def involute_gear_wire(m: float, z: int, alpha_deg: float, backlash: float = 0.0,
-                       samples: int = 12) -> cq.Wire:
-    """Exact involute spur gear outline (standard full-depth, addendum m, dedendum 1.25 m).
+                       samples: int = 12, addendum: float | None = None,
+                       dedendum: float | None = None) -> cq.Wire:
+    """Exact involute gear outline (standard full-depth, addendum m, dedendum 1.25 m).
+
+    For a helical gear this is the transverse section: pass the transverse module and pressure
+    angle, with addendum/dedendum taken from the normal module.
 
     Each flank is a B-spline interpolated through points computed analytically from the
     involute equation; tips and roots are true circular arcs.
@@ -22,8 +26,8 @@ def involute_gear_wire(m: float, z: int, alpha_deg: float, backlash: float = 0.0
     alpha = math.radians(alpha_deg)
     r = m * z / 2
     rb = r * math.cos(alpha)
-    ra = r + m
-    rf = r - 1.25 * m
+    ra = r + (m if addendum is None else addendum)
+    rf = r - (1.25 * m if dedendum is None else dedendum)
     # half tooth angle at the pitch circle (minus backlash split on both flanks)
     psi = math.pi / (2 * z) - backlash / (2 * r)
     theta0 = psi + inv(alpha)  # half-angle of tooth at the base circle
@@ -73,15 +77,47 @@ def involute_gear_wire(m: float, z: int, alpha_deg: float, backlash: float = 0.0
     return cq.Wire.assembleEdges(edges)
 
 
+def gear_geom(m_n: float, z: int, alpha_n_deg: float, beta_deg: float = 0.0) -> dict[str, float]:
+    """Spur (β = 0) or helical gear geometry from normal module / pressure angle (ISO 21771)."""
+    beta = math.radians(beta_deg)
+    m_t = m_n / math.cos(beta)
+    alpha_t = math.atan(math.tan(math.radians(alpha_n_deg)) / math.cos(beta))
+    r = m_t * z / 2
+    return {"m_n": m_n, "m_t": m_t, "beta": beta, "alpha_t": alpha_t, "r": r,
+            "rb": r * math.cos(alpha_t), "ra": r + m_n, "rf": r - 1.25 * m_n,
+            "lead": (2 * math.pi * r / math.tan(beta)) if beta else math.inf}
+
+
+def z_min_undercut(alpha_n_deg: float, beta_deg: float = 0.0) -> float:
+    """Fewest teeth without undercut for a standard rack cutter: 2·cos β / sin² α_t."""
+    g = gear_geom(1.0, 20, alpha_n_deg, beta_deg)
+    return 2 * math.cos(g["beta"]) / math.sin(g["alpha_t"]) ** 2
+
+
+def gear_solid(m_n: float, z: int, alpha_n_deg: float, backlash: float, face_width: float,
+               beta_deg: float = 0.0, hand: int = 1) -> cq.Solid:
+    """Gear body. Helical gears sweep the exact transverse involute section along a true helix
+    (screw motion: the section turns b·tan β / r radians over the face width); hand +1 = right."""
+    g = gear_geom(m_n, z, alpha_n_deg, beta_deg)
+    # backlash is specified in the normal plane; the transverse section needs j_t = j_n / cos β
+    wire = involute_gear_wire(g["m_t"], z, math.degrees(g["alpha_t"]), backlash / math.cos(g["beta"]),
+                              addendum=m_n, dedendum=1.25 * m_n)
+    if not beta_deg:
+        return cq.Solid.extrudeLinear(cq.Face.makeFromWires(wire), cq.Vector(0, 0, face_width))
+    twist = hand * math.degrees(face_width * math.tan(g["beta"]) / g["r"])
+    return cq.Solid.extrudeLinearWithRotation(wire, [], cq.Vector(0, 0, 0), cq.Vector(0, 0, face_width), twist)
+
+
 class SpurGearTemplate(Template):
     id = "spur_gear"
-    name = "Spur Gear"
+    name = "Spur / Helical Gear"
     category = "Power transmission"
     description = (
-        "Involute spur gear (ISO full-depth profile) defined by module, tooth count and pressure "
-        "angle, with bore options, an optional hub and lightening holes."
+        "Involute spur or helical gear (ISO full-depth profile) defined by normal module, tooth "
+        "count, pressure angle and helix angle, with bore options, an optional hub and lightening "
+        "holes. Helical teeth are the exact transverse involute swept along a true helix."
     )
-    keywords = ("gear", "spur gear", "pinion", "cog", "sprocket")
+    keywords = ("gear", "spur gear", "helical gear", "pinion", "cog", "sprocket")
     default_material = "nylon"
     example_prompt = "Generate a module 1.5 spur gear with 24 teeth, 8 mm face width and a 5 mm D-shaft bore."
     params = (
@@ -93,6 +129,11 @@ class SpurGearTemplate(Template):
               "Standard is 20°"),
         Param("backlash", "Backlash", "float", 0.1, 0, 1, "mm", "Tooth geometry",
               "Circular backlash removed from tooth thickness"),
+        Param("helix_angle", "Helix angle", "float", 0.0, 0, 45, "°", "Tooth geometry",
+              "0 = spur gear; 15–30° = helical (smoother, quieter, adds axial thrust)",
+              aliases=("helix angle", "helix")),
+        Param("helix_hand", "Helix hand", "enum", "right", group="Tooth geometry",
+              description="A meshing helical gear must have the opposite hand", options=("right", "left")),
         Param("face_width", "Face width", "float", 8.0, 1, 200, "mm", "Body",
               "Axial thickness of the gear", aliases=("face width", "thick", "width", "thickness")),
         Param("bore_type", "Bore type", "enum", "round", group="Shaft interface",
@@ -114,18 +155,16 @@ class SpurGearTemplate(Template):
     )
 
     def _geom(self, p):
-        m, z = p["module"], p["teeth"]
-        a = math.radians(p["pressure_angle"])
-        r = m * z / 2
-        return {"r": r, "rb": r * math.cos(a), "ra": r + m, "rf": r - 1.25 * m}
+        return gear_geom(p["module"], p["teeth"], p["pressure_angle"], p["helix_angle"])
 
     def validate(self, p):
         e = []
         g = self._geom(p)
-        z_min = 2 / math.sin(math.radians(p["pressure_angle"])) ** 2
+        z_min = z_min_undercut(p["pressure_angle"], p["helix_angle"])
         if p["teeth"] < z_min:
-            e.append(f"{p['teeth']} teeth will undercut at {p['pressure_angle']:g}° pressure angle "
-                     f"(minimum ≈ {math.ceil(z_min)}) — not supported without profile shift.")
+            e.append(f"{p['teeth']} teeth will undercut at {p['pressure_angle']:g}° pressure angle"
+                     + (f" and {p['helix_angle']:g}° helix" if p["helix_angle"] else "")
+                     + f" (minimum ≈ {math.ceil(z_min)}) — not supported without profile shift.")
         if p["backlash"] >= math.pi * p["module"] / 4:
             e.append("Backlash is too large for this module.")
         rim = g["rf"] - (p["bore_diameter"] / 2)
@@ -156,9 +195,8 @@ class SpurGearTemplate(Template):
     def build(self, p: dict[str, Any]) -> list[Component]:
         g = self._geom(p)
         fw = p["face_width"]
-        wire = involute_gear_wire(p["module"], p["teeth"], p["pressure_angle"], p["backlash"])
-        face = cq.Face.makeFromWires(wire)
-        solid = cq.Solid.extrudeLinear(face, cq.Vector(0, 0, fw))
+        solid = gear_solid(p["module"], p["teeth"], p["pressure_angle"], p["backlash"], fw,
+                           p["helix_angle"], 1 if p["helix_hand"] == "right" else -1)
         body = cq.Workplane("XY").add(solid)
         h = History()
         h("Gear body", body)
@@ -188,10 +226,13 @@ class SpurGearTemplate(Template):
         g = self._geom(p)
         return [
             FeatureNode("Involute profile", "sketch",
-                        f"m{p['module']:g}, z={p['teeth']}, α={p['pressure_angle']:g}°",
+                        f"m{p['module']:g}, z={p['teeth']}, α={p['pressure_angle']:g}°"
+                        + (f" (transverse m{g['m_t']:.4g}, α_t {math.degrees(g['alpha_t']):.2f}°)" if p["helix_angle"] else ""),
                         ["module", "teeth", "pressure_angle", "backlash"]),
-            FeatureNode("Gear body", "extrude", f"{p['face_width']:g} mm face, Ø{2 * g['ra']:.2f} OD",
-                        ["face_width"]),
+            FeatureNode("Gear body", "helical sweep" if p["helix_angle"] else "extrude",
+                        f"{p['face_width']:g} mm face, Ø{2 * g['ra']:.2f} OD"
+                        + (f", β={p['helix_angle']:g}° {p['helix_hand']}-hand" if p["helix_angle"] else ""),
+                        ["face_width", "helix_angle", "helix_hand"]),
             FeatureNode("Hub", "extrude", f"Ø{p['hub_diameter']:g} × {p['hub_length']:g}",
                         ["hub_diameter", "hub_length"], p["hub_diameter"] > 0),
             FeatureNode("Lightening holes", "circular pattern",
@@ -208,7 +249,18 @@ class SpurGearTemplate(Template):
         tooth_t = math.pi * m / 2 - p["backlash"]
         rim = g["rf"] - p["bore_diameter"] / 2
         ratio = p["face_width"] / m
-        return [
+        helical = []
+        if p["helix_angle"]:
+            eps_b = p["face_width"] * math.sin(g["beta"]) / (math.pi * m)
+            helical = [
+                Check("overlap", "Overlap (face) contact ratio", "pass" if eps_b >= 1 else "info",
+                      f"ε_β = {eps_b:.2f} — ≥ 1 means a tooth is always engaged along the face",
+                      "ε_β = b·sin β / (π·m_n)", "geometric"),
+                Check("thrust", "Axial thrust", "info",
+                      f"F_a = F_t·tan β = {math.tan(g['beta']):.3f}·F_t — needs a thrust face, shoulder or "
+                      "bearing; a mating gear must be the opposite hand", "F_a = F_t·tan β", "estimate"),
+            ]
+        return helical + [
             Check("tooth", "Tooth thickness at pitch circle",
                   "pass" if tooth_t >= 1.2 else "warn" if tooth_t >= 0.8 else "fail",
                   f"{tooth_t:.2f} mm — FDM needs ≥ ~1.2 mm (module ≥ ~0.8)",
@@ -231,5 +283,9 @@ class SpurGearTemplate(Template):
             "Root diameter": f"{2 * g['rf']:.3f} mm",
             "Base diameter": f"{2 * g['rb']:.3f} mm",
             "Circular pitch": f"{math.pi * m:.3f} mm",
-            "Centre distance to identical gear": f"{2 * g['r']:.3f} mm",
+            ("Centre distance to an opposite-hand twin" if p["helix_angle"] else
+             "Centre distance to identical gear"): f"{2 * g['r']:.3f} mm",
+            **({"Transverse module": f"{g['m_t']:.4f} mm",
+                "Transverse pressure angle": f"{math.degrees(g['alpha_t']):.3f}°",
+                "Lead": f"{g['lead']:.1f} mm ({p['helix_hand']}-hand)"} if p["helix_angle"] else {}),
         }

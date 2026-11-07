@@ -30,6 +30,9 @@ const EXAMPLES = [
   "Design a rigid shaft coupler from a 5 mm motor shaft to an 8 mm lead screw, 25 mm long with M3 set screws.",
   "Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.",
   "Design a pillow block for a 608 bearing with M5 mounting slots.",
+  "Make an M8 x 30 hex bolt.",
+  "Make a 60 x 30 x 8 mm bar with a row of 4 M5 tapped holes 12 mm apart.",
+  "Design a 3:1 helical gear pair, module 1.5, 20° helix.",
 ];
 
 function EmptyState() {

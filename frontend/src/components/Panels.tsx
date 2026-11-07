@@ -238,12 +238,17 @@ export function ManufacturePanel() {
       <table className="w-full text-[11px]">
         <thead><tr className="text-left text-slate-500"><th className="font-normal">#</th><th className="font-normal">Part</th><th className="font-normal">Qty</th><th className="font-normal">Material</th><th className="text-right font-normal">Mass</th></tr></thead>
         <tbody className="text-slate-300">
-          {a.components.map((c, i) => (
-            <tr key={c.name} className="border-t border-white/5"><td className="py-1 text-slate-500">{i + 1}</td><td>{c.name}</td><td>{c.quantity}</td><td className="text-slate-400">{c.material_name}</td><td className="text-right font-mono">{c.mass_g.toFixed(2)} g</td></tr>
+          {(build.bom ?? a.components.map((c, i) => ({ item: i + 1, part: c.name, qty: c.quantity, material: c.material_name,
+                                                      mass_g: c.mass_g, process: "" }))).map((r) => (
+            <tr key={r.item} className="border-t border-white/5">
+              <td className="py-1 align-top text-slate-500">{r.item}</td><td className="pr-2">{r.part}</td><td className="align-top">{r.qty}</td>
+              <td className={clsx("align-top", r.process === "buy" ? "text-sky-300/80" : "text-slate-400")}>{r.process === "buy" ? "buy" : r.material}</td>
+              <td className="text-right align-top font-mono">{typeof r.mass_g === "number" ? `${r.mass_g.toFixed(2)} g` : "—"}</td>
+            </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-1 text-[10.5px] text-slate-500">Purchased hardware (screws, O-rings) is listed in the BOM CSV / PDF export.</div>
+      <div className="mt-1 text-[10.5px] text-slate-500">Purchased hardware is inferred from the design (e.g. bearing size, set-screw count); the same rows are in the BOM CSV and PDF.</div>
 
       <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Drawing views (HLR)</h4><Kind k="geometric" /></div>
       {views ? <Drawing views={views} /> : vErr ? <div className="text-[11px] text-red-300">{vErr}</div> : <div className="text-[11px] text-slate-500">Computing hidden-line projections…</div>}

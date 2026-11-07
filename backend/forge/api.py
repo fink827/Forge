@@ -66,6 +66,20 @@ def client_id(x_forge_client: str | None = Header(default=None)) -> str:
 _RATE = {"ai": int(os.environ.get("FORGE_RATE_AI", "20")),
          "cad": int(os.environ.get("FORGE_RATE_CAD", "120"))}
 _hits: dict[tuple[str, str], deque] = defaultdict(deque)
+# Number of reverse proxies that APPEND to X-Forwarded-For in front of this backend. The client
+# is the entry that the outermost trusted proxy appended, i.e. the N-th from the right; anything
+# to its left is client-supplied and spoofable. 0 = ignore the header, use the socket peer.
+TRUSTED_PROXIES = int(os.environ.get("FORGE_TRUSTED_PROXIES", "1"))
+
+
+def client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else "?"
+    if TRUSTED_PROXIES <= 0:
+        return peer
+    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
+    if not hops:
+        return peer
+    return hops[-TRUSTED_PROXIES] if len(hops) >= TRUSTED_PROXIES else hops[0]
 
 
 def _bucket(method: str, path: str) -> str | None:
@@ -80,8 +94,7 @@ def _bucket(method: str, path: str) -> str | None:
 async def rate_limit(request: Request, call_next):
     bucket = _bucket(request.method, request.url.path)
     if bucket and _RATE[bucket] > 0:
-        fwd = request.headers.get("x-forwarded-for", "")
-        ip = fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
+        ip = client_ip(request)
         q = _hits[(bucket, ip)]
         now = _time.monotonic()
         while q and now - q[0] > 60:

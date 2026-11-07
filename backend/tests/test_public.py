@@ -94,7 +94,26 @@ def test_rate_limit(client, monkeypatch):
     # a different visitor is unaffected
     h2 = {**B, "X-Forwarded-For": "203.0.113.10"}
     assert client.post(f"/api/projects/{pid}/chat", json={"message": "70 mm wheel"}, headers=h2).status_code == 200
+    # rotating a spoofed left-most X-Forwarded-For entry does not escape the limit: only the
+    # hop appended by the trusted proxy (right-most) identifies the client
+    spoof = [client.post(f"/api/projects/{pid}/chat", json={"message": "60 mm wheel"},
+                         headers={**B, "X-Forwarded-For": f"198.51.100.{i}, 203.0.113.9"}).status_code
+             for i in range(2)]
+    assert spoof == [429, 429]
     api._hits.clear()
+
+
+def test_client_ip_trusted_proxy_hops(monkeypatch):
+    req = SimpleNamespace(client=SimpleNamespace(host="10.0.0.5"),
+                          headers={"x-forwarded-for": "6.6.6.6, 203.0.113.7, 10.0.0.2"})
+    monkeypatch.setattr(api, "TRUSTED_PROXIES", 0)
+    assert api.client_ip(req) == "10.0.0.5"
+    monkeypatch.setattr(api, "TRUSTED_PROXIES", 1)
+    assert api.client_ip(req) == "10.0.0.2"
+    monkeypatch.setattr(api, "TRUSTED_PROXIES", 2)
+    assert api.client_ip(req) == "203.0.113.7"
+    monkeypatch.setattr(api, "TRUSTED_PROXIES", 5)
+    assert api.client_ip(req) == "6.6.6.6"
 
 
 def test_health_reports_byok(client):

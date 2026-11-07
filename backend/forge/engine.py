@@ -477,7 +477,11 @@ def build_design(spec: dict) -> dict:
     mats = {c.name: (c.material or rd.spec.material) for c in comps}
     for m in meshes:
         m.pop("_P"), m.pop("_I")
+    from .report import bom_rows  # local import: report pulls in reportlab
+
+    bom = bom_rows({"spec": rd.canonical(), "analysis": analysis})
     return {
+        "bom": bom,
         "spec": rd.canonical(),
         "spec_hash": spec_hash(rd.canonical()),
         "components": [{"name": c.name, "material": mats[c.name],

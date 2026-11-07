@@ -44,6 +44,18 @@ def bom_rows(build: dict) -> list[dict]:
     if spec["template"] == "wheel" and p.get("tire_groove") and not p.get("include_tire"):
         hw.append(("Rubber tire / O-ring, ID ≈ %.1f mm, cross-section ≈ %.1f mm" %
                    (p["diameter"] - 2 * p["tire_groove_depth"], p["tire_groove_width"]), 1))
+    if spec["template"] == "timing_pulley":
+        from .templates.pulley import PROFILES
+        hw.append(("%s timing belt, %g mm wide (length per your layout)" %
+                   (PROFILES[p["profile"]]["label"], p["belt_width"]), 1))
+        if p.get("set_screws") and p.get("hub_diameter"):
+            hw.append(("Set screw (tap Ø%.1f)" % p["set_screw_diameter"], p["set_screws"]))
+    if spec["template"] == "bearing_housing":
+        from .templates.bearing_housing import BEARINGS
+        d, D, B = BEARINGS[p["bearing"]]
+        hw.append(("%s ball bearing (%g × %g × %g mm)" % (p["bearing"], d, D, B), 1))
+        n = 2 if p["style"] == "pillow_block" else 4 if p["style"] == "flange_square" else p["bolt_count"]
+        hw.append(("Bolt for Ø%.1f clearance hole" % p["bolt_diameter"], n))
     for j, (name, qty) in enumerate(hw, len(rows) + 1):
         rows.append({"item": j, "part": name, "qty": qty, "material": "purchased", "volume_cm3": "",
                      "mass_g": "", "size_mm": "", "process": "buy"})

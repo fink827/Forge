@@ -132,6 +132,10 @@ test("timing pulley from plain language; bearing housing restyled via parameters
   await page.getByRole("button", { name: "Analysis" }).click();
   await expect(page.getByText(/OD Ø12\.224 mm/).first()).toBeVisible();
   await expect(page.getByText("Groove profile is approximate")).toBeVisible();
+  // purchased hardware inferred from the design appears in the in-app BOM
+  await page.getByRole("button", { name: "Make" }).click();
+  await expect(page.getByText(/GT2 2 mm timing belt, 6 mm wide/)).toBeVisible();
+  await expect(page.getByText("Set screw (tap Ø2.5)")).toBeVisible();
 
   await page.getByRole("button", { name: "New Design" }).click();
   await page.getByText("Bearing Housing", { exact: true }).click();

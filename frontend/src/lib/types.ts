@@ -54,7 +54,12 @@ export interface Analysis {
   derived: Record<string, string>;
 }
 export interface FeatureNode { name: string; type: string; detail: string; params: string[]; enabled: boolean }
+export interface BomRow {
+  item: number; part: string; qty: number; material: string; volume_cm3: number | ""; mass_g: number | "";
+  size_mm: string; process: string;
+}
 export interface Build {
+  bom?: BomRow[];
   spec: Spec; spec_hash: string; components: BuildComponent[]; analysis: Analysis;
   feature_tree: FeatureNode[]; timing_ms: Record<string, number>;
 }

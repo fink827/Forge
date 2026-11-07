@@ -284,6 +284,9 @@ class LLMInterpreter:
         cfg = llm_config()
         self.model, self.effort = cfg["model"], cfg["effort"]
         self.system = SYSTEM_PROMPT + catalog_text()
+        # token usage summed over every call this interpreter makes (for evals / cost reports)
+        self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
+                      "cache_creation_input_tokens": 0, "calls": 0}
 
     def _call(self, messages: list[dict]) -> DesignAction:
         a = self._anthropic
@@ -316,6 +319,11 @@ class LLMInterpreter:
             raise LLMError("The AI model declined this request.")
         if resp.stop_reason == "max_tokens":
             raise LLMError("The AI response was truncated.")
+        u = getattr(resp, "usage", None)
+        if u is not None:
+            self.usage["calls"] += 1
+            for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+                self.usage[k] += int(getattr(u, k, 0) or 0)
         text = next((b.text for b in resp.content if b.type == "text"), "")
         try:
             return DesignAction.model_validate(json.loads(text))

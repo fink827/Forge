@@ -4,6 +4,7 @@ import { Anchor, ArrowDownToLine, Loader2, MousePointerClick, Play, Sparkles, X 
 import { useForge } from "@/lib/store";
 import type { LoadDir } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
+import { Elapsed } from "./Assistant";
 
 const DIRS: { label: string; v: LoadDir }[] = [
   { label: "Push into face", v: "normal" },
@@ -118,7 +119,7 @@ export default function SimulatePanel() {
 
       <button disabled={!ready || sim.running} onClick={runSim}
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[#ff6b2c] py-2 text-[12.5px] font-semibold text-black transition hover:bg-[#ff8a50] disabled:cursor-not-allowed disabled:opacity-40">
-        {sim.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving…</> : <><Play size={14} />Run analysis</>}
+        {sim.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving… <Elapsed /></> : <><Play size={14} />Run analysis</>}
       </button>
       {!ready && !sim.running && <div className="mt-1.5 text-center text-[10.5px] text-slate-500">Pick at least one fixed face and one loaded face, or press Suggest.</div>}
       {sim.error && <div className="mt-2 rounded-md bg-red-500/10 p-2 text-[11.5px] text-red-200 ring-1 ring-red-500/20">{sim.error}</div>}

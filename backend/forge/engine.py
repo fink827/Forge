@@ -147,7 +147,9 @@ def _face_samples(face_w, tri, k: int = 3) -> list:
         return []
     ad = BRepAdaptor_Surface(face_w)
     cand = []
-    for i in range(1, tri.NbTriangles() + 1):
+    n = tri.NbTriangles()
+    step = max(1, n // 1500)  # huge faces (threads): a strided subset finds large triangles just as well
+    for i in range(1, n + 1, step):
         a, b, c = tri.Triangle(i).Get()
         ua, ub, uc = tri.UVNode(a), tri.UVNode(b), tri.UVNode(c)
         area = abs((ub.X() - ua.X()) * (uc.Y() - ua.Y()) - (uc.X() - ua.X()) * (ub.Y() - ua.Y()))

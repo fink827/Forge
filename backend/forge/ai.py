@@ -786,6 +786,12 @@ class RuleInterpreter:
                     setp("hub_diameter", round(bd * 2.4 + 4, 1), "Added a hub ≈ 2.4× bore + 4 mm.")
             if re.search(r"no hub|remove (the )?hub", t):
                 setp("hub_diameter", 0)
+            if re.search(r"no\s+lightening", t):
+                setp("lightening_holes", 0)
+            elif re.search(r"lighten|lightening|reduce (the )?weight|lighter", t):
+                n = _count(t, r"(?:lightening\s+)?(?:holes|cutouts)")
+                setp("lightening_holes", n or 5, None if n else "Used 5 lightening holes.")
+                post.append("gear_lightening")
 
         if tid == "gear_pair":
             m = re.search(rf"(?:module|mod)\s*(?:of|=)?\s*{NUM}", t)
@@ -1211,6 +1217,19 @@ class RuleInterpreter:
                 pcd = round(hub_r + (rim_in - hub_r) * 0.45, 1) * 2
                 setp("mounting_hole_pcd", pcd)
                 assumptions.append(f"Placed the mounting holes on a Ø{pcd:g} mm bolt circle.")
+        if "gear_lightening" in post and "lightening_hole_diameter" not in updates:
+            from .templates.gear import gear_geom
+            gg = gear_geom(cur("module"), cur("teeth"), cur("pressure_angle"), cur("helix_angle") or 0.0)
+            inner = max(cur("hub_diameter"), cur("bore_diameter") + 4) / 2
+            outer = gg["rf"] - 1.5 * cur("module")
+            n = cur("lightening_holes") or 5
+            pcd = (inner + outer) / 2
+            d = min((outer - inner) * 0.8, 2 * pcd * math.sin(math.pi / n) - 1.5)
+            if d >= 1:
+                setp("lightening_hole_diameter", round(d, 1))
+            else:
+                assumptions.append("This gear has no room for lightening holes between hub and teeth.")
+                updates.pop("lightening_holes", None)
         if "wheel_lightening" in post and "lightening_hole_diameter" not in updates:
             hub_r = cur("hub_diameter") / 2
             rim_in = cur("diameter") / 2 - cur("rim_thickness")

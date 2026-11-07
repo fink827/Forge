@@ -8,14 +8,27 @@ import type { Change, Message, ParamValue } from "@/lib/types";
 
 const SUGGEST: Record<string, string[]> = {
   wheel: ["Make the wheel 20% wider", "Add traction grooves", "Change the shaft hole to 6 mm", "Add six evenly spaced mounting holes", "Round the outer edges", "Print it without supports"],
-  bracket: ["Make the bracket thicker", "Add a gusset", "Use M5 holes", "Add slotted holes"],
+  bracket: ["Will it hold 5 kg on the shelf?", "Make the bracket thicker", "Add a gusset", "Use M5 holes", "Add slotted holes"],
   enclosure: ["Add ventilation slots", "Add a USB port", "Make it 10 mm taller", "Use 2.5 mm walls"],
-  spur_gear: ["Use 32 teeth", "Add a hub", "Make it module 2", "Add lightening holes"],
+  spur_gear: ["Make it helical", "Use 32 teeth", "Add a hub", "Make it module 2", "Add lightening holes"],
   shaft_coupler: ["Add a clamp slot", "Use two set screws per side", "Make it 30 mm long"],
-  mounting_plate: ["Add countersinks", "Make it 6 mm thick", "Add a NEMA 17 pattern"],
-  gear_pair: ["Make it a 4:1 ratio", "Use module 2", "Remove the base plate", "Use a 6 mm D-shaft on the pinion"],
-  custom: ["Add a 2 mm chamfer", "Make it 30 mm tall"],
+  mounting_plate: ["Will it take 200 N?", "Add countersinks", "Make it 6 mm thick", "Add a NEMA 17 pattern"],
+  gear_pair: ["Make it a 4:1 ratio", "Use a 20° helix", "Use module 2", "Remove the base plate"],
+  timing_pulley: ["Use 30 teeth", "Use an HTD 3M belt", "Remove the flanges", "Change the bore to 6.35 mm"],
+  belt_drive: ["Make it a 3:1 ratio", "Use a 9 mm belt", "Put it on a base plate", "Use HTD 3M pulleys"],
+  bearing_housing: ["Make it a pillow block", "Use a 6001 bearing", "Thicker walls", "Will it hold 300 N?"],
+  threaded_fastener: ["Make it M10", "Make it a nut", "Make it 50 mm long", "Use nominal size, no clearance"],
+  custom: ["Add a 2 mm chamfer", "Make it 30 mm tall", "Add an M5 tapped hole", "Will it hold 10 kg?"],
 };
+
+/** Honest progress: elapsed seconds since the indicator appeared. */
+export function Elapsed() {
+  const [t0] = useState(() => Date.now());
+  const [now, setNow] = useState(t0);
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
+  const s = (now - t0) / 1000;
+  return s >= 1 ? <span className="font-mono text-slate-600">{s.toFixed(0)} s</span> : null;
+}
 
 function fmtVal(v: ParamValue | null | undefined) {
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(+v.toFixed(3));
@@ -146,7 +159,7 @@ export default function Assistant() {
         )}
         {msgs.map((m) => <Bubble key={m.id} m={m} />)}
         {busy?.kind === "chat" && (
-          <div className="flex items-center gap-2 pl-8 text-[11.5px] text-slate-500"><Loader2 size={12} className="animate-spin text-[#ff6b2c]" />{busy.label}…</div>
+          <div className="flex items-center gap-2 pl-8 text-[11.5px] text-slate-500"><Loader2 size={12} className="animate-spin text-[#ff6b2c]" />{busy.label}… <Elapsed /></div>
         )}
         <div ref={end} />
       </div>

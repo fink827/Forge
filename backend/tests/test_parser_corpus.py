@@ -156,3 +156,26 @@ def test_custom_feature_edits_with_positions():
 def test_unsupported_stays_honest():
     for p in ("Make me a phone stand", "Design a knob"):
         assert R.interpret(p, None).action.action == "unsupported"
+
+
+def _ui_chips() -> dict[str, list[str]]:
+    import pathlib
+    import re
+    src = (pathlib.Path(__file__).parents[2] / "frontend/src/components/Assistant.tsx").read_text()
+    block = src[src.index("const SUGGEST"):src.index("};", src.index("const SUGGEST"))]
+    return {m.group(1): re.findall(r'"([^"]+)"', m.group(2)) for m in re.finditer(r"(\w+): \[([^\]]*)\]", block)}
+
+
+CHIPS = [(tid, chip) for tid, chips in _ui_chips().items() for chip in chips]
+
+
+@pytest.mark.parametrize("tid,chip", CHIPS, ids=[f"{t}:{c}" for t, c in CHIPS])
+def test_every_ui_suggestion_chip_works_offline(tid, chip):
+    cur = default_spec(tid)
+    if tid == "custom":
+        cur["params"]["base_shape"] = "box"
+    res = R.interpret(chip, cur)
+    a = res.action
+    assert a.action in ("modify", "simulate"), (chip, a.action, a.explanation)
+    if a.action == "modify":
+        assert res.changes and not res.errors, (chip, res.errors, a.explanation)

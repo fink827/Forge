@@ -1,7 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
-import { Activity, AlertTriangle, Bot, Boxes, Factory, Gauge, ListTree, SlidersHorizontal, X } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Boxes, ChevronDown, Factory, Gauge, ListTree, PlayCircle, SlidersHorizontal, Square, X } from "lucide-react";
+import { useState } from "react";
 import clsx from "clsx";
 import { useForge, type RightTab } from "@/lib/store";
 import Sidebar from "./Sidebar";
@@ -38,8 +39,25 @@ const EXAMPLES = [
   "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.",
 ];
 
+const CAPS = ["Exact B-rep (OpenCascade)", "Verified STEP / STL", "Real ISO threads", "FEA, validated vs. beam theory",
+              "Gears & belt drives that move", "Measured, not guessed"];
+
+function TourCaption() {
+  const { tour, stopTour } = useForge();
+  if (!tour) return null;
+  return (
+    <div className="pointer-events-auto absolute left-1/2 top-14 z-30 flex w-[min(620px,92%)] -translate-x-1/2 items-center gap-3 rounded-xl bg-[#14100d]/95 px-3.5 py-2.5 text-[12.5px] text-orange-100 shadow-2xl ring-1 ring-[#ff6b2c]/40 backdrop-blur"
+         data-testid="tour-caption">
+      <span className="shrink-0 rounded-md bg-[#ff6b2c] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-black">{tour.step}/{tour.total}</span>
+      <span className="flex-1">{tour.caption}</span>
+      <button onClick={stopTour} className="flex items-center gap-1 text-[11px] text-orange-200/70 hover:text-orange-50"><Square size={11} />Stop</button>
+    </div>
+  );
+}
+
 function EmptyState() {
-  const { templates, startFromTemplate, sendMessage, busy, health, userKey } = useForge();
+  const { templates, startFromTemplate, sendMessage, busy, health, userKey, runTour } = useForge();
+  const [more, setMore] = useState(false);
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="forge-grid pointer-events-none absolute inset-0" />
@@ -52,16 +70,29 @@ function EmptyState() {
         </h1>
         <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-slate-400">
           Describe a mechanical part. FORGE turns it into a validated parametric spec, builds real B-rep CAD geometry,
-          measures it, checks manufacturability and exports verified STEP & STL.
+          measures it, runs finite-element stress analysis, animates mechanisms and exports verified STEP & STL.
         </p>
-        <div className="mt-6"><PromptBox autoFocus large /></div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {CAPS.map((c) => <span key={c} className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-slate-400 ring-1 ring-white/[0.08]">{c}</span>)}
+        </div>
+        <button disabled={!!busy} onClick={() => runTour()}
+          className="mt-4 flex w-fit items-center gap-2 whitespace-nowrap rounded-lg bg-[#ff6b2c]/10 px-3 py-2 text-[12.5px] font-medium text-[#ffb17a] ring-1 ring-[#ff6b2c]/40 transition hover:bg-[#ff6b2c]/20 disabled:opacity-40">
+          <PlayCircle size={15} />Run the 60-second guided demo
+          <span className="hidden text-[10.5px] font-normal text-orange-200/50 xl:inline">real requests, nothing pre-recorded</span>
+        </button>
+        <div className="mt-5"><PromptBox autoFocus large /></div>
         <div className="mt-3 space-y-1">
-          {EXAMPLES.map((e) => (
+          {(more ? EXAMPLES : EXAMPLES.slice(0, 6)).map((e) => (
             <button key={e} disabled={!!busy} onClick={() => sendMessage(e)}
               className="block w-full truncate rounded-lg px-3 py-1.5 text-left text-[12px] text-slate-500 hover:bg-white/[0.04] hover:text-slate-300 disabled:opacity-40">
               <span className="mr-2 text-[#ff6b2c]">→</span>{e}
             </button>
           ))}
+          {!more && EXAMPLES.length > 6 && (
+            <button onClick={() => setMore(true)} className="flex items-center gap-1 px-3 py-1 text-[11.5px] text-slate-500 hover:text-slate-300">
+              <ChevronDown size={12} />{EXAMPLES.length - 6} more examples
+            </button>
+          )}
         </div>
         <div className="mt-8 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Or start from a parametric template</div>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -126,6 +157,7 @@ export default function Workspace() {
                 <div className="pointer-events-none absolute inset-0"><ViewportHud /><ComparePanel /><FeaLegend /></div>
               </>
             ) : <EmptyState />}
+            <div className="pointer-events-none absolute inset-0"><TourCaption /></div>
             {s.busy && !s.build && (
               <div className="absolute inset-0 grid place-items-center bg-[#0b0d10]/70 backdrop-blur-sm">
                 <div className="flex items-center gap-3 rounded-xl bg-[#12161b] px-4 py-3 text-[13px] text-slate-300 ring-1 ring-white/10">

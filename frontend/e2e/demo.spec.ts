@@ -231,3 +231,18 @@ test("belt drive: whole-tooth belt, solved centre distance, motion preview at th
   await expect(page.getByTestId("motion-rpm")).toHaveText(/Driver pulley 30 rpm · Driven pulley 10 rpm/);
   await expect(page.getByRole("button", { name: "Pause motion" })).toBeVisible();
 });
+
+test("guided demo tour drives the real app end to end", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Run the 60-second guided demo/ }).click();
+  const cap = page.getByTestId("tour-caption");
+  await expect(cap).toContainText("1/6");
+  await expect(cap).toContainText("2/6", { timeout: 60_000 });
+  await expect(page.getByText("Z 18.00 mm")).toBeVisible({ timeout: 60_000 });       // the edit really happened
+  await expect(cap).toContainText("5/6", { timeout: 60_000 });
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 120_000 });   // real FEA ran
+  await expect(cap).toContainText("6/6", { timeout: 90_000 });
+  await expect(page.getByTestId("motion-rpm")).toContainText("Driven pulley 10 rpm", { timeout: 60_000 });
+  await expect(cap).toContainText("Your turn", { timeout: 30_000 });
+});

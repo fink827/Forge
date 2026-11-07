@@ -61,6 +61,9 @@ interface State {
   drawer: boolean;
   setDrawer: (open: boolean) => void;
   sim: SimState;
+  tour: null | { step: number; total: number; caption: string };
+  runTour: () => Promise<void>;
+  stopTour: () => void;
   setSim: (p: Partial<SimState>) => void;
   toggleSimFace: (component: string, faceId: number) => void;
   autoSim: () => void;
@@ -110,6 +113,8 @@ const KEY_LS = "forge.anthropicKey"; // only written when the user ticks "rememb
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } };
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 function errOf(e: unknown) {
   if (e instanceof ApiError) return { message: e.message, errors: e.errors };
   return { message: e instanceof Error ? e.message : String(e), errors: [] };
@@ -127,6 +132,52 @@ export const useForge = create<State>((set, get) => ({
   drawer: false,
   setDrawer: (drawer) => set({ drawer }),
   sim: SIM0,
+  tour: null,
+  stopTour: () => set({ tour: null }),
+  runTour: async () => {
+    // A guided demo that drives the real app: every step is an actual request to the kernel.
+    const steps: [string, () => Promise<void>][] = [
+      ["Plain language → validated parametric spec → OpenCascade B-rep", async () => {
+        await get().newDesign();
+        await get().sendMessage("Design a 65 mm diameter wheel, 15 mm wide, with a 4 mm D-shaped shaft hole and a recessed groove for a rubber tire.");
+      }],
+      ["Edit in conversation — only what you asked changes; the D-shaft stays put", async () => {
+        await get().sendMessage("Make the wheel 20% wider and add traction grooves");
+      }],
+      ["Every number is measured on the exact geometry, or labelled as an estimate", async () => {
+        set({ rightTab: "analysis" });
+        get().setView({ thinWalls: true });
+        await wait(4500);
+        get().setView({ thinWalls: false });
+      }],
+      ["Features map to faces: the traction grooves, traced through the build history", async () => {
+        set({ rightTab: "features", featureFocus: "Traction grooves" });
+        await wait(4000);
+        set({ featureFocus: null });
+      }],
+      ["Real finite-element analysis — “will this bracket hold 5 kg?”", async () => {
+        await get().startFromTemplate("bracket");
+        await get().sendMessage("Will it hold 5 kg on the shelf?");
+        await wait(3500);
+      }],
+      ["Assemblies that move: a belt drive with a whole-tooth belt, at the exact ratio", async () => {
+        await get().newDesign();
+        await get().sendMessage("Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.");
+        get().setView({ motion: true });
+        await wait(6000);
+      }],
+    ];
+    const total = steps.length;
+    for (let i = 0; i < total; i++) {
+      if (i > 0 && !get().tour) return; // stopped
+      set({ tour: { step: i + 1, total, caption: steps[i][0] } });
+      await steps[i][1]();
+      if (get().error) { set({ tour: null }); return; }
+    }
+    set({ tour: { step: total, total, caption: "Your turn — describe a part, or ask whether it will hold a load." } });
+    await wait(5000);
+    if (get().tour?.caption.startsWith("Your turn")) set({ tour: null });
+  },
   setSim: (p) => set({ sim: { ...get().sim, ...p } }),
   toggleSimFace: (component, faceId) => {
     const sim = get().sim;

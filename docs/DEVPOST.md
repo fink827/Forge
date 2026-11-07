@@ -23,7 +23,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
   checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
   drawings and a BOM, and the editable JSON spec.
-- Eleven parametric families: wheel, L-bracket, electronics enclosure, spur or helical gear,
+- Twelve parametric families (including a belt-drive assembly): wheel, L-bracket, electronics enclosure, spur or helical gear,
   gear-pair assembly (spur or opposite-hand helical, correct centre distance and tooth
   phasing), shaft coupler, mounting plate, timing-belt pulley (GT2/HTD, exact pitch and
   outside diameters), bearing housing (flange or pillow block for ISO 625–6204 bearings),
@@ -31,6 +31,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   supports tapped holes, revolves, lofts, sweeps, linear patterns and shells.
 - **Real threads**, not textures: ISO metric threads are exact helical solids, and a printed
   bolt and nut are tested to mate with zero interference.
+- **Real finite-element analysis.** Ask *"will this bracket hold 5 kg?"* and FORGE meshes the
+  exact CAD geometry, solves a linear-static FEA with quadratic tetrahedra, colours the part by
+  stress, and answers with a safety factor, deflection and the load at which it would reach the
+  material's strength. It's validated against beam theory and hole stress-concentration
+  factors, and it checks its own equilibrium.
+- **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
+  ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
+- A one-click **guided demo** drives the real app end to end in under a minute.
 - A real feature tree: click a feature and its faces light up in 3D. FORGE traces every face
   back through the build history with the kernel's own point classification, so nothing is
   guessed from names.
@@ -49,7 +57,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   drawings; the standard involute contact-ratio formula for gear pairs.
 - **App:** FastAPI, a sandboxed CAD worker pool with hard timeouts, SQLite; Next.js 15,
   React Three Fiber, Zustand, Tailwind.
-- **Tests:** 211 backend tests and 8 real-browser Playwright tests. They include the full demo
+- **FEA:** gmsh tetrahedral mesh of the B-rep, 10-node quadratic elements assembled with
+  vectorised NumPy, scikit-fem bases, and an algebraic-multigrid (pyamg) preconditioned
+  conjugate-gradient solve.
+- **Tests:** 288 backend tests and 12 real-browser Playwright tests. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser
@@ -71,6 +82,13 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   matches the analytic value to 1e-4.
 - Hidden-line drawings of a true helix took over 10 minutes. Engineering drawings show threads
   in a simplified form (ISO 6410) anyway, so drawings use that and finish in 0.1 s.
+- FEA speed: a direct sparse solve took 72 s for a bracket. Smoothed-aggregation multigrid with
+  the six rigid-body modes, 3×3 nodal blocks and energy smoothing brought it to 4 s. Corner-
+  evaluated stresses fixed a 17 % under-read of surface bending stress.
+- Honest validation: every FEA claim has a closed-form check (Timoshenko cantilever, σ = F/A,
+  Peterson Kt = 3.03), and every interference claim has a positive control that must collide.
+- Our drawing views were mirrored and rotated, inherited from the HLR exporter's projector.
+  Rendering the PDF exposed it, and a test now pins each view's axes.
 - [Your own challenges]
 
 ## Accomplishments that we're proud of
@@ -84,10 +102,11 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 
 ## What's next
 Fine-pitch and imperial threads, standard HTD groove data, uniform-wall shells on smooth
-lofts, multi-part mechanisms with motion, FEA through an open solver, and real user accounts.
+lofts, multiple FEA load cases and bolted/contact supports, kinematic joints beyond rotation,
+and real user accounts.
 
 ## Built with
-python · fastapi · cadquery · opencascade · pydantic · anthropic-claude · numpy · reportlab ·
+python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · pydantic · anthropic-claude · numpy · reportlab ·
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
 
 ## Image gallery
@@ -105,6 +124,10 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 10. `10-iso-thread-bolt.png`: an M8 × 30 bolt with real ISO threads, and its thread checks.
 11. `11-helical-gear-pair.png`: an opposite-hand helical pair with transverse and overlap contact ratios.
 12. `12-loft-duct.png`: a hollow rectangle-to-circle duct, with the loft's faces highlighted.
+13. `13-fea-stress-bracket.png`: FEA stress map on a bracket under a 5 kg shelf load.
+14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor and capacity.
+15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
+16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
 
 ## Try it
 - Code: [GitHub link]

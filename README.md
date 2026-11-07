@@ -4,8 +4,9 @@
 
 FORGE turns a natural-language description of a mechanical part into **real, parametric,
 B-rep CAD geometry** built by the OpenCascade kernel. You can edit the part conversationally
-or through its parameters, check it against measured engineering data, and export **verified**
-STEP, STL, 3MF, PDF and BOM files.
+or through its parameters, check it against measured engineering data, run a **real
+finite-element stress analysis** ("will it hold 5 kg?"), watch gears and belt drives **move at
+the correct ratio**, and export **verified** STEP, STL, 3MF, PDF and BOM files.
 
 Nothing in the pipeline is mocked. The AI never writes geometry: it only picks an allow-listed
 template and parameter values. Those are validated and then built deterministically by
@@ -25,7 +26,8 @@ CadQuery/OpenCascade.
                                                  CadQuery → OpenCascade B-rep
                                                    ├─ tessellation (BRepMesh) → viewer
                                                    ├─ analysis (mass props, ray-cast walls, overhangs)
-                                                   ├─ HLR drawings (front/top/right/iso)
+                                                   ├─ HLR drawings (front/top/right/iso, dimensioned)
+                                                   ├─ FEA: gmsh tets → P2 elements → AMG-CG solve
                                                    └─ STEP / STL / 3MF export → re-import & verify
 ```
 
@@ -67,6 +69,20 @@ structured output. If Claude fails (bad key, outage), FORGE falls back to the ru
 and says so in the chat. Set `FORGE_ALLOW_BYOK=false` to disable visitor keys. Public hosting
 instructions are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
+### Measuring Claude when you have a key
+
+```bash
+cd forge/backend
+ANTHROPIC_API_KEY=sk-ant-... .venv/bin/python scripts/eval_claude.py   # shows an estimate, asks first
+.venv/bin/python scripts/eval_claude.py --rules-only                   # free offline baseline
+```
+
+27 realistic requests (create, edit, load check, unsupported) graded deterministically: the
+action, the template and every stated parameter (within 1 %), and the spec must build in the
+kernel. It reports pass rate, latency, repair attempts, tokens and cost to `docs/eval/`. The
+offline parser passes all 27, but many of these phrasings also live in its own test corpus, so
+treat that as a ceiling, not an unbiased score.
+
 ### Docker
 
 ```bash
@@ -81,6 +97,12 @@ been built here (no Docker on the development machine); see "Feature status".
 
 ## Hackathon demo script
 
+The fastest way: press **Run the 60-second guided demo** on the start screen. It drives the
+real app (no recordings) through a wheel from plain language, a conversational edit, measured
+analysis, a feature → face trace, an FEA load check on a bracket and a moving belt drive.
+
+By hand:
+
 1. **New Design** → type: *"Design a 65 mm diameter wheel, 15 mm wide, with a 4 mm D-shaped
    shaft hole and a recessed groove for a rubber tire."*
 2. The real wheel appears. Dimension overlay: X 65.00 / Y 65.00 / Z 15.00 mm.
@@ -92,6 +114,12 @@ been built here (no Docker on the development machine); see "Feature status".
 6. **Export → STEP / STL.** Each download carries a verification report: the STEP is
    re-imported and volume-compared; the STL is checked watertight and volume-matched.
 7. Open the STEP in FreeCAD/Fusion/Onshape and the STL in PrusaSlicer/Cura/Bambu Studio.
+8. **New Design → L-Bracket**, then ask *"Will it hold 5 kg on the shelf?"* FORGE fixes the
+   wall face, loads the shelf, runs a finite-element analysis and answers in the chat with the
+   safety factor, deflection and the load at which it would reach the material's strength.
+   The **FEA** tab shows the stress map; pick other faces or forces there.
+9. *"Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm
+   apart"* → **Play motion**: the pulleys turn at 30 and 10 rpm on a 121-tooth belt.
 
 Also try: *"Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set
 screws"*, *"Design a pillow block for a 608 bearing with M5 mounting slots"*, *"Make a 60 x 40 x
@@ -115,6 +143,7 @@ A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots a
 | Gear Pair (assembly) | spur or **helical** (pinion right-hand, gear left-hand) pinion + gear at a = m_t(z₁+z₂)/2 with tooth phasing 180° + 180°/z₂ (tested for zero interference; same-hand helical gears are tested to collide), base plate with shaft holes at the centre distance, transverse + overlap contact ratios, hunting-tooth check |
 | Timing Belt Pulley | GT2 2 mm / HTD 3M / HTD 5M; exact pitch and outside diameters (PD = z·p/π, OD = PD − 2·PLD); GT2 grooves follow the community-measured profile used by droftarts' parametric pulley (0.764 mm deep, 1.494 mm wide at the OD); HTD grooves are round-bottom with tapered flanks (an approximation, labelled as one); flanges, hub, radial set screws, any bore |
 | Bearing Housing | ISO 625 … 6204 deep-groove bearings; round flange (bolt circle), square flange (4 corner bolts) or pillow block with tensioning slots; pocket = D + fit allowance; retaining lip sized to bear on the outer race only |
+| Belt Drive (assembly) | two real timing pulleys and a closed-loop belt with a whole number of teeth; exact centre distance from the open-belt length; wrap angle, teeth in mesh, ratio, tension note; belt in the BOM; optional base plate; motion preview |
 | Threaded Fastener | **real ISO metric threads** (ISO 68-1 basic profile, M2–M24 coarse): hex bolt (ISO 4017 head, full or partial thread, 45° lead-in), threaded rod, hex nut (ISO 4032, countersunk). Radial print clearance capped at h/4 so a printed bolt and nut mate (tested: zero interference in phase, collision half a pitch out) |
 | Custom Part | box / cylinder / tube / **revolved / lofted / swept** base plus an ordered, validated feature list: hole, **tapped hole** (real internal thread, through or blind, countersunk, patternable), circular/grid hole patterns, pocket, slot, boss, **revolve (add or cut, partial angles)**, **loft** (circle/rounded-rect sections, ruled or smooth, add or cut), **sweep** (circle/tube/rect profile along a polyline with radiused or mitred bends, or a spline; add or cut), **linear pattern** (1D or 2D), **shell** (open top/bottom/both or closed), fillet, chamfer |
 
@@ -159,6 +188,40 @@ simplified form, at their major diameter: hidden-line removal on true helices to
 10 minutes, and drawings never show helices anyway. STL verification passes if the error is
 under 0.5 % or under the rigorous chordal bound tol·A/V, which thread flanks need.
 
+### Finite-element analysis
+
+`forge/fea.py` runs linear-static FEA on the exact B-rep: gmsh meshes the part into
+tetrahedra (refined on curvature), FORGE assembles 10-node quadratic elements with a
+vectorised isotropic stiffness, and an algebraic-multigrid-preconditioned conjugate-gradient
+solve (3×3 nodal blocks, rigid-body modes, direct-solver fallback) gives displacements in
+seconds. Stresses are evaluated at element corners (exact for bending) and reported as von
+Mises peak and 99th percentile, with safety factor against the material's yield (metals) or
+tensile strength (plastics), and an **equilibrium check**: the support reactions must balance
+the applied load (they do, to ~1e-12). Supports and loads go on B-rep faces picked in the
+viewer, or are suggested (a shelf bracket is fixed at its wall face and loaded on its shelf).
+
+Validated in `tests/test_fea.py` against closed-form solutions: cantilever tip deflection vs.
+Timoshenko beam theory (< 1.5 %), bending stress M·c/I (< 1 %), uniform tension σ = F/A and
+δ = FL/EA, and the Peterson stress-concentration factor of a hole in a wide plate
+(Kt = 3.03, within 3 %). The notes are explicit about what it is not: linear, isotropic,
+small-deflection; printed parts are weaker across layers; peaks at sharp corners are
+singular. Normal-quality runs take 2–8 s; FEA is not offered on parts with real threads.
+
+### Motion
+
+Templates declare their kinematics (pivot, axis, speed ratio per component). Gear pairs turn
+at −z₁/z₂, belt drives at z₁/z₂ (same direction), and single rotating parts spin; the HUD
+shows each component's rpm. The **Belt Drive** template solves the exact centre distance for
+the nearest whole-tooth closed-loop belt from L = 2C·cos β + π(D+d)/2 + β(D−d).
+
+### Drawings
+
+Front/top/right/isometric views come from OpenCascade's hidden-line removal and follow
+drafting convention (Z up; front view +X right; right view +Y right). The exporter's
+projector leaves the front view mirrored and the right view on its side; FORGE re-orients
+them (measured empirically and pinned by `tests/test_drawings.py`). Orthographic views carry
+overall dimensions in the app and the PDF.
+
 ### Thumbnails
 
 Sidebar thumbnails for projects and saved components are the kernel's isometric hidden-line
@@ -186,11 +249,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 211 backend tests
+cd forge/backend && .venv/bin/python -m pytest -q    # 288 backend tests (~3.5 min)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 8 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 12 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 ```
 
@@ -200,8 +263,10 @@ verified STEP/STL → undo), rejection and revert of an invalid parameter edit, 
 workspace privacy, and feature → face highlighting (verified by reading back WebGL pixels,
 plus the face → feature link). They also cover a shelled custom part from plain language with
 its measured wall, the pulley and bearing housing (including hardware in the in-app BOM),
-thumbnails that follow the head version, and a threaded bolt from plain language (thread
-feature highlight, ISO 6410 drawing note).
+thumbnails that follow the head version, a threaded bolt from plain language (thread
+feature highlight, ISO 6410 drawing note), FEA from the tab and from a chat question (results,
+legend, equilibrium, invalidation on edit), a belt drive's motion at the right ratio, and the
+whole guided demo.
 
 The suite covers:
 
@@ -240,6 +305,9 @@ The suite covers:
 - Feature tree → 3D face highlight (and face → feature), traced through the build history.
 - Custom-part revolve, linear pattern and shell; timing-belt pulley and bearing housing.
 - Real ISO metric threads (bolts, rods, nuts, tapped holes), helical gears, loft and sweep.
+- Linear-static FEA with validated accuracy, from the FEA tab or a plain-language load
+  question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
+  assemblies; dimensioned drawings; a guided 60-second demo.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.
 - Direct parameter editing (mm/in display), material selection, feature tree.

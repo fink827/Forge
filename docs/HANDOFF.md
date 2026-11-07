@@ -18,9 +18,13 @@ gaps you find.
 
 ## Layout (repo root: `Slay Hacks/forge/`)
 - `backend/forge/`
-  - `templates/`: 11 parametric families (wheel, bracket, enclosure, gear (spur/helical),
-    gear_pair (spur/helical), coupler, plate, timing_pulley, bearing_housing, threaded_fastener,
-    custom). Each has typed and bounded `Param`s,
+  - `templates/`: 12 parametric families (wheel, bracket, enclosure, gear (spur/helical),
+    gear_pair (spur/helical), coupler, plate, timing_pulley, belt_drive, bearing_housing,
+    threaded_fastener, custom). Rotating templates implement `kinematics()` for the motion
+    preview.
+  - `fea.py`: linear-static FEA (gmsh → P2 tets → vectorised stiffness → pyamg-preconditioned
+    CG, direct fallback); faces matched to gmsh surfaces by centroid/area; validated in
+    `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). Each has typed and bounded `Param`s,
     `validate`, `build`, `feature_tree`, `checks` and `derived`. `build` records a `History`:
     the solid after each named step, whose names must equal `FeatureNode` names. The engine
     uses it for feature → face attribution, and a test enforces that every face maps to a node.
@@ -44,15 +48,16 @@ gaps you find.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 211 pytest tests (≈3.5 min; the thread/helical file is the slow one) (`.venv/bin/python -m pytest -q`).
+- `backend/tests/`: 288 pytest tests (≈3.5 min).
+- `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 8 Playwright tests (`npm run test:e2e`).
+- `frontend/e2e/`: 12 Playwright tests (`npm run test:e2e`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
-  `docs/screenshots/*.png` (12 Devpost images, 3200×1920, real headless WebGL).
+  `docs/screenshots/*.png` (15 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
 
@@ -87,8 +92,9 @@ working drawer.
 
 ## Not yet verified / open gaps (in priority order)
 1. **Claude end to end with a real key.** Only auth rejection and stubbed-client tests exist.
-   The user must paste their key in Settings on localhost and run the wheel demo. Watch
-   latency (`FORGE_LLM_EFFORT=low` by default) and how often the repair loop is needed.
+   When the user has credits: run `scripts/eval_claude.py` (asks before spending, ~$1–3 on
+   Opus 5.5) and the wheel demo in the browser. Watch latency (`FORGE_LLM_EFFORT=low`) and
+   repair attempts; check Claude uses the `simulate` action for load questions.
 2. **Hosting.** Needs the user's Render/Vercel (or VM) accounts; follow `docs/DEPLOY.md`. The
    Dockerfiles and compose file have never been built (no Docker here). Session 3 checked
    wheels, the 3.12 grammar, the musl lockfile entries and the production build, fixed the
@@ -114,6 +120,9 @@ working drawer.
      match the real proxy chain on the chosen host, which hasn't been verified on Vercel/Render.
    - Feature highlight works per template step. Custom-part patterns highlight all instances
      as one node; there is no per-instance selection.
+   - FEA: single load case, uniform traction or pressure, fixed supports only (no pins,
+     contact, bolts or gravity); results aren't stored with the version or put in the PDF.
+   - Motion is a rigid-rotation preview; belts are a back band without teeth.
 
 ## Done in session 2 (2026-11-07)
 Devpost screenshots, feature → face highlight, custom revolve/linear pattern/shell, timing
@@ -131,6 +140,14 @@ spoof-resistant rate-limit IPs. Each item is a separate local commit. The mobile
 
 Each is its own local commit. Devpost screenshots were regenerated, and three were added:
 bolt, helical pair, duct.
+
+## Done in session 4 (2026-11-07)
+Real FEA (tab + "will it hold 5 kg?" in chat), motion preview, belt-drive template, GT2
+pulleys 25× faster (single-wire rim + glue fusion; adaptive mesher surface control), drawing
+views re-oriented to convention + dimensions (app and PDF), guided 60-second demo tour,
+suggestion chips for every template (all parsed offline, tested), Claude eval harness,
+elapsed-time indicators. New deps: gmsh, scikit-fem, pyamg (no Linux-arm64 wheels for gmsh/
+pyamg → FEA reports itself unavailable there; x86-64 hosts are fine).
 
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key
@@ -152,5 +169,5 @@ bolt, helical pair, duct.
 - Calculations use real model data ✅
 - Valid STL/STEP ✅
 - Save and reopen ✅
-- Demo repeatable ✅ (12/12 screenshot scenes, 8/8 browser tests)
+- Demo repeatable ✅ (15 screenshot scenes, 12/12 browser tests, guided demo tour)
 - Deployed app works without manual intervention ❌ (needs the user's hosting accounts)

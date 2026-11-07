@@ -50,6 +50,11 @@ The backend image runs a smoke test during `docker build` (import the API, then 
 a wheel), so a missing system library shows up as a build error. The images were never built
 on the development machine, so watch the first build's output.
 
+FEA needs gmsh and pyamg, which ship no Linux-arm64 wheels: on an arm64 host the install skips
+them and the FEA tab says it isn't available (everything else works). Use an x86-64 host, or
+`platform: linux/amd64` in compose, to keep FEA. FEA runs use up to 90 s of worker time
+(normal quality takes 2–8 s).
+
 Put Caddy or nginx in front for HTTPS. Visitor keys must only ever travel over HTTPS. Behind
 Caddy/nginx, requests pass two proxies (the reverse proxy, then Next.js), so set
 `FORGE_TRUSTED_PROXIES: "2"` in `docker-compose.yml` to rate-limit by the real client IP.

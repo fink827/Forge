@@ -132,11 +132,49 @@ test("11 helical gear pair", async ({ page }) => {
   await shot(page, "11-helical-gear-pair");
 });
 
-test("12 lofted duct and tapped-hole bar", async ({ page }) => {
+test("12 lofted duct", async ({ page }) => {
   test.setTimeout(180_000);
   await ask(page, "Make a hollow duct from a 40 x 20 mm rectangle to a 25 mm circle over 50 mm with 2 mm walls");
   await page.getByRole("button", { name: "Features" }).click();
   await page.locator('[data-feature="1. loft"]').click();
   await settle(page, 2000);
   await shot(page, "12-loft-duct");
+});
+
+test("13 FEA: will the bracket hold 5 kg?", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  const box = page.getByPlaceholder(/Describe a change/);
+  await box.fill("Will it hold 5 kg on the shelf?");
+  await box.press("Enter");
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 120_000 });
+  await settle(page, 2500);
+  await shot(page, "13-fea-stress-bracket");
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByText(/safety factor \d/)).toBeVisible();
+  await settle(page, 1200);
+  await shot(page, "14-fea-verdict-in-chat");
+});
+
+test("15 belt drive in motion", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ask(page, "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.");
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await page.getByRole("button", { name: "Play motion" }).click();
+  await settle(page, 2500);
+  await shot(page, "15-belt-drive-motion");
+});
+
+test("16 guided demo tour", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Run the 60-second guided demo/ }).click();
+  await expect(page.getByTestId("tour-caption")).toContainText("2/6", { timeout: 60_000 });
+  await expect(page.getByText("Z 18.00 mm")).toBeVisible({ timeout: 60_000 });
+  await settle(page, 1500);
+  await shot(page, "16-guided-demo-tour");
+  await page.getByRole("button", { name: "Stop" }).click();
 });

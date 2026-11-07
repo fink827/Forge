@@ -66,7 +66,8 @@ export const api = {
   note: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "fea" }),
   feaSuggest: (spec: Spec) => post<{ component: string; fixtures: number[]; load_faces: number[]; direction: [number, number, number] | "normal"; description: string }>("/fea/suggest", { spec }),
   optimize: (body: { spec: Spec; load_n: number; target_sf: number; param?: string }) => post<OptimizeResult>("/optimize", body),
-  fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string }) =>
+  fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
+                 project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
   projects: () => req<ProjectSummary[]>("/projects"),
   project: (id: string) => req<Project>(`/projects/${id}`),

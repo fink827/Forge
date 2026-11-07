@@ -8,6 +8,7 @@ import time
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
 from .templates import TEMPLATES
@@ -131,10 +132,16 @@ def _view(c: canvas.Canvas, view: dict, x: float, y: float, w: float, h: float) 
         c.restoreState()
 
 
-def pdf_report(build: dict, views: dict, project_name: str = "", version: int | None = None) -> bytes:
+def pdf_report(build: dict, views: dict, project_name: str = "", version: int | None = None,
+               fea: dict | None = None) -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     W, H = A4
+    # Helvetica (WinAnsi) has ¹²³ but no other superscripts: "mm⁴" printed as a black box
+    _sup = str.maketrans({"⁰": "^0", "⁴": "^4", "⁵": "^5", "⁶": "^6", "⁷": "^7", "⁸": "^8", "⁹": "^9"})
+    for meth in ("drawString", "drawCentredString", "drawRightString"):
+        orig = getattr(c, meth)
+        setattr(c, meth, lambda x, y, text, *a, _o=orig, **k: _o(x, y, str(text).translate(_sup), *a, **k))
     spec, a = build["spec"], build["analysis"]
     tpl = TEMPLATES[spec["template"]]
     M = 16 * mm
@@ -277,11 +284,42 @@ def pdf_report(build: dict, views: dict, project_name: str = "", version: int | 
         c.line(M, y - 3, W - M, y - 3)
         y -= 11
     y -= 10
+    if fea:
+        if y < 150:
+            c.showPage()
+            header("Structural check")
+            y = H - M - 28
+        r, m, mesh = fea["results"], fea["material"], fea["mesh"]
+        sf = r["safety_factor_p99"]
+        c.setFont("Helvetica-Bold", 10)
+        c.setFillColor(INK)
+        c.drawString(M, y, "Structural check — linear-static finite-element analysis")
+        y -= 13
+        c.setFont("Helvetica", 8)
+        verdict = "holds with margin" if sf >= 2 else "holds, thin margin" if sf >= 1.2 else "likely to fail"
+        for line in (
+            f"Load {fea['load_n']:.0f} N (≈ {fea['load_n'] / 9.81:.1f} kg) on {fea['component']}: {fea['setup']}",
+            f"Safety factor {sf:.2f} ({verdict}) vs {m['name']} {m['strength_kind']} strength {m['strength_mpa']:g} MPa; "
+            f"von Mises 99th pct {r['p99_von_mises_mpa']:.3g} MPa, peak {r['max_von_mises_mpa']:.3g} MPa; "
+            f"max deflection {r['max_displacement_mm']:.3g} mm.",
+            f"Mesh: {mesh['elements']:,} {mesh['element']}s, {mesh['dofs']:,} dofs ({fea['quality']}); "
+            f"E {m['e_mpa']:g} MPa, ν {m['nu']:g}; reactions balance the load to {r['equilibrium_error']:.0e}.",
+        ):
+            for part in simpleSplit(line, "Helvetica", 8, W - 2 * M):
+                c.drawString(M, y, part)
+                y -= 11
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 7)
+        for n in fea.get("notes", []):
+            for part in simpleSplit("• " + n, "Helvetica", 7, W - 2 * M):
+                c.drawString(M, y, part)
+                y -= 9
+        y -= 8
     c.setFont("Helvetica", 6.5)
     c.setFillColor(MUTED)
     for line in (
-        "Disclaimer: FORGE performs geometric measurement and simplified, documented engineering estimates. It does",
-        "not perform finite-element analysis and does not certify parts as safe. Validate critical parts by test or FEA.",
+        "Disclaimer: FORGE measures geometry exactly, applies simplified, documented estimates and (when run) a linear-",
+        "static FEA validated against closed-form cases. It does not certify parts as safe. Validate critical parts by test.",
     ):
         c.drawString(M, y, line)
         y -= 9

@@ -32,6 +32,11 @@ CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, created_
 CREATE TABLE IF NOT EXISTS thumbnails (
   spec_hash TEXT PRIMARY KEY, svg TEXT NOT NULL, created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fea_runs (
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  version_id TEXT NOT NULL, summary_json TEXT NOT NULL, created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fea_version ON fea_runs(version_id, created_at);
 CREATE TABLE IF NOT EXISTS components (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, spec_json TEXT NOT NULL, summary_json TEXT,
   created_at REAL NOT NULL
@@ -210,6 +215,18 @@ def get_thumbnail(spec_hash: str) -> str | None:
 def put_thumbnail(spec_hash: str, svg: str) -> None:
     with conn() as c:
         c.execute("INSERT OR REPLACE INTO thumbnails VALUES (?, ?, ?)", (spec_hash, svg, time.time()))
+
+
+def add_fea_run(pid: str, vid: str, summary: dict) -> None:
+    with conn() as c:
+        c.execute("INSERT INTO fea_runs VALUES (?, ?, ?, ?, ?)", (_uid(), pid, vid, json.dumps(summary), time.time()))
+
+
+def latest_fea_run(vid: str) -> dict | None:
+    with conn() as c:
+        r = c.execute("SELECT summary_json FROM fea_runs WHERE version_id = ? ORDER BY created_at DESC LIMIT 1",
+                      (vid,)).fetchone()
+    return json.loads(r["summary_json"]) if r else None
 
 
 def summary_from_build(b: dict) -> dict[str, Any]:

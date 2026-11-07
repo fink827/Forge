@@ -194,3 +194,29 @@ def test_parser_optimize_intent():
     a = RuleInterpreter().interpret("Make it as light as possible while still holding 5 kg with a safety factor of 2.5",
                                     default_spec("bracket")).action
     assert (a.action, a.load_n, a.target_sf) == ("optimize", pytest.approx(49.05), 2.5)
+
+
+def test_fea_run_stored_with_version_and_in_pdf():
+    from forge.fea import suggest as _suggest
+    with TestClient(app) as client:
+        h = {"X-Forge-Client": "fea22222-1111-2222-3333-444444444444"}
+        other = {"X-Forge-Client": "fea33333-1111-2222-3333-444444444444"}
+        p = client.post("/api/projects", json={"template": "bracket"}, headers=h).json()["project"]
+        vid = p["head_version_id"]
+        spec = default_spec("bracket")
+        g = _suggest(spec)
+        body = {"spec": spec, "fixtures": g["fixtures"], "loads": [{"faces": g["load_faces"], "force_n": 49.05,
+                "direction": g["direction"]}], "quality": "coarse", "project_id": p["id"], "version_id": vid,
+                "description": g["description"]}
+        assert client.post("/api/fea", json=body, headers=other).status_code == 200  # another browser: not stored
+        from forge import db
+        assert db.latest_fea_run(vid) is None
+        assert client.post("/api/fea", json=body, headers=h).status_code == 200
+        run = db.latest_fea_run(vid)
+        assert run["load_n"] == pytest.approx(49.05) and "upright holes" in run["setup"]
+        pdf = client.get(f"/api/projects/{p['id']}/versions/{vid}/export/pdf", headers=h)
+        assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+        import io
+        import pypdfium2 as pdfium
+        text = "".join(pg.get_textpage().get_text_range() for pg in pdfium.PdfDocument(io.BytesIO(pdf.content)))
+        assert "Structural check" in text and "Safety factor" in text

@@ -272,6 +272,10 @@ class FeaRequest(BaseModel):
     fixtures: list[int] = Field(max_length=64)
     loads: list[FeaLoad] = Field(max_length=8)
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
+    # when given (and owned), the run's summary is stored with that version for its PDF report
+    project_id: str | None = Field(default=None, max_length=40)
+    version_id: str | None = Field(default=None, max_length=40)
+    description: str = Field(default="", max_length=300)
 
 
 @app.post("/api/fea/suggest")
@@ -293,17 +297,31 @@ async def optimize(req: OptimizeRequest):
 
 
 @app.post("/api/fea")
-async def fea(req: FeaRequest):
+async def fea(req: FeaRequest, owner: str = Depends(client_id)):
     for ld in req.loads:
         if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
             raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
     setup = {"component": req.component, "fixtures": req.fixtures,
              "loads": [ld.model_dump() for ld in req.loads], "quality": req.quality}
-    return await POOL.run("fea", _validate_spec(req.spec), setup, timeout=max(TIMEOUT_S, 90))
+    res = await POOL.run("fea", _validate_spec(req.spec), setup, timeout=max(TIMEOUT_S, 90))
+    if req.project_id and req.version_id:
+        try:
+            _project_or_404(req.project_id, owner)
+        except HTTPException:
+            return res  # not this browser's project: analyse, but don't store
+        v = db.get_version(req.version_id)
+        if v and v["project_id"] == req.project_id:
+            db.add_fea_run(req.project_id, req.version_id, {
+                "component": res["component"], "material": res["material"], "mesh": res["mesh"],
+                "results": res["results"], "notes": res["notes"], "quality": req.quality,
+                "load_n": sum(abs(ld.force_n) for ld in req.loads),
+                "setup": req.description or f"{len(req.fixtures)} fixed face(s), load on "
+                                            f"{sum(len(ld.faces) for ld in req.loads)} face(s)"})
+    return res
 
 
 async def _export_response(spec: dict, fmt: str, component: str | None, project: str = "",
-                           version: int | None = None) -> Response:
+                           version: int | None = None, fea: dict | None = None) -> Response:
     fmt = fmt.lower()
     base = _slug(spec.get("name", "part")) + (f"_v{version}" if version else "")
     if component:
@@ -318,7 +336,7 @@ async def _export_response(spec: dict, fmt: str, component: str | None, project:
             return Response(bom_csv(b), media_type="text/csv",
                             headers={"Content-Disposition": f'attachment; filename="{base}_bom.csv"'})
         views = await POOL.run("drawing", spec)
-        pdf = await asyncio.to_thread(pdf_report, b, views, project, version)
+        pdf = await asyncio.to_thread(pdf_report, b, views, project, version, fea)
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{base}_summary.pdf"'})
     if fmt not in ("stl", "step", "3mf"):
@@ -526,7 +544,8 @@ async def export_version(pid: str, vid: str, fmt: str, component: str | None = N
     v = db.get_version(vid)
     if not v or v["project_id"] != pid:
         raise HTTPException(404, "Version not found")
-    return await _export_response(v["spec"], fmt, component, p["name"], v["number"])
+    return await _export_response(v["spec"], fmt, component, p["name"], v["number"],
+                                  fea=db.latest_fea_run(vid))
 
 
 # ----------------------------------------------------------------------------- thumbnails

@@ -145,8 +145,8 @@ export function AnalysisPanel() {
         })}
       </div>
       <p className="mt-3 text-[10.5px] leading-snug text-slate-600">
-        FORGE measures geometry exactly and applies documented, simplified formulas. It does not run finite-element analysis
-        and does not certify parts as safe — validate load-bearing parts by test or FEA.
+        FORGE measures geometry exactly and applies documented, simplified formulas; the FEA tab runs a validated
+        linear-static finite-element analysis. Neither certifies a part as safe — validate load-bearing parts by test.
       </p>
     </div>
   );

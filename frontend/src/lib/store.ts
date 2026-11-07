@@ -190,9 +190,9 @@ export const useForge = create<State>((set, get) => ({
     if (component !== comp) return; // analyses run on one component at a time
     const flip = (arr: number[]) => (arr.includes(faceId) ? arr.filter((f) => f !== faceId) : [...arr, faceId]);
     if (sim.pick === "fixture") {
-      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null } });
+      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, setupText: null } });
     } else {
-      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null } });
+      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null, setupText: null } });
     }
   },
   autoSim: async () => {
@@ -277,7 +277,10 @@ export const useForge = create<State>((set, get) => ({
     if (!build) return;
     set({ sim: { ...sim, running: true, error: null, pick: null } });
     try {
+      const project = get().project;
       const result = await api.fea({ spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures,
+                                     project_id: project?.id, version_id: project?.head_version_id ?? undefined,
+                                     description: sim.setupText ?? undefined,
                                      loads: [sim.load], quality: sim.quality });
       set({ sim: { ...get().sim, running: false, result, resultHash: build.spec_hash, show: true } });
     } catch (e) {

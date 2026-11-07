@@ -88,9 +88,11 @@ def _view(c: canvas.Canvas, view: dict, x: float, y: float, w: float, h: float) 
     c.drawString(x + 4, y + h - 10, view["label"].upper())
     x0, y0, x1, y1 = view["bounds"]
     bw, bh = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
-    s = min((w - 16) / bw, (h - 22) / bh)
-    ox = x + (w - bw * s) / 2 - x0 * s
-    oy = y + (h - 12 - bh * s) / 2 - y0 * s
+    ortho = view["label"] != "Isometric"
+    dim = 22 if ortho else 0  # room for dimensions on the left and bottom
+    s = min((w - 16 - dim) / bw, (h - 22 - dim) / bh)
+    ox = x + dim + (w - dim - bw * s) / 2 - x0 * s
+    oy = y + dim + (h - 12 - dim - bh * s) / 2 - y0 * s
     for lines, col, dash, lw in ((view["hidden"], colors.HexColor("#9ca3af"), (2, 2), 0.35),
                                  (view["visible"], INK, None, 0.6)):
         c.setStrokeColor(col)
@@ -103,6 +105,30 @@ def _view(c: canvas.Canvas, view: dict, x: float, y: float, w: float, h: float) 
                 p.lineTo(ox + px * s, oy + py * s)
             c.drawPath(p)
     c.setDash()
+    if ortho:  # overall dimensions (projected coordinates are model millimetres)
+        blue = colors.HexColor("#2563eb")
+        c.setStrokeColor(blue)
+        c.setFillColor(blue)
+        c.setLineWidth(0.4)
+        X0, X1, Y0, Y1 = ox + x0 * s, ox + x1 * s, oy + y0 * s, oy + y1 * s
+        yb, xl = Y0 - 10, X0 - 10
+        for a, b in (((X0, Y0 - 3), (X0, yb - 3)), ((X1, Y0 - 3), (X1, yb - 3)), ((X0, yb), (X1, yb)),
+                     ((X0 - 3, Y0), (xl - 3, Y0)), ((X0 - 3, Y1), (xl - 3, Y1)), ((xl, Y0), (xl, Y1))):
+            c.line(a[0], a[1], b[0], b[1])
+        for px, py, dx, dy in ((X0, yb, 1, 0), (X1, yb, -1, 0), (xl, Y0, 0, 1), (xl, Y1, 0, -1)):
+            p = c.beginPath()
+            p.moveTo(px, py)
+            p.lineTo(px + dx * 4 - dy * 1.4, py + dy * 4 + dx * 1.4)
+            p.lineTo(px + dx * 4 + dy * 1.4, py + dy * 4 - dx * 1.4)
+            p.close()
+            c.drawPath(p, fill=1, stroke=0)
+        c.setFont("Helvetica", 6.5)
+        c.drawCentredString((X0 + X1) / 2, yb - 8, f"{bw:.2f}".rstrip("0").rstrip("."))
+        c.saveState()
+        c.translate(xl - 3, (Y0 + Y1) / 2)
+        c.rotate(90)
+        c.drawCentredString(0, 0, f"{bh:.2f}".rstrip("0").rstrip("."))
+        c.restoreState()
 
 
 def pdf_report(build: dict, views: dict, project_name: str = "", version: int | None = None) -> bytes:

@@ -163,16 +163,45 @@ function Drawing({ views }: { views: Views }) {
         if (!v) return null;
         const [x0, y0, x1, y1] = v.bounds;
         const w = x1 - x0 || 1, h = y1 - y0 || 1;
-        const pad = Math.max(w, h) * 0.08;
-        const sw = Math.max(w, h) / 260;
+        const m = Math.max(w, h);
+        const ortho = k !== "iso";
+        const pad = m * 0.08, padDim = ortho ? m * 0.2 : pad; // room for dimensions on the left and bottom
+        const sw = m / 260;
+        const fs = m * 0.055; // dimension text height
+        const off = m * 0.09; // dimension line offset from the outline
+        const fmt = (d: number) => `${Number(d.toFixed(2))}`;
+        const arrow = (x: number, y: number, dx: number, dy: number) =>
+          `${x},${y} ${x + dx * fs * 0.6 - dy * fs * 0.22},${y + dy * fs * 0.6 + dx * fs * 0.22} ${x + dx * fs * 0.6 + dy * fs * 0.22},${y + dy * fs * 0.6 - dx * fs * 0.22}`;
         return (
           <div key={k} className="rounded-md bg-[#f6f7f9] p-1">
             <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-slate-500">{v.label}</div>
-            <svg viewBox={`${x0 - pad} ${-(y1 + pad)} ${w + 2 * pad} ${h + 2 * pad}`} className="aspect-square w-full">
+            <svg viewBox={`${x0 - padDim} ${-(y1 + pad)} ${w + pad + padDim} ${h + pad + padDim}`} className="aspect-square w-full">
               <g transform="scale(1,-1)" fill="none" strokeLinecap="round">
                 {v.hidden.map((pl, i) => <polyline key={"h" + i} points={pl.map((p) => p.join(",")).join(" ")} stroke="#9ca3af" strokeWidth={sw * 0.7} strokeDasharray={`${sw * 3} ${sw * 2}`} />)}
                 {v.visible.map((pl, i) => <polyline key={"v" + i} points={pl.map((p) => p.join(",")).join(" ")} stroke="#111827" strokeWidth={sw} />)}
+                {ortho && (
+                  <g stroke="#2563eb" strokeWidth={sw * 0.6} data-testid="drawing-dims">
+                    {/* overall width, below the view */}
+                    <polyline points={`${x0},${y0 - off * 0.3} ${x0},${y0 - off * 1.25}`} />
+                    <polyline points={`${x1},${y0 - off * 0.3} ${x1},${y0 - off * 1.25}`} />
+                    <polyline points={`${x0},${y0 - off} ${x1},${y0 - off}`} />
+                    <polygon points={arrow(x0, y0 - off, 1, 0)} fill="#2563eb" />
+                    <polygon points={arrow(x1, y0 - off, -1, 0)} fill="#2563eb" />
+                    {/* overall height, left of the view */}
+                    <polyline points={`${x0 - off * 0.3},${y0} ${x0 - off * 1.25},${y0}`} />
+                    <polyline points={`${x0 - off * 0.3},${y1} ${x0 - off * 1.25},${y1}`} />
+                    <polyline points={`${x0 - off},${y0} ${x0 - off},${y1}`} />
+                    <polygon points={arrow(x0 - off, y0, 0, 1)} fill="#2563eb" />
+                    <polygon points={arrow(x0 - off, y1, 0, -1)} fill="#2563eb" />
+                  </g>
+                )}
               </g>
+              {ortho && (
+                <g fill="#1d4ed8" fontSize={fs} fontFamily="ui-monospace, monospace" textAnchor="middle">
+                  <text x={(x0 + x1) / 2} y={-(y0 - off) + fs * 1.15}>{fmt(w)}</text>
+                  <text transform={`translate(${x0 - off - fs * 0.45},${-(y0 + y1) / 2}) rotate(-90)`}>{fmt(h)}</text>
+                </g>
+              )}
             </svg>
           </div>
         );

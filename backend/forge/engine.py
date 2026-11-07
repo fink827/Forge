@@ -725,6 +725,12 @@ VIEWS = {
 }
 
 
+VIEW_FIX = {
+    "front": lambda u, v: (v, -u),  # exporter: u = −Z, v = X
+    "right": lambda u, v: (-v, u),  # exporter: u = Z, v = −Y
+}
+
+
 def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
     """Ramer–Douglas–Peucker polyline simplification (iterative)."""
     if len(pts) < 3:
@@ -787,6 +793,12 @@ def drawing_views(spec: dict) -> dict:
         svg = cq.exporters.getSVG(shp, {"projectionDir": d, "showHidden": key != "iso",
                                         "width": 400, "height": 400, "showAxes": False})
         vis, hid = _svg_polylines(svg)
+        # Orient to drafting convention (Z up; front: +X right; right side: +Y right). The
+        # exporter's projector leaves the front view mirrored and the right view on its side.
+        fix = VIEW_FIX.get(key)
+        if fix:
+            vis = [[fix(*q) for q in pl] for pl in vis]
+            hid = [[fix(*q) for q in pl] for pl in hid]
         xs = [p[0] for pl in vis + hid for p in pl] or [0]
         ys = [p[1] for pl in vis + hid for p in pl] or [0]
         out[key] = {"label": label, "visible": vis, "hidden": hid,

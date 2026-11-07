@@ -57,8 +57,10 @@ FORGE picks an interpreter for each request:
 2. **A server key**, if `ANTHROPIC_API_KEY` is set in `backend/.env`. Use this for local
    development or a private demo only. **Don't set it on a public deployment**, or every
    visitor spends your credits.
-3. **Neither:** the offline rule-based parser, which is free and handles all templates and the
-   demo phrases.
+3. **Neither:** the offline rule-based parser, which is free and handles all templates, the
+   demo phrases and a 60+ prompt regression corpus of everyday phrasing (inch fractions,
+   "80 mm across", "double the width", "3 more teeth", "remove the vents", tapped holes, ducts,
+   bent tubes, bolts and nuts).
 
 Claude runs as `claude-opus-5-5` by default (`FORGE_LLM_MODEL`) with strict JSON-schema
 structured output. If Claude fails (bad key, outage), FORGE falls back to the rule-based parser
@@ -69,9 +71,13 @@ instructions are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ```bash
 cd forge
-cp backend/.env.example backend/.env    # add the API key if you have one
-docker compose up --build               # http://localhost:3000
+docker compose up --build               # http://localhost:3000  (Compose ≥ 2.24)
 ```
+
+`backend/.env` is optional (copy `backend/.env.example` only for a private server key). The
+backend image runs a smoke test at build time (import the API, build and mesh a wheel), so a
+missing system library fails `docker build` instead of the first request. The images have not
+been built here (no Docker on the development machine); see "Feature status".
 
 ## Hackathon demo script
 
@@ -103,13 +109,14 @@ A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots a
 | Motor Wheel | D / double-D / hex / round bore with clearance, tire groove, traction grooves (circular pattern), lightening holes, mounting bolt circle, rim fillet/chamfer, centred or flush web, optional TPU tire (assembly) |
 | L-Bracket | inner bend radius, hole rows per leg, slotted holes, gusset, corner fillets, chamfer |
 | Electronics Enclosure | shell with corner radius, screw bosses with pilot holes, lid with locating lip and fit clearance, vent slots, cable port (2-part assembly) |
-| Spur Gear | exact involute flanks (B-spline through analytic points), module / teeth / pressure angle / backlash, undercut check, hub, lightening holes |
+| Spur / Helical Gear | exact involute flanks (B-spline through analytic points), module / teeth / pressure angle / backlash, **helix angle and hand** (the transverse involute swept along a true helix; transverse module/pressure angle, lead, overlap ratio, axial thrust), undercut check (2·cos β / sin² α_t), hub, lightening holes |
 | Shaft Coupler | two independent bores (any profile), set screws aimed at the D-flat, clamp slot, chamfers |
 | Mounting Plate | corner holes, grid or circular patterns, NEMA 17/23 presets, centre hole, countersinks |
-| Gear Pair (assembly) | pinion + gear at a = m(z₁+z₂)/2 with tooth phasing 180° + 180°/z₂ (tested for zero interference), base plate with shaft holes at the centre distance, ratio and contact-ratio analysis, hunting-tooth check |
-| Timing Belt Pulley | GT2 2 mm / HTD 3M / HTD 5M; exact pitch and outside diameters (PD = z·p/π, OD = PD − 2·PLD), round-bottom grooves with tapered flanks (an approximation of the proprietary profile, and labelled as one), flanges, hub, radial set screws, any bore |
+| Gear Pair (assembly) | spur or **helical** (pinion right-hand, gear left-hand) pinion + gear at a = m_t(z₁+z₂)/2 with tooth phasing 180° + 180°/z₂ (tested for zero interference; same-hand helical gears are tested to collide), base plate with shaft holes at the centre distance, transverse + overlap contact ratios, hunting-tooth check |
+| Timing Belt Pulley | GT2 2 mm / HTD 3M / HTD 5M; exact pitch and outside diameters (PD = z·p/π, OD = PD − 2·PLD); GT2 grooves follow the community-measured profile used by droftarts' parametric pulley (0.764 mm deep, 1.494 mm wide at the OD); HTD grooves are round-bottom with tapered flanks (an approximation, labelled as one); flanges, hub, radial set screws, any bore |
 | Bearing Housing | ISO 625 … 6204 deep-groove bearings; round flange (bolt circle), square flange (4 corner bolts) or pillow block with tensioning slots; pocket = D + fit allowance; retaining lip sized to bear on the outer race only |
-| Custom Part | box / cylinder / tube / **revolved** base plus an ordered, validated feature list: hole, circular/grid hole patterns, pocket, slot, boss, **revolve (add or cut, partial angles)**, **linear pattern** (1D or 2D) of an earlier hole/pocket/slot/boss, **shell** (open top/bottom or closed), fillet, chamfer |
+| Threaded Fastener | **real ISO metric threads** (ISO 68-1 basic profile, M2–M24 coarse): hex bolt (ISO 4017 head, full or partial thread, 45° lead-in), threaded rod, hex nut (ISO 4032, countersunk). Radial print clearance capped at h/4 so a printed bolt and nut mate (tested: zero interference in phase, collision half a pitch out) |
+| Custom Part | box / cylinder / tube / **revolved / lofted / swept** base plus an ordered, validated feature list: hole, **tapped hole** (real internal thread, through or blind, countersunk, patternable), circular/grid hole patterns, pocket, slot, boss, **revolve (add or cut, partial angles)**, **loft** (circle/rounded-rect sections, ruled or smooth, add or cut), **sweep** (circle/tube/rect profile along a polyline with radiused or mitred bends, or a spline; add or cut), **linear pattern** (1D or 2D), **shell** (open top/bottom/both or closed), fillet, chamfer |
 
 ## Engineering intelligence — what is measured vs. estimated
 
@@ -140,6 +147,18 @@ evaluated on the surface) against the earlier solid with `BRepClass3d_SolidClass
 check that, for example, a 6-hole pattern maps to exactly six Ø3.2 cylinders and a custom
 fillet maps to its four R3 faces.
 
+### Threads and helical sweeps
+
+A single-start thread is invariant under a screw motion, so FORGE builds it as the twisted
+extrusion of its exact transverse section (`forge/threads.py`): one sweep, no fragile union
+of a swept tooth with a core. The volume matches the analytic Pappus value to 1e-4. Helical
+gears use the same construction on the transverse involute. Threaded parts mesh 3× coarser
+(about 180k triangles instead of 340k+) and skip thread teeth in the wall ray-cast; a dedicated
+check judges thread printability instead. Drawings and thumbnails show threads in the ISO 6410
+simplified form, at their major diameter: hidden-line removal on true helices took over
+10 minutes, and drawings never show helices anyway. STL verification passes if the error is
+under 0.5 % or under the rigorous chordal bound tol·A/V, which thread flanks need.
+
 ### Thumbnails
 
 Sidebar thumbnails for projects and saved components are the kernel's isometric hidden-line
@@ -167,11 +186,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 107 backend tests
+cd forge/backend && .venv/bin/python -m pytest -q    # 211 backend tests
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 7 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 8 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 ```
 
@@ -180,8 +199,9 @@ the full judge demo (NL wheel → edit → dimension overlay → params → anal
 verified STEP/STL → undo), rejection and revert of an invalid parameter edit, per-browser
 workspace privacy, and feature → face highlighting (verified by reading back WebGL pixels,
 plus the face → feature link). They also cover a shelled custom part from plain language with
-its measured wall, the pulley and bearing housing (including hardware in the in-app BOM), and
-thumbnails that follow the head version.
+its measured wall, the pulley and bearing housing (including hardware in the in-app BOM),
+thumbnails that follow the head version, and a threaded bolt from plain language (thread
+feature highlight, ISO 6410 drawing note).
 
 The suite covers:
 
@@ -203,15 +223,23 @@ The suite covers:
   and over-thick shells;
 * pulley OD per belt standard (GT2/HTD3M/HTD5M), groove count, axial stack; exact flange-housing
   volumes for three bearings; pillow-block axis height from the B-rep; parser phrases;
-* thumbnails (fitted SVG, spec-hash cache, workspace isolation) and spoof-resistant client IPs.
+* thumbnails (fitted SVG, spec-hash cache, workspace isolation) and spoof-resistant client IPs;
+* a 54-case offline-parser corpus of realistic create and edit prompts (each must also validate);
+* threads: analytic volume for M3/M8/M12, bolt + nut and tapped hole + rod mating with
+  positive controls (half-pitch and turned parts must collide), clearance capping, fast
+  simplified drawings, exports; helical gears: volume = section area × width, opposite-hand
+  pair meshes and same-hand collides, lower undercut limit;
+* loft/sweep: exact frustum, prismatoid, Pappus (radiused bend), mitred and cut-channel
+  volumes; exact ruled-loft shells for each opening; folding/fit validation; parser phrases.
 
 ## Feature status
 
 **Complete and tested**
-- NL → validated spec → OpenCascade B-rep for 9 part families plus the feature-based custom
+- NL → validated spec → OpenCascade B-rep for 10 part families plus the feature-based custom
   part, including 2-part and 3-part assemblies.
 - Feature tree → 3D face highlight (and face → feature), traced through the build history.
 - Custom-part revolve, linear pattern and shell; timing-belt pulley and bearing housing.
+- Real ISO metric threads (bolts, rods, nuts, tapped holes), helical gears, loft and sweep.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.
 - Direct parameter editing (mm/in display), material selection, feature tree.
@@ -234,13 +262,21 @@ The suite covers:
   to authentication: a fake key reaches the API and is rejected cleanly. The request/response
   handling and repair loop are covered by stubbed-client tests. Paste your key in Settings and
   run the demo once.
-- Docker images and a hosted deployment. The Dockerfiles, compose file and
-  [deploy guide](docs/DEPLOY.md) were written but not built, because Docker isn't installed on
-  the development machine and no hosting account was available.
+- Docker images and a hosted deployment. Docker isn't installed on the development machine and
+  no hosting account was available, so the images were never built. Checked instead: PyPI has
+  cp312 manylinux x86_64/aarch64 wheels for every pinned binary dependency, the backend parses
+  with the Python 3.12 grammar, the image's smoke step passes from a `forge/`-only directory,
+  the npm lockfile carries the Alpine (musl) binaries, and the production Next build succeeds.
+  A fresh-clone bug was fixed (compose required the git-ignored `backend/.env`).
 
 **Not supported (FORGE says so instead of faking it)**
-- Threads, lofts and sweeps, freeform/organic surfaces, sheet-metal unfolding, helical gears.
-- Exact proprietary timing-belt tooth profiles (FORGE's pulley grooves are an approximation;
-  pitch and OD are exact).
+- Fine-pitch, multi-start, tapered (NPT) and non-metric threads; freeform/organic surfaces;
+  sheet-metal unfolding.
+- Standard timing-belt groove data: GT2 uses a community-measured profile, HTD an
+  approximation (ISO 13050 / manufacturer groove data couldn't be obtained); pitch and OD are
+  exact.
+- Uniform walls on shelled *smooth* lofts: OCC's offset fails on B-spline lofts, so the cavity
+  is lofted through shrunk sections. That is exact for ruled lofts, and the measured wall is
+  reported otherwise.
 - Multi-part mechanisms beyond the built-in assemblies.
 - FEA or any safety certification.

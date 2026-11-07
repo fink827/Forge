@@ -163,6 +163,10 @@ class GearPairTemplate(Template):
                 Check("thrust", "Axial thrust", "info",
                       f"F_a = F_t·tan β = {math.tan(g['beta']):.3f}·F_t on each shaft — needs shoulders or "
                       "thrust-capable bearings", "F_a = F_t·tan β", "estimate"),
+                Check("end_edges", "Acute tooth end edges", "info",
+                      f"Helical flanks meet the end faces at 90° − β = {90 - p['helix_angle']:g}°, so the ray-cast wall "
+                      "reads thin right at those edges (a real feather edge, not a modelling error); a small "
+                      "end chamfer or deburr removes it", "θ = 90° − β", "geometric"),
             ]
         return [
             Check("contact_ratio", "Contact ratio" + (" (transverse)" if p["helix_angle"] else ""),

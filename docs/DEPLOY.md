@@ -42,11 +42,17 @@ FORGE has two services:
 
 ```bash
 git clone <repo> && cd forge
-touch backend/.env                 # leave empty for a key-less public deployment
-docker compose up -d --build       # serves on :3000
+docker compose up -d --build       # serves on :3000 (Docker Compose ≥ 2.24)
 ```
 
-Put Caddy or nginx in front for HTTPS. Visitor keys must only ever travel over HTTPS.
+`backend/.env` is optional and should stay absent or empty for a key-less public deployment.
+The backend image runs a smoke test during `docker build` (import the API, then build and mesh
+a wheel), so a missing system library shows up as a build error. The images were never built
+on the development machine, so watch the first build's output.
+
+Put Caddy or nginx in front for HTTPS. Visitor keys must only ever travel over HTTPS. Behind
+Caddy/nginx, requests pass two proxies (the reverse proxy, then Next.js), so set
+`FORGE_TRUSTED_PROXIES: "2"` in `docker-compose.yml` to rate-limit by the real client IP.
 
 ## Abuse protection that is already built in
 

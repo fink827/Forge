@@ -23,11 +23,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
   checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
   drawings and a BOM, and the editable JSON spec.
-- Ten parametric families: wheel, L-bracket, electronics enclosure, spur gear, gear-pair
-  assembly (correct centre distance and tooth phasing), shaft coupler, mounting plate,
-  timing-belt pulley (GT2/HTD, exact pitch and outside diameters), bearing housing (flange or
-  pillow block for ISO 625–6204 bearings), and a generic feature-based part. The generic part
-  supports revolves, linear patterns and shells.
+- Eleven parametric families: wheel, L-bracket, electronics enclosure, spur or helical gear,
+  gear-pair assembly (spur or opposite-hand helical, correct centre distance and tooth
+  phasing), shaft coupler, mounting plate, timing-belt pulley (GT2/HTD, exact pitch and
+  outside diameters), bearing housing (flange or pillow block for ISO 625–6204 bearings),
+  ISO-threaded bolts, rods and nuts, and a generic feature-based part. The generic part
+  supports tapped holes, revolves, lofts, sweeps, linear patterns and shells.
+- **Real threads**, not textures: ISO metric threads are exact helical solids, and a printed
+  bolt and nut are tested to mate with zero interference.
 - A real feature tree: click a feature and its faces light up in 3D. FORGE traces every face
   back through the build history with the kernel's own point classification, so nothing is
   guessed from names.
@@ -46,10 +49,11 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   drawings; the standard involute contact-ratio formula for gear pairs.
 - **App:** FastAPI, a sandboxed CAD worker pool with hard timeouts, SQLite; Next.js 15,
   React Three Fiber, Zustand, Tailwind.
-- **Tests:** 107 backend tests and 7 real-browser Playwright tests. They include the full demo
+- **Tests:** 211 backend tests and 8 real-browser Playwright tests. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
-  housings), gear-mesh interference checks, feature → face attribution for every template and
-  the LLM repair loop.
+  housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
+  positive controls, feature → face attribution for every template, a 54-prompt offline-parser
+  corpus and the LLM repair loop.
 
 ## Challenges we ran into
 - Getting gears to *actually* mesh: the second gear must be rotated by 180° + 180°/z₂. Our
@@ -61,6 +65,12 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - Feature → face tracing first cost 3 s per build because it classified every face against
   every snapshot. Reusing OCC's shared face identity as a fast path brought it to 20–230 ms with
   identical results.
+- Threads: sweeping a thread tooth along a helix and unioning it with a core failed in the
+  kernel. A thread is invariant under a screw motion, though, so FORGE extrudes the exact
+  transverse cross-section with a twist instead. That gives one clean solid whose volume
+  matches the analytic value to 1e-4.
+- Hidden-line drawings of a true helix took over 10 minutes. Engineering drawings show threads
+  in a simplified form (ISO 6410) anyway, so drawings use that and finish in 0.1 s.
 - [Your own challenges]
 
 ## Accomplishments that we're proud of
@@ -73,8 +83,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 [Your reflections.]
 
 ## What's next
-Threads and helical gears, exact belt tooth profiles, lofts and sweeps, multi-part mechanisms with motion, FEA through
-an open solver, and real user accounts.
+Fine-pitch and imperial threads, standard HTD groove data, uniform-wall shells on smooth
+lofts, multi-part mechanisms with motion, FEA through an open solver, and real user accounts.
 
 ## Built with
 python · fastapi · cadquery · opencascade · pydantic · anthropic-claude · numpy · reportlab ·
@@ -90,8 +100,11 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 5. `05-version-compare.png`: a ghost overlay of v1 over v2 with volume/mass/size deltas.
 6. `06-gear-pair-assembly.png`: a meshing gear pair on a base plate, with contact ratio.
 7. `07-feature-tree-face-highlight.png`: the traction-groove feature's faces lit up.
-8. `08-timing-pulley.png`: a GT2 pulley from one sentence, with exact PD/OD and an honest profile note.
+8. `08-timing-pulley.png`: a GT2 pulley from one sentence, with exact PD/OD and the measured-profile note.
 9. `09-bearing-housing-thumbnails.png`: a pillow block for a 608, with kernel-drawn sidebar thumbnails.
+10. `10-iso-thread-bolt.png`: an M8 × 30 bolt with real ISO threads, and its thread checks.
+11. `11-helical-gear-pair.png`: an opposite-hand helical pair with transverse and overlap contact ratios.
+12. `12-loft-duct.png`: a hollow rectangle-to-circle duct, with the loft's faces highlighted.
 
 ## Try it
 - Code: [GitHub link]

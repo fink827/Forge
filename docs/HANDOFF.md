@@ -18,18 +18,25 @@ gaps you find.
 
 ## Layout (repo root: `Slay Hacks/forge/`)
 - `backend/forge/`
-  - `templates/`: 10 parametric families (wheel, bracket, enclosure, gear, gear_pair, coupler,
-    plate, timing_pulley, bearing_housing, custom). Each has typed and bounded `Param`s,
+  - `templates/`: 11 parametric families (wheel, bracket, enclosure, gear (spur/helical),
+    gear_pair (spur/helical), coupler, plate, timing_pulley, bearing_housing, threaded_fastener,
+    custom). Each has typed and bounded `Param`s,
     `validate`, `build`, `feature_tree`, `checks` and `derived`. `build` records a `History`:
     the solid after each named step, whose names must equal `FeatureNode` names. The engine
     uses it for feature → face attribution, and a test enforces that every face maps to a node.
     Assembly components without history set `Component.feature`.
-  - `templates/custom.py`: ops hole, circular/grid holes, pocket, slot, boss, revolve
-    (add/cut, partial angle, or the base body when `base_shape="revolve"`), linear_pattern
-    (repeats an earlier hole/pocket/slot/boss), shell, fillet and chamfer.
+  - `templates/custom.py`: ops hole, threaded_hole, circular/grid holes, pocket, slot, boss,
+    revolve / loft / sweep (add or cut, or the base body when `base_shape` names them),
+    linear_pattern (repeats an earlier hole/threaded hole/pocket/slot/boss), shell (top/bottom/
+    both/none; lofts are hollowed by a shrunk-section cavity because OCC can't offset them),
+    fillet and chamfer.
+  - `threads.py`: ISO metric threads as the twisted extrusion of the exact transverse section
+    (`threaded_cylinder`), cached fused tap tools, ISO 6410 simplified stand-ins for drawings.
+    `Component` has `mesh_scale`, `wall_exclude`, `display_shape` and `drawing_note` for them.
   - `spec.py`: DesignSpec plus resolve/validate.
   - `engine.py`: build; single-pass BRepMesh tessellation with per-face `feature` tags
-    (`attribute_face`); analysis (exact bbox, ray-cast walls, print orientations); BOM rows
+    (`attribute_face`); analysis (exact bbox — OCC optimal bounds on analytic faces, surface
+    sampling around extreme mesh nodes on B-spline faces — ray-cast walls, print orientations); BOM rows
     in the build result; exports with re-import verification; HLR drawings; `thumbnail_svg`.
   - `worker.py`: process pool with a hard timeout.
   - `ai.py`: Claude structured outputs with a validation-feedback repair loop, plus the
@@ -37,15 +44,15 @@ gaps you find.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 107 pytest tests (`.venv/bin/python -m pytest -q`).
+- `backend/tests/`: 211 pytest tests (≈3.5 min; the thread/helical file is the slow one) (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 7 Playwright tests (`npm run test:e2e`).
+- `frontend/e2e/`: 8 Playwright tests (`npm run test:e2e`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
-  `docs/screenshots/*.png` (9 Devpost images, 3200×1920, real headless WebGL).
+  `docs/screenshots/*.png` (12 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
 
@@ -83,7 +90,10 @@ working drawer.
    The user must paste their key in Settings on localhost and run the wheel demo. Watch
    latency (`FORGE_LLM_EFFORT=low` by default) and how often the repair loop is needed.
 2. **Hosting.** Needs the user's Render/Vercel (or VM) accounts; follow `docs/DEPLOY.md`. The
-   Dockerfiles and compose file are written but never built.
+   Dockerfiles and compose file have never been built (no Docker here). Session 3 checked
+   wheels, the 3.12 grammar, the musl lockfile entries and the production build, fixed the
+   fresh-clone `.env` bug, and added a build-time smoke test. The X/GL library list for VTK is
+   CadQuery's usual set, not verified on a real build.
 3. **GitHub repo for Devpost.** Needs `git init`, a review that `.env`, `.venv`,
    `node_modules` and `data/` are excluded, then a commit and push. Only do this when the user
    asks, under their account.
@@ -91,8 +101,14 @@ working drawer.
    and an STL in a slicer.
 5. **Devpost personal sections and demo video.** The user records locally with their key.
 6. **Product gaps you could build next:**
-   - Threads, lofts, sweeps and helical gears are still unsupported (FORGE says so).
-   - Pulley grooves approximate the proprietary GT2/HTD curves. Pitch and OD are exact.
+   - Threads are ISO coarse only (no fine, multi-start, NPT or imperial). Threaded parts take
+     2–9 s to analyse (dense meshes); a tapped-hole pattern of 3 is ≈1.7 s to build.
+   - HTD grooves are still an approximation (no ISO 13050 data); GT2 uses the
+     community-measured droftarts profile. Pitch and OD are exact.
+   - Smooth-loft shells have non-uniform walls (exact for ruled lofts); the measured wall is
+     reported.
+   - The custom template keeps per-build state on the singleton (`_display`, `_base_loft`);
+     fine in the single-threaded worker processes, not thread-safe.
    - Workspace IDs are not real auth.
    - The rate limiter is in-memory per process. `FORGE_TRUSTED_PROXIES` (default 1) must
      match the real proxy chain on the chosen host, which hasn't been verified on Vercel/Render.
@@ -104,6 +120,17 @@ Devpost screenshots, feature → face highlight, custom revolve/linear pattern/s
 pulley and bearing housing templates, sidebar thumbnails, hardware in the BOM, and
 spoof-resistant rate-limit IPs. Each item is a separate local commit. The mobile layout
 (375×812) was re-checked after the thumbnails: no horizontal scroll, and the drawer rows fit.
+
+## Done in session 3 (2026-11-07)
+1. Offline parser hardening: a 54-case corpus of realistic prompts and the fixes it found
+   (`tests/test_parser_corpus.py`).
+2. Real ISO threads (fastener template, tapped holes) and helical gears/pairs.
+3. Custom loft and sweep.
+4. Docker review and fixes (see gap 2).
+5. Measured GT2 groove profile.
+
+Each is its own local commit. Devpost screenshots were regenerated, and three were added:
+bolt, helical pair, duct.
 
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key
@@ -125,5 +152,5 @@ spoof-resistant rate-limit IPs. Each item is a separate local commit. The mobile
 - Calculations use real model data ✅
 - Valid STL/STEP ✅
 - Save and reopen ✅
-- Demo repeatable ✅ (9/9)
+- Demo repeatable ✅ (12/12 screenshot scenes, 8/8 browser tests)
 - Deployed app works without manual intervention ❌ (needs the user's hosting accounts)

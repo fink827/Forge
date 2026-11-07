@@ -259,6 +259,10 @@ class SpurGearTemplate(Template):
                 Check("thrust", "Axial thrust", "info",
                       f"F_a = F_t·tan β = {math.tan(g['beta']):.3f}·F_t — needs a thrust face, shoulder or "
                       "bearing; a mating gear must be the opposite hand", "F_a = F_t·tan β", "estimate"),
+                Check("end_edges", "Acute tooth end edges", "info",
+                      f"Helical flanks meet the end faces at 90° − β = {90 - p['helix_angle']:g}°, so the ray-cast wall "
+                      "reads thin right at those edges (a real feather edge, not a modelling error); a small "
+                      "end chamfer or deburr removes it", "θ = 90° − β", "geometric"),
             ]
         return helical + [
             Check("tooth", "Tooth thickness at pitch circle",

@@ -90,7 +90,7 @@ test("08–09 timing pulley and bearing housing, with sidebar thumbnails", async
   await prompt.press("Enter");
   await expect(page.getByText("→ v1")).toBeVisible();
   await page.getByRole("button", { name: "Analysis" }).click();
-  await expect(page.getByText("Groove profile is approximate")).toBeVisible();
+  await expect(page.getByText("Groove profile is community-measured")).toBeVisible();
   await settle(page);
   await shot(page, "08-timing-pulley");
 
@@ -104,4 +104,39 @@ test("08–09 timing pulley and bearing housing, with sidebar thumbnails", async
   await expect(page.locator("aside img[data-thumb]")).toHaveCount(2);
   await settle(page, 1500);
   await shot(page, "09-bearing-housing-thumbnails");
+});
+
+async function ask(page: Page, text: string) {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill(text);
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 90_000 });
+}
+
+test("10 real ISO thread: hex bolt, thread feature highlighted", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ask(page, "Make an M8 x 30 hex bolt.");
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/ISO 68-1 basic profile/)).toBeVisible();
+  await settle(page, 2000);
+  await shot(page, "10-iso-thread-bolt");
+});
+
+test("11 helical gear pair", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ask(page, "Design a 3:1 helical gear pair, module 1.5, 20° helix.");
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/Overlap contact ratio/)).toBeVisible();
+  await settle(page, 2000);
+  await shot(page, "11-helical-gear-pair");
+});
+
+test("12 lofted duct and tapped-hole bar", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ask(page, "Make a hollow duct from a 40 x 20 mm rectangle to a 25 mm circle over 50 mm with 2 mm walls");
+  await page.getByRole("button", { name: "Features" }).click();
+  await page.locator('[data-feature="1. loft"]').click();
+  await settle(page, 2000);
+  await shot(page, "12-loft-duct");
 });

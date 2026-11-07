@@ -36,6 +36,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   stress, and answers with a safety factor, deflection and the load at which it would reach the
   material's strength. It's validated against beam theory and hole stress-concentration
   factors, and it checks its own equilibrium.
+- **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety
+  factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
+  new version and shows every run. It also warns when a part is strong enough but too floppy, and
+  sizes for stiffness when asked ("…and deflect less than 1 mm").
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
 - A one-click **guided demo** drives the real app end to end in under a minute.
@@ -60,7 +64,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **FEA:** gmsh tetrahedral mesh of the B-rep, 10-node quadratic elements assembled with
   vectorised NumPy, scikit-fem bases, and an algebraic-multigrid (pyamg) preconditioned
   conjugate-gradient solve.
-- **Tests:** 288 backend tests and 12 real-browser Playwright tests. They include the full demo
+- **Tests:** 295 backend tests and 13 real-browser Playwright tests. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser
@@ -89,6 +93,9 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Peterson Kt = 3.03), and every interference claim has a positive control that must collide.
 - Our drawing views were mirrored and rotated, inherited from the HLR exporter's projector.
   Rendering the PDF exposed it, and a test now pins each view's axes.
+- Strength isn't enough: the first optimised bracket passed its safety factor but deflected
+  9 mm. FORGE now flags large deflections and can size for stiffness, which makes the same
+  bracket thicker rather than thinner — an honest result we kept in the demo.
 - [Your own challenges]
 
 ## Accomplishments that we're proud of
@@ -128,6 +135,7 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor and capacity.
 15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
 16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
+17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.4 mm, −38 % mass), with every FEA run listed.
 
 ## Try it
 - Code: [GitHub link]

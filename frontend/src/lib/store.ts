@@ -70,7 +70,7 @@ interface State {
   setSim: (p: Partial<SimState>) => void;
   toggleSimFace: (component: string, faceId: number) => void;
   autoSim: () => Promise<void>;
-  optimizeFromChat: (projectId: string, loadN: number, targetSf: number) => Promise<void>;
+  optimizeFromChat: (projectId: string, loadN: number, targetSf: number, maxDeflection?: number) => Promise<void>;
   runSim: () => Promise<void>;
   simulateFromChat: (projectId: string, loadN: number) => Promise<void>;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
@@ -209,22 +209,30 @@ export const useForge = create<State>((set, get) => ({
       set({ sim: { ...get().sim, error: errOf(e).message } });
     }
   },
-  optimizeFromChat: async (projectId, loadN, targetSf) => {
+  optimizeFromChat: async (projectId, loadN, targetSf, maxDeflection) => {
     const b = get().build;
     if (!b) return;
     set({ rightTab: "simulate", sim: { ...get().sim, opt: { running: true, result: null, error: null } },
           busy: { kind: "build", label: "Sizing with repeated FEA" } });
     let text: string;
     try {
-      const r = await api.optimize({ spec: b.spec, load_n: loadN, target_sf: targetSf });
+      const r = await api.optimize({ spec: b.spec, load_n: loadN, target_sf: targetSf,
+                                     max_deflection_mm: maxDeflection || undefined });
       set({ busy: null, sim: { ...get().sim, opt: { running: false, result: r, error: null } } });
-      const msg = `Sized for ${loadN.toFixed(0)} N at safety factor ≥ ${targetSf}: ${r.label.toLowerCase()} ${r.from} → ${r.to} ${r.unit}`;
+      const msg = `Sized for ${loadN.toFixed(0)} N at safety factor ≥ ${targetSf}${maxDeflection ? ` and ≤ ${maxDeflection} mm deflection` : ""}: ` +
+        `${r.label.toLowerCase()} ${r.from} → ${r.to} ${r.unit}`;
       const committed = await get().commitSpec(r.spec, msg);
       const rows = r.evaluations.filter((e) => e.valid).map((e) =>
         `  ${String(e.value).padEnd(6)} ${e.unit_hint ?? r.unit}  SF ${e.sf!.toFixed(2).padStart(6)}  ${e.mass_g!.toFixed(1).padStart(7)} g${e.quality === "normal" ? "  (confirmed on the normal mesh)" : ""}`);
       text = `${r.label} ${r.from} → ${r.to} ${r.unit}: mass ${r.mass_change_pct >= 0 ? "+" : ""}${r.mass_change_pct.toFixed(1)} % ` +
         `(${r.start.mass_g!.toFixed(1)} → ${r.final.mass_g!.toFixed(1)} g), safety factor ${r.final.sf!.toFixed(2)} ≥ ${targetSf} under ` +
-        `${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg). ${r.setup}\n\n${r.evaluations.length} finite-element runs:\n${rows.join("\n")}` +
+        `${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg), max deflection ${r.final.max_disp_mm!.toPrecision(3)} mm` +
+        `${maxDeflection ? ` (limit ${maxDeflection} mm)` : ""}. ${r.setup}` +
+        (!maxDeflection && r.final.max_disp_mm! > 0.05 * r.size_mm
+          ? `\n\nHeads-up: it deflects ${r.final.max_disp_mm!.toPrecision(2)} mm (${(100 * r.final.max_disp_mm! / r.size_mm).toFixed(0)} % of its size) — strong enough, ` +
+            `but likely too flexible. Ask again with a deflection limit, e.g. "…and deflect less than 1 mm".`
+          : "") +
+        `\n\n${r.evaluations.length} finite-element runs:\n${rows.join("\n")}` +
         (committed ? "" : "\n\n(The new size couldn't be saved as a version.)");
       if (committed) {
         set({ sim: { ...get().sim, fixtures: [], load: { ...get().sim.load, faces: [], force_n: loadN } } });
@@ -419,7 +427,8 @@ export const useForge = create<State>((set, get) => ({
       }
       if (res.reply.meta?.action === "optimize" && get().build) {
         set({ busy: null });
-        await get().optimizeFromChat(project.id, res.reply.meta.load_n || 50, res.reply.meta.target_sf || 2);
+        await get().optimizeFromChat(project.id, res.reply.meta.load_n || 50, res.reply.meta.target_sf || 2,
+                                     res.reply.meta.max_deflection_mm || undefined);
         return;
       }
       if (res.build) {

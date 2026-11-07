@@ -56,6 +56,7 @@ export function FeaLegend() {
 export default function SimulatePanel() {
   const { build, sim, setSim, runSim, autoSim, health, units, project, optimizeFromChat, busy } = useForge();
   const [targetSf, setTargetSf] = useState(2);
+  const [maxDefl, setMaxDefl] = useState<number | "">("");
   if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
   if (health && health.fea === false) {
     return <div className="p-4 text-[12px] text-slate-400">FEA isn&apos;t available on this server (the gmsh mesher isn&apos;t installed for its platform).</div>;
@@ -192,10 +193,15 @@ export default function SimulatePanel() {
           <div className="mt-2 flex items-center gap-2">
             <label className="text-[10.5px] text-slate-500">Safety factor
               <input type="number" min={1} max={20} step={0.1} value={targetSf} onChange={(e) => setTargetSf(Number(e.target.value))}
-                className="ml-1.5 w-16 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10" />
+                className="ml-1.5 w-14 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10" />
+            </label>
+            <label className="text-[10.5px] text-slate-500" title="Optional stiffness limit">Max defl. (mm)
+              <input type="number" min={0} step={0.1} value={maxDefl} placeholder="—"
+                onChange={(e) => setMaxDefl(e.target.value === "" ? "" : Number(e.target.value))}
+                className="ml-1.5 w-14 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10" />
             </label>
             <button disabled={!project || !!busy || sim.opt?.running || !(sim.load.force_n > 0)}
-              onClick={() => project && optimizeFromChat(project.id, sim.load.force_n, targetSf)}
+              onClick={() => project && optimizeFromChat(project.id, sim.load.force_n, targetSf, maxDefl || undefined)}
               className="ml-auto flex items-center gap-1.5 rounded-md bg-white/[0.06] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-40">
               {sim.opt?.running ? <><Loader2 size={12} className="animate-spin" />Sizing… <Elapsed /></> : <><Feather size={12} />Optimise</>}
             </button>
@@ -205,7 +211,8 @@ export default function SimulatePanel() {
             <div className="mt-2" data-testid="opt-result">
               <div className="text-[11.5px] text-emerald-300">
                 {sim.opt.result.label} {sim.opt.result.from} → {sim.opt.result.to} {sim.opt.result.unit} ·
-                mass {sim.opt.result.mass_change_pct.toFixed(1)} % · SF {sim.opt.result.final.sf!.toFixed(2)}
+                mass {sim.opt.result.mass_change_pct.toFixed(1)} % · SF {sim.opt.result.final.sf!.toFixed(2)} ·
+                defl. {sim.opt.result.final.max_disp_mm!.toPrecision(2)} mm
               </div>
               <table className="mt-1 w-full font-mono text-[10.5px] text-slate-400">
                 <tbody>

@@ -48,16 +48,16 @@ gaps you find.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 288 pytest tests (≈3.5 min).
+- `backend/tests/`: 295 pytest tests (≈7 min; optimiser tests run real FEA loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 12 Playwright tests (`npm run test:e2e`).
+- `frontend/e2e/`: 13 Playwright tests (`npm run test:e2e`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
-  `docs/screenshots/*.png` (15 Devpost images, 3200×1920, real headless WebGL).
+  `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
 
@@ -120,6 +120,8 @@ working drawer.
      match the real proxy chain on the chosen host, which hasn't been verified on Vercel/Render.
    - Feature highlight works per template step. Custom-part patterns highlight all instances
      as one node; there is no per-instance selection.
+   - Optimiser: one sizing parameter per template, monotonic bisection (no multi-parameter or
+     shape optimisation); ~30–40 s per request.
    - FEA: single load case, uniform traction or pressure, fixed supports only (no pins,
      contact, bolts or gravity); results aren't stored with the version or put in the PDF.
    - Motion is a rigid-rotation preview; belts are a back band without teeth.
@@ -148,6 +150,12 @@ views re-oriented to convention + dimensions (app and PDF), guided 60-second dem
 suggestion chips for every template (all parsed offline, tested), Claude eval harness,
 elapsed-time indicators. New deps: gmsh, scikit-fem, pyamg (no Linux-arm64 wheels for gmsh/
 pyamg → FEA reports itself unavailable there; x86-64 hosts are fine).
+
+## Done in session 5 (2026-11-07)
+FEA presets per part type (`fea.suggest`), load-driven sizing optimiser (`fea.optimize`, chat
+`optimize` action, FEA-tab section; optional deflection limit), large-deflection warning, FEA
+runs stored per version (`fea_runs` table) and printed in the PDF, PDF superscript/disclaimer
+fixes.
 
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key

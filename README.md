@@ -205,7 +205,21 @@ Timoshenko beam theory (< 1.5 %), bending stress M·c/I (< 1 %), uniform tension
 δ = FL/EA, and the Peterson stress-concentration factor of a hole in a wide plate
 (Kt = 3.03, within 3 %). The notes are explicit about what it is not: linear, isotropic,
 small-deflection; printed parts are weaker across layers; peaks at sharp corners are
-singular. Normal-quality runs take 2–8 s; FEA is not offered on parts with real threads.
+singular, and deflections beyond 5 % of the part's size are flagged as outside small-
+displacement theory. Normal-quality runs take 2–8 s; FEA is not offered on parts with real
+threads. Each run is stored with the version and printed as a "Structural check" in its PDF.
+
+**Presets.** Suggest picks a physical setup per part type: a bracket bolted to the wall
+through its upright holes with the shelf loaded, a plate bolted at its outermost holes, a
+bearing housing bolted down with a radial load in its pocket (holes are told apart from
+convex rounds by the direction of the surface normal relative to the cylinder axis).
+
+**Sizing.** *"Make it as light as possible while still holding 5 kg with a safety factor of 2"*
+sizes the part's main thickness (bracket/plate thickness, housing/enclosure wall, block
+height): bracket the target, bisect to 0.1 mm with coarse FEA, confirm on the normal mesh,
+save as a new version, and post the table of runs. The default bracket goes 4.0 → 2.4 mm
+(−38 % mass, 8 runs, ~30 s) — and then deflects 9 mm, which FORGE points out. Add *"…and
+deflect less than 1 mm"* and stiffness governs instead: 4.0 → 5.1 mm.
 
 ### Motion
 
@@ -249,11 +263,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 288 backend tests (~3.5 min)
+cd forge/backend && .venv/bin/python -m pytest -q    # 295 backend tests (~7 min; the optimiser tests run real FEA loops)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 12 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 13 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 ```
 
@@ -265,8 +279,8 @@ plus the face → feature link). They also cover a shelled custom part from plai
 its measured wall, the pulley and bearing housing (including hardware in the in-app BOM),
 thumbnails that follow the head version, a threaded bolt from plain language (thread
 feature highlight, ISO 6410 drawing note), FEA from the tab and from a chat question (results,
-legend, equilibrium, invalidation on edit), a belt drive's motion at the right ratio, and the
-whole guided demo.
+legend, equilibrium, invalidation on edit), sizing from a chat request (new version, run
+table), a belt drive's motion at the right ratio, and the whole guided demo.
 
 The suite covers:
 
@@ -308,6 +322,7 @@ The suite covers:
 - Linear-static FEA with validated accuracy, from the FEA tab or a plain-language load
   question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
   assemblies; dimensioned drawings; a guided 60-second demo.
+- Load-driven sizing (strength and optional stiffness), physical FEA presets, FEA in the PDF.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.
 - Direct parameter editing (mm/in display), material selection, feature tree.

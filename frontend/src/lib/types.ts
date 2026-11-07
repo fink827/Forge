@@ -75,7 +75,7 @@ export interface Message {
   meta: {
     engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
     errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
-    load_n?: number; target_sf?: number;
+    load_n?: number; target_sf?: number; max_deflection_mm?: number;
   } | null;
   created_at: number;
   pending?: boolean;
@@ -119,4 +119,5 @@ export interface OptimizeEval { value: number; valid: boolean; sf?: number; mass
 export interface OptimizeResult {
   param: string; label: string; unit: string; from: number; to: number; target_sf: number; load_n: number;
   final: OptimizeEval; start: OptimizeEval; mass_change_pct: number; evaluations: OptimizeEval[]; spec: Spec; setup: string;
+  max_deflection_mm: number | null; size_mm: number;
 }

@@ -357,6 +357,10 @@ def run_fea(spec: dict, setup: dict) -> dict:
             "The peak stress sits on sharp re-entrant corners or support edges, where linear "
             "elasticity predicts infinite stress; the 99th percentile is the robust figure."
             if vm_peak > 1.5 * vm_p99 else "",
+            (f"Large deflection: {max_d:.3g} mm is {100 * max_d / max(bb.xlen, bb.ylen, bb.zlen):.0f} % of the part's "
+             "size — beyond small-displacement theory, so treat these numbers as approximate; the part is "
+             "likely too flexible for its job even if it doesn't break.")
+            if max_d > 0.05 * max(bb.xlen, bb.ylen, bb.zlen) else "",
         ) if n],
         "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(t_solve * 1000),
                       "total": round((time.perf_counter() - t0) * 1000)},
@@ -464,8 +468,13 @@ SIZING = {"bracket": "thickness", "mounting_plate": "thickness", "bearing_housin
           "enclosure": "wall", "custom": "height"}
 
 
+def _size(spec: dict) -> float:
+    bb = build_components(spec)[1][0].shape.BoundingBox()
+    return max(bb.xlen, bb.ylen, bb.zlen)
+
+
 def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | None = None,
-             direction: list[float] | str | None = None) -> dict:
+             direction: list[float] | str | None = None, max_deflection_mm: float | None = None) -> dict:
     """Lightest value of one sizing parameter that still reaches `target_sf` (99th-percentile
     von Mises vs strength) under `load_n` with the suggested supports.
 
@@ -518,8 +527,9 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         log.append(res)
         return res
 
-    def ok(r):
-        return r is not None and r["sf"] >= target_sf
+    def ok(r):  # strength and (optionally) stiffness both improve monotonically with size
+        return (r is not None and r["sf"] >= target_sf
+                and (not max_deflection_mm or r["max_disp_mm"] <= max_deflection_mm))
 
     start = evaluate(x0)
     if start is None:
@@ -539,8 +549,9 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         if x in (lo_bound, hi_bound):
             break
     if hi is None:
-        raise DesignError(f"Even at {name.replace('_', ' ')} = {x:g} {prm.unit} the safety factor stays below "
-                          f"{target_sf:g} — the load needs a different design (or another material).")
+        raise DesignError(f"Even at {name.replace('_', ' ')} = {x:g} {prm.unit} the part doesn't reach safety factor "
+                          f"{target_sf:g}" + (f" with ≤ {max_deflection_mm:g} mm deflection" if max_deflection_mm else "")
+                          + " — the safety factor stays below target; the load needs a different design (or another material).")
     if lo is None:
         lo = lo_bound
     while hi - lo > 0.1:  # bisection to 0.1 mm
@@ -551,14 +562,15 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
             lo = mid
     best = round(hi + 0.049, 1)  # round up to a printable 0.1 mm
     final = evaluate(best, "normal")
-    while final is not None and final["sf"] < target_sf and best < hi_bound:
+    while final is not None and not ok(final) and best < hi_bound:
         best = round(best + 0.1, 1)
         final = evaluate(best, "normal")
-    if final is None or final["sf"] < target_sf:
+    if final is None or not ok(final):
         raise DesignError("The optimiser couldn't confirm a size on the normal mesh.")
     start_mass = start["mass_g"]
     return {"param": name, "label": prm.label, "unit": prm.unit, "from": x0, "to": best,
-            "target_sf": target_sf, "load_n": load_n, "final": final, "start": start,
+            "target_sf": target_sf, "max_deflection_mm": max_deflection_mm, "load_n": load_n,
+            "final": final, "start": start, "size_mm": _size(variant(best)),
             "mass_change_pct": (final["mass_g"] - start_mass) / start_mass * 100,
             "evaluations": [r for r in log if r.get("valid") is not None], "spec": variant(best),
             "setup": final["setup"]}

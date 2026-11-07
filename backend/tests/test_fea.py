@@ -220,3 +220,19 @@ def test_fea_run_stored_with_version_and_in_pdf():
         import pypdfium2 as pdfium
         text = "".join(pg.get_textpage().get_text_range() for pg in pdfium.PdfDocument(io.BytesIO(pdf.content)))
         assert "Structural check" in text and "Safety factor" in text
+
+
+def test_optimizer_respects_a_stiffness_limit_and_warns_on_large_deflection():
+    r = optimize(default_spec("bracket"), 49.05, 2.0, None, None, 1.0)
+    assert r["final"]["max_disp_mm"] <= 1.0 and r["final"]["sf"] >= 2.0
+    assert r["to"] > r["from"]  # stiffness, not strength, governs this bracket: it gets thicker
+    s = default_spec("bracket")
+    s["params"]["thickness"] = 2.0
+    g = suggest(s)
+    res = run_fea(s, {"fixtures": g["fixtures"], "quality": "coarse",
+                      "loads": [{"faces": g["load_faces"], "force_n": 49.05, "direction": g["direction"]}]})
+    assert any(n.startswith("Large deflection") for n in res["notes"])
+    from forge.ai import RuleInterpreter
+    a = RuleInterpreter().interpret("lightest bracket that holds 5 kg with safety factor 2 and deflects less than 1 mm",
+                                    default_spec("bracket")).action
+    assert (a.action, a.max_deflection_mm) == ("optimize", 1.0)

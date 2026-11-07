@@ -288,12 +288,13 @@ class OptimizeRequest(BaseModel):
     load_n: float = Field(gt=0, le=1e6)
     target_sf: float = Field(default=2.0, ge=1, le=20)
     param: str | None = Field(default=None, max_length=40)
+    max_deflection_mm: float | None = Field(default=None, gt=0, le=1000)
 
 
 @app.post("/api/optimize")
 async def optimize(req: OptimizeRequest):
-    return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param,
-                          timeout=max(TIMEOUT_S, 240))
+    return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param, None,
+                          req.max_deflection_mm, timeout=max(TIMEOUT_S, 240))
 
 
 @app.post("/api/fea")
@@ -484,6 +485,8 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
         meta["load_n"] = act.load_n
     if act.action == "optimize":
         meta["target_sf"] = act.target_sf
+        if act.max_deflection_mm:
+            meta["max_deflection_mm"] = act.max_deflection_mm
     build = None
     version = None
     if res.spec is not None:

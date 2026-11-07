@@ -1,9 +1,14 @@
 services:
   backend:
     build: ./backend
-    env_file: [./backend/.env]
+    # optional: backend/.env is git-ignored, so a fresh clone has none (needs Compose ≥ 2.24)
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       FORGE_CORS_ORIGINS: http://localhost:3000
+      # the Next.js server is the one proxy in front of the backend (it appends X-Forwarded-For)
+      FORGE_TRUSTED_PROXIES: "1"
     volumes: [forge-data:/data]
     restart: unless-stopped
   frontend:

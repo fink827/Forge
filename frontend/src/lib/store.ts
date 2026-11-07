@@ -36,6 +36,9 @@ interface State {
   sidebar: SidebarSection;
   viewRequest: { preset: CameraPreset; nonce: number };
   highlightParams: string[];
+  /** feature-tree node whose faces are highlighted in the viewport */
+  featureFocus: string | null;
+  setFeatureFocus: (name: string | null) => void;
   drawer: boolean;
   setDrawer: (open: boolean) => void;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
@@ -93,7 +96,7 @@ export const useForge = create<State>((set, get) => ({
   view: { camera: "perspective", grid: true, axes: true, edges: true, wireframe: false, xray: false,
           thinWalls: false, dims: true, section: false, sectionPos: 0.5 },
   tool: "orbit", selection: null, measure: [], hidden: {}, units: "mm",
-  rightTab: "assistant", sidebar: "projects", viewRequest: { preset: "iso", nonce: 0 }, highlightParams: [],
+  rightTab: "assistant", sidebar: "projects", viewRequest: { preset: "iso", nonce: 0 }, highlightParams: [], featureFocus: null,
   userKey: null, keyRemembered: false, keyStatus: null,
   compare: null,
   drawer: false,
@@ -160,12 +163,12 @@ export const useForge = create<State>((set, get) => ({
   },
 
   newDesign: async () => {
-    set({ project: null, build: null, selection: null, measure: [], hidden: {}, rightTab: "assistant", error: null, compare: null });
+    set({ project: null, build: null, selection: null, measure: [], hidden: {}, rightTab: "assistant", error: null, compare: null, featureFocus: null });
     lsSet(LS_KEY, null);
   },
 
   openProject: async (id) => {
-    set({ busy: { kind: "load", label: "Opening project" }, error: null, selection: null, measure: [], compare: null });
+    set({ busy: { kind: "load", label: "Opening project" }, error: null, selection: null, measure: [], compare: null, featureFocus: null });
     try {
       const project = await api.project(id);
       set({ project });
@@ -181,7 +184,7 @@ export const useForge = create<State>((set, get) => ({
   },
 
   startFromTemplate: async (tid) => {
-    set({ busy: { kind: "build", label: "Generating template geometry" }, error: null, selection: null, measure: [] });
+    set({ busy: { kind: "build", label: "Generating template geometry" }, error: null, selection: null, measure: [], featureFocus: null });
     try {
       const { project, build } = await api.createProject({ template: tid });
       set({ project, build, hidden: {}, rightTab: "parameters" });
@@ -336,6 +339,7 @@ export const useForge = create<State>((set, get) => ({
   setSidebar: (sidebar) => set({ sidebar }),
   requestView: (preset) => set({ viewRequest: { preset, nonce: get().viewRequest.nonce + 1 } }),
   setHighlight: (highlightParams) => set({ highlightParams }),
+  setFeatureFocus: (featureFocus) => set({ featureFocus }),
   clearError: () => set({ error: null }),
 }));
 

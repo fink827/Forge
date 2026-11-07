@@ -20,6 +20,8 @@ export interface Material {
 }
 export interface FaceInfo {
   id: number; type: string; area: number; center: number[]; radius?: number; axis?: number[]; normal?: number[];
+  /** feature-tree node that created this face (from build-history attribution) */
+  feature?: string;
 }
 export interface MeshData {
   positions: string; indices: string; edges: string; vertex_count: number; triangle_count: number;

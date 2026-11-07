@@ -104,7 +104,8 @@ class GearPairTemplate(Template):
         # Pinion has a tooth on +X; rotate the gear so a tooth gap faces the pinion (180° + half pitch).
         phase = 180.0 + 180.0 / g["z2"]
         gear = gear.rotate((0, 0, 0), (0, 0, 1), phase).translate((g["a"], 0, 0))
-        comps = [Component("Pinion", pinion.val().clean()), Component("Gear", gear.val().clean())]
+        comps = [Component("Pinion", pinion.val().clean(), feature="Pinion"),
+                 Component("Gear", gear.val().clean(), feature="Gear")]
         if p["base_plate"]:
             t, mg, c = p["plate_thickness"], p["plate_margin"], p["shaft_clearance"]
             x0, x1 = -g["ra1"] - mg, g["a"] + g["ra2"] + mg
@@ -116,7 +117,7 @@ class GearPairTemplate(Template):
                               .circle((p["pinion_bore"] + c) / 2).extrude(t + 2))
             plate = plate.cut(cq.Workplane("XY").workplane(offset=z_top - t - 1).center(g["a"], 0)
                               .circle((p["gear_bore"] + c) / 2).extrude(t + 2))
-            comps.append(Component("Base plate", plate.val().clean(), material="petg"))
+            comps.append(Component("Base plate", plate.val().clean(), material="petg", feature="Base plate"))
         return comps
 
     def feature_tree(self, p):

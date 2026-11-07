@@ -4,7 +4,7 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template
+from .base import Check, Component, FeatureNode, History, Param, Template
 
 
 class EnclosureTemplate(Template):
@@ -101,12 +101,13 @@ class EnclosureTemplate(Template):
                 s = s.edges("|Z").fillet(r)
             return s
 
-        outer = rrect(cq.Workplane("XY"), L, W, cr, H)
+        h = History()
+        outer = h("Shell", rrect(cq.Workplane("XY"), L, W, cr, H))
         inner_r = max(cr - w, 0)
         cavity = rrect(cq.Workplane("XY").workplane(offset=f), L - 2 * w, W - 2 * w, inner_r, H)
-        base = outer.cut(cavity)
+        base = h("Cavity", outer.cut(cavity))
         if p["edge_fillet"] > 0:
-            base = base.faces("<Z").edges().fillet(p["edge_fillet"])
+            base = h("Bottom edge fillet", base.faces("<Z").edges().fillet(p["edge_fillet"]))
 
         if p["bosses"]:
             bd, hd = p["boss_diameter"], p["screw_hole_diameter"]
@@ -118,21 +119,22 @@ class EnclosureTemplate(Template):
             base = base.union(bosses)
             pilots = (cq.Workplane("XY").workplane(offset=f + 0.8).pushPoints(pts)
                       .circle(hd / 2).extrude(H))
-            base = base.cut(pilots)
+            base = h("Screw bosses", base.cut(pilots))
 
         if p["cable_hole_diameter"] > 0:
             zc = f + (H - f) / 2
             port = (cq.Workplane("YZ").workplane(offset=L / 2 - w - 1).center(0, zc)
                     .circle(p["cable_hole_diameter"] / 2).extrude(w + 2))
-            base = base.cut(port)
+            base = h("Cable port", base.cut(port))
 
-        comps = [Component("Base", base.val().clean())]
+        comps = [Component("Base", base.val().clean(), history=h.steps)]
 
         if p["lid"]:
             lt, lip, c = p["lid_thickness"], p["lid_lip"], p["fit_clearance"]
             gap = 1.0  # separate lid in the viewer
             z0 = H + gap
-            lid = rrect(cq.Workplane("XY").workplane(offset=z0), L, W, cr, lt)
+            hl = History()
+            lid = hl("Lid", rrect(cq.Workplane("XY").workplane(offset=z0), L, W, cr, lt))
             if lip > 0:
                 li = 1.2  # lip wall thickness
                 lw_out_l, lw_out_w = L - 2 * w - 2 * c, W - 2 * w - 2 * c
@@ -151,7 +153,7 @@ class EnclosureTemplate(Template):
                 sh = p["screw_hole_diameter"] + 0.7  # clearance for screw shank
                 holes = (cq.Workplane("XY").workplane(offset=z0 - 1)
                          .pushPoints(self._boss_centres(p)).circle(sh / 2).extrude(lt + 2))
-                lid = lid.cut(holes)
+                lid = hl("Lid", lid.cut(holes))
             if p["vent_slots"]:
                 n, sw = p["vent_slots"], p["vent_slot_width"]
                 span = L - 2 * w - (2 * p["boss_diameter"] + 6 if p["bosses"] else 6)
@@ -161,8 +163,8 @@ class EnclosureTemplate(Template):
                 xs = [(-span / 2 + pitch * (i + 0.5), 0) for i in range(n)]
                 vents = (cq.Workplane("XY").workplane(offset=z0 - 1).pushPoints(xs)
                          .slot2D(slot_len, sw, 90).extrude(lt + 2))
-                lid = lid.cut(vents)
-            comps.append(Component("Lid", lid.val().clean()))
+                lid = hl("Vent slots", lid.cut(vents))
+            comps.append(Component("Lid", lid.val().clean(), history=hl.steps))
         return comps
 
     def feature_tree(self, p: dict[str, Any]) -> list[FeatureNode]:
@@ -171,6 +173,8 @@ class EnclosureTemplate(Template):
                         f"R{p['corner_radius']:g}", ["length", "width", "height", "corner_radius"]),
             FeatureNode("Cavity", "shell", f"wall {p['wall']:g} mm, floor {p['floor']:g} mm",
                         ["wall", "floor"]),
+            FeatureNode("Bottom edge fillet", "fillet", f"R{p['edge_fillet']:g}", ["edge_fillet"],
+                        p["edge_fillet"] > 0),
             FeatureNode("Screw bosses", "pattern", f"4 × Ø{p['boss_diameter']:g}, pilot "
                         f"Ø{p['screw_hole_diameter']:g}", ["bosses", "boss_diameter",
                                                            "screw_hole_diameter"], p["bosses"]),

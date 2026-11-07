@@ -5,7 +5,7 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template
+from .base import Check, Component, FeatureNode, History, Param, Template
 
 
 class MountingPlateTemplate(Template):
@@ -118,33 +118,32 @@ class MountingPlateTemplate(Template):
 
     def build(self, p: dict[str, Any]) -> list[Component]:
         L, W, t = p["length"], p["width"], p["thickness"]
-        body = cq.Workplane("XY").rect(L, W).extrude(t)
+        h = History()
+        body = h("Plate", cq.Workplane("XY").rect(L, W).extrude(t))
         if p["corner_radius"] > 0:
-            body = body.edges("|Z").fillet(p["corner_radius"])
+            body = h("Corner radius", body.edges("|Z").fillet(p["corner_radius"]))
         if p["edge_chamfer"] > 0:
-            body = body.faces(">Z").edges().chamfer(p["edge_chamfer"])
-        groups = [(self._corner_pts(p), p["corner_hole_diameter"]),
-                  (self._pattern_pts(p), p["pattern_hole_diameter"])]
-        for pts, d in groups:
-            if not pts:
-                continue
-            top = cq.Workplane("XY").workplane(offset=t)
-            if p["countersink"]:
-                body = body.cut(
-                    cq.Workplane("XY").workplane(offset=-1).pushPoints(pts).circle(d / 2).extrude(t + 2))
-                cs_r = p["countersink_diameter"] / 2
+            body = h("Top chamfer", body.faces(">Z").edges().chamfer(p["edge_chamfer"]))
+        pattern_name = "Grid pattern" if p["pattern"] == "grid" else "Bolt circle"
+        groups = [("Corner holes", self._corner_pts(p), p["corner_hole_diameter"]),
+                  (pattern_name, self._pattern_pts(p), p["pattern_hole_diameter"])]
+        for name, pts, d in groups:
+            if pts:
+                body = h(name, body.cut(cq.Workplane("XY").workplane(offset=-1).pushPoints(pts)
+                                        .circle(d / 2).extrude(t + 2)))
+        if p["countersink"]:
+            cs_r = p["countersink_diameter"] / 2
+            for _, pts, d in groups:
                 depth = cs_r - d / 2  # 90° included angle → depth equals radial step
                 for (x, y) in pts:
                     cone = cq.Solid.makeCone(d / 2, cs_r + 0.5, depth + 0.5,
                                              pnt=cq.Vector(x, y, t - depth),
                                              dir=cq.Vector(0, 0, 1))
-                    body = body.cut(cq.Workplane("XY").add(cone))
-            else:
-                body = body.cut(top.workplane(offset=-t - 1).pushPoints(pts).circle(d / 2).extrude(t + 2))
+                    body = h("Countersinks", body.cut(cq.Workplane("XY").add(cone)))
         if p["center_hole_diameter"] > 0:
-            body = body.cut(cq.Workplane("XY").workplane(offset=-1)
-                            .circle(p["center_hole_diameter"] / 2).extrude(t + 2))
-        return [Component("Plate", body.val().clean())]
+            body = h("Centre hole", body.cut(cq.Workplane("XY").workplane(offset=-1)
+                                             .circle(p["center_hole_diameter"] / 2).extrude(t + 2)))
+        return [Component("Plate", body.val().clean(), history=h.steps)]
 
     def feature_tree(self, p):
         return [

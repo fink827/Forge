@@ -5,7 +5,7 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template, bore_profile
+from .base import Check, Component, FeatureNode, History, Param, Template, bore_profile
 
 
 class ShaftCouplerTemplate(Template):
@@ -74,14 +74,16 @@ class ShaftCouplerTemplate(Template):
 
     def build(self, p: dict[str, Any]) -> list[Component]:
         L, R, c = p["length"], p["outer_diameter"] / 2, p["bore_clearance"]
-        body = cq.Workplane("XY").circle(R).extrude(L)
+        h = History()
+        body = h("Body", cq.Workplane("XY").circle(R).extrude(L))
         if p["chamfer"] > 0:
-            body = body.faces("<Z or >Z").edges().chamfer(p["chamfer"])
+            body = h("End chamfers", body.faces("<Z or >Z").edges().chamfer(p["chamfer"]))
         a = bore_profile(cq.Workplane("XY").workplane(offset=-1), p["bore_a_type"],
                          p["bore_a_diameter"] + c, p["flat_depth"]).extrude(p["bore_a_depth"] + 1)
         b = bore_profile(cq.Workplane("XY").workplane(offset=L - p["bore_b_depth"]), p["bore_b_type"],
                          p["bore_b_diameter"] + c, p["flat_depth"]).extrude(p["bore_b_depth"] + 1)
-        body = body.cut(a).cut(b)
+        body = h("Bore A", body.cut(a))
+        body = h("Bore B", body.cut(b))
         # through pilot connecting the bores if they don't meet (keeps it printable & light)
         n = p["set_screws"]
         if n:
@@ -91,12 +93,12 @@ class ShaftCouplerTemplate(Template):
                     ang = 90.0 + 360.0 * i / n  # first screw on +Y → over the D flat
                     hole = (cq.Workplane("XZ").center(0, z).circle(d / 2).extrude(-(R + 1))
                             .rotate((0, 0, 0), (0, 0, 1), ang - 90.0))
-                    body = body.cut(hole)
+                    body = h("Set-screw holes", body.cut(hole))
         if p["clamp_slot"]:
             slit = (cq.Workplane("XY").center(0, -R / 2 - 0.5).rect(p["slot_width"], R + 1)
                     .extrude(L + 2).translate((0, 0, -1)))
-            body = body.cut(slit)
-        return [Component("Coupler", body.val().clean())]
+            body = h("Clamp slot", body.cut(slit))
+        return [Component("Coupler", body.val().clean(), history=h.steps)]
 
     def feature_tree(self, p):
         return [

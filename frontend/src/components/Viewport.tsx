@@ -16,7 +16,7 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 interface Geo {
   name: string; color: string; geometry: THREE.BufferGeometry; edges: THREE.BufferGeometry;
-  ranges: [number, number][];
+  ranges: [number, number][]; features: (string | undefined)[];
 }
 
 function useGeometries(components: BuildComponent[] | undefined): Geo[] {
@@ -31,7 +31,8 @@ function useGeometries(components: BuildComponent[] | undefined): Geo[] {
       g.computeBoundingSphere();
       const e = new THREE.BufferGeometry();
       e.setAttribute("position", new THREE.BufferAttribute(decodeF32(c.mesh.edges), 3));
-      return { name: c.name, color: c.color, geometry: g, edges: e, ranges: c.mesh.face_ranges };
+      return { name: c.name, color: c.color, geometry: g, edges: e, ranges: c.mesh.face_ranges,
+               features: c.mesh.faces.map((f) => f.feature) };
     });
   }, [components]);
 }
@@ -46,24 +47,40 @@ function faceOfTriangle(ranges: [number, number][], tri: number): number {
   return -1;
 }
 
+/** Index buffer restricted to a set of B-rep faces (shares the parent's vertex buffers). */
+function subGeometry(geo: Geo, faceIds: number[]): THREE.BufferGeometry | null {
+  if (!faceIds.length) return null;
+  const idx = geo.geometry.getIndex()!.array as Uint32Array;
+  const total = faceIds.reduce((n, fi) => n + (geo.ranges[fi]?.[1] || 0) * 3, 0);
+  const sub = new Uint32Array(total);
+  let o = 0;
+  for (const fi of faceIds) {
+    const r = geo.ranges[fi];
+    if (!r) continue;
+    sub.set(idx.subarray(r[0] * 3, (r[0] + r[1]) * 3), o);
+    o += r[1] * 3;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", geo.geometry.getAttribute("position"));
+  g.setAttribute("normal", geo.geometry.getAttribute("normal"));
+  g.setIndex(new THREE.BufferAttribute(sub, 1));
+  return g;
+}
+
 function Part({ geo, index }: { geo: Geo; index: number }) {
-  const { view, tool, selection, select, addMeasure, hidden } = useForge();
+  const { view, tool, selection, select, addMeasure, hidden, featureFocus } = useForge();
+  const featGeo = useMemo(() => {
+    if (!featureFocus) return null;
+    const ids = geo.features.flatMap((f, i) => (f === featureFocus ? [i] : []));
+    return subGeometry(geo, ids);
+  }, [featureFocus, geo]);
   const clip = useClipPlane();
   const base = useMemo(() => new THREE.Color(geo.color), [geo.color]);
   const tint = index === 0 ? base : base.clone().lerp(new THREE.Color("#5b6472"), 0.15);
 
   const selGeo = useMemo(() => {
     if (!selection || selection.component !== geo.name) return null;
-    const fi = selection.faceId;
-    const r = geo.ranges[fi];
-    if (!r) return null;
-    const idx = geo.geometry.getIndex()!.array as Uint32Array;
-    const sub = idx.slice(r[0] * 3, (r[0] + r[1]) * 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", geo.geometry.getAttribute("position"));
-    g.setAttribute("normal", geo.geometry.getAttribute("normal"));
-    g.setIndex(new THREE.BufferAttribute(sub, 1));
-    return g;
+    return subGeometry(geo, [selection.faceId]);
   }, [selection, geo]);
 
   if (hidden[geo.name]) return null;
@@ -100,6 +117,12 @@ function Part({ geo, index }: { geo: Geo; index: number }) {
           <lineBasicMaterial color={view.xray ? "#9fb3c8" : "#1b2129"} transparent opacity={view.xray ? 0.7 : 0.9}
                              clippingPlanes={planes} />
         </lineSegments>
+      )}
+      {featGeo && (
+        <mesh geometry={featGeo} raycast={() => null} renderOrder={2}>
+          <meshBasicMaterial color="#22d3ee" transparent opacity={0.7} toneMapped={false} depthTest={!view.xray}
+                             polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} clippingPlanes={planes} />
+        </mesh>
       )}
       {selGeo && (
         <mesh geometry={selGeo} raycast={() => null} renderOrder={2}>

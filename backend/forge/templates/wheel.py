@@ -5,8 +5,10 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template, bore_profile
+from .base import Check, Component, FeatureNode, History, Param, Template, bore_profile
 
+BORE_NAMES = {"d_shaft": "D-shaft bore", "double_d": "Double-D bore",
+              "round": "Round bore", "hex": "Hex bore"}
 MIN_WALL = 1.2  # mm – conservative FDM minimum (3 perimeters @ 0.4 mm nozzle)
 
 
@@ -163,6 +165,7 @@ class WheelTemplate(Template):
         r = self._radii(p)
         W, web = p["width"], p["web_thickness"]
         hub_len = W + p["hub_extension"]
+        h = History()
 
         rim = (cq.Workplane("XY").circle(r["R"]).circle(r["rim_inner"])
                .extrude(W).translate((0, 0, -W / 2)))
@@ -170,7 +173,9 @@ class WheelTemplate(Template):
         disc = (cq.Workplane("XY").circle(r["rim_inner"] + 0.01).circle(r["hub_r"] - 0.01)
                 .extrude(web).translate((0, 0, web_z)))
         hub = cq.Workplane("XY").circle(r["hub_r"]).extrude(hub_len).translate((0, 0, -W / 2))
-        body = rim.union(disc).union(hub)
+        h("Rim", rim)
+        body = h("Web", rim.union(disc))
+        body = h("Hub", body.union(hub))
 
         # Outer rim edge rounding (before cutting grooves so the tread stays crisp)
         outer_sel = cq.selectors.BoxSelector(
@@ -181,12 +186,13 @@ class WheelTemplate(Template):
                 outer_sel)
             body = (body.fillet(p["edge_fillet"]) if p["edge_fillet"]
                     else body.chamfer(p["edge_chamfer"]))
+            h("Rim edge " + ("chamfer" if p["edge_chamfer"] else "fillet"), body)
 
         if p["tire_groove"]:
             gw, gd = p["tire_groove_width"], p["tire_groove_depth"]
             groove = (cq.Workplane("XY").circle(r["R"] + 1).circle(r["R"] - gd)
                       .extrude(gw).translate((0, 0, -gw / 2)))
-            body = body.cut(groove)
+            body = h("Tire groove", body.cut(groove))
 
         if p["traction_grooves"]:
             n, tw, td = p["traction_grooves"], p["traction_groove_width"], p["traction_groove_depth"]
@@ -198,27 +204,27 @@ class WheelTemplate(Template):
             for i in range(n):
                 c = cutter.rotate((0, 0, 0), (0, 0, 1), 360.0 * i / n)
                 cutters = c if cutters is None else cutters.union(c)
-            body = body.cut(cutters)
+            body = h("Traction grooves", body.cut(cutters))
 
         if p["lightening_holes"]:
             pcd_r = (r["rim_inner"] + r["hub_r"]) / 2
             holes = (cq.Workplane("XY").workplane(offset=-hub_len)
                      .polarArray(pcd_r, 0, 360, p["lightening_holes"])
                      .circle(p["lightening_hole_diameter"] / 2).extrude(hub_len * 3))
-            body = body.cut(holes)
+            body = h("Lightening holes", body.cut(holes))
 
         if p["mounting_holes"]:
             start = 180.0 / p["lightening_holes"] if p["lightening_holes"] else 0.0
             holes = (cq.Workplane("XY").workplane(offset=-hub_len)
                      .polarArray(p["mounting_hole_pcd"] / 2, start, 360, p["mounting_holes"])
                      .circle(p["mounting_hole_diameter"] / 2).extrude(hub_len * 3))
-            body = body.cut(holes)
+            body = h("Mounting holes", body.cut(holes))
 
         bore = bore_profile(cq.Workplane("XY").workplane(offset=-W), p["bore_type"],
                             p["bore_diameter"] + p["bore_clearance"], p["flat_depth"])
-        body = body.cut(bore.extrude(hub_len + 2 * W))
+        body = h(BORE_NAMES[p["bore_type"]], body.cut(bore.extrude(hub_len + 2 * W)))
 
-        comps = [Component("Wheel", body.val().clean())]
+        comps = [Component("Wheel", body.val().clean(), history=h.steps)]
         if p["include_tire"] and p["tire_groove"]:
             gw = p["tire_groove_width"]
             tire = (cq.Workplane("XY").circle(r["R"] + p["tire_thickness"])
@@ -228,13 +234,12 @@ class WheelTemplate(Template):
                 tire = tire.faces(">Z or <Z").edges(
                     cq.selectors.RadiusNthSelector(0, directionMax=True)).fillet(
                     min(p["tire_thickness"], gw) * 0.3)
-            comps.append(Component("Tire", tire.val().clean(), material="tpu"))
+            comps.append(Component("Tire", tire.val().clean(), material="tpu", feature="Tire (TPU)"))
         return comps
 
     # ------------------------------------------------------------------ metadata
     def feature_tree(self, p: dict[str, Any]) -> list[FeatureNode]:
-        bore_names = {"d_shaft": "D-shaft bore", "double_d": "Double-D bore",
-                      "round": "Round bore", "hex": "Hex bore"}
+        bore_names = BORE_NAMES
         t = [
             FeatureNode("Rim", "revolve", f"Ø{p['diameter']:g} × {p['width']:g} mm, "
                         f"{p['rim_thickness']:g} mm thick", ["diameter", "width", "rim_thickness"]),

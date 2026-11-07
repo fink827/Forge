@@ -17,7 +17,7 @@ function IconBtn({ active, onClick, title, children }: { active?: boolean; onCli
 }
 
 export default function ViewportHud() {
-  const { build, view, setView, tool, setTool, requestView, selection, units, hidden, toggleHidden, measure, clearMeasure, busy } = useForge();
+  const { build, view, setView, tool, setTool, requestView, selection, units, hidden, toggleHidden, measure, clearMeasure, busy, featureFocus, setFeatureFocus, setRightTab } = useForge();
   if (!build) return null;
   const face = selection ? build.components.find((c) => c.name === selection.component)?.mesh.faces[selection.faceId] : null;
   const presets: { id: CameraPreset; label: string }[] = [
@@ -92,6 +92,16 @@ export default function ViewportHud() {
             {measure.length > 0 && <button className="underline" onClick={clearMeasure}>clear</button>}
           </div>
         )}
+        {featureFocus && (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-md bg-[#22d3ee]/10 px-2.5 py-1.5 text-[11px] text-cyan-100 ring-1 ring-[#22d3ee]/35">
+            <span className="h-2 w-2 rounded-sm bg-[#22d3ee]" />
+            Feature: <span className="font-semibold">{featureFocus}</span>
+            <span className="font-mono text-cyan-300/70">
+              {build.components.reduce((n, c) => n + c.mesh.faces.filter((f) => f.feature === featureFocus).length, 0)} faces
+            </span>
+            <button className="ml-1 underline" onClick={() => setFeatureFocus(null)}>clear</button>
+          </div>
+        )}
         {tool === "select" && !face && (
           <div className="rounded-md bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-400 ring-1 ring-white/10">Click a face to inspect it</div>
         )}
@@ -108,6 +118,12 @@ export default function ViewportHud() {
               {face.normal && (<><dt className="text-slate-500">Normal</dt><dd className="text-right text-slate-200">{face.normal.map((v) => v.toFixed(2)).join(", ")}</dd></>)}
               <dt className="text-slate-500">Centre</dt><dd className="text-right text-slate-200">{face.center.map((v) => v.toFixed(2)).join(", ")}</dd>
             </dl>
+            {face.feature && (
+              <button onClick={() => { setFeatureFocus(face.feature!); setRightTab("features"); }}
+                className="mt-2 w-full truncate rounded-md bg-[#22d3ee]/10 px-2 py-1 text-left text-[11px] text-cyan-200 ring-1 ring-[#22d3ee]/30 hover:bg-[#22d3ee]/20">
+                Created by feature: <span className="font-semibold">{face.feature}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

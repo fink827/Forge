@@ -4,7 +4,7 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template
+from .base import Check, Component, FeatureNode, History, Param, Template
 
 
 class BracketTemplate(Template):
@@ -113,37 +113,40 @@ class BracketTemplate(Template):
         # Profile in XZ plane, extruded along Y (width). Outer corner at origin.
         prof = (cq.Workplane("XZ").polyline([(0, 0), (L, 0), (L, t), (t, t), (t, H), (0, H)])
                 .close().extrude(-W))
-        body = prof
+        h = History()
+        body = h("L profile", prof)
         if p["bend_radius"] > 0:
             body = body.edges("|Y").edges(cq.selectors.NearestToPointSelector((t, W / 2, t))) \
                 .fillet(p["bend_radius"])
+            h("Inner bend fillet", body)
         if p["edge_chamfer"] > 0:
             body = body.edges("|Y").edges(cq.selectors.NearestToPointSelector((0, W / 2, 0))) \
                 .chamfer(p["edge_chamfer"])
+            h("Outer chamfer", body)
         if p["edge_fillet"] > 0:
             r = p["edge_fillet"]
             body = body.edges("|Z").edges(">X").fillet(r)
-            body = body.edges("|X").edges(">Z").fillet(r)
+            body = h("Corner fillets", body.edges("|X").edges(">Z").fillet(r))
 
         d = p["hole_diameter"]
         for x in self._hole_positions(L, t, p["base_holes"]):
             cyl = cq.Workplane("XY").center(x, W / 2).circle(d / 2).extrude(t * 3).translate((0, 0, -t))
-            body = body.cut(cyl)
+            body = h("Base holes", body.cut(cyl))
         for z in self._hole_positions(H, t, p["upright_holes"]):
             wp = cq.Workplane("YZ").workplane(offset=-t)
             if p["slotted_holes"]:
                 cutter = wp.center(W / 2, z).slot2D(d + p["slot_length"], d, 90).extrude(t * 3)
             else:
                 cutter = wp.center(W / 2, z).circle(d / 2).extrude(t * 3)
-            body = body.cut(cutter)
+            body = h("Upright " + ("slots" if p["slotted_holes"] else "holes"), body.cut(cutter))
 
         if p["gusset"]:
             g, gt = p["gusset_size"], p["gusset_thickness"]
             rib = (cq.Workplane("XZ").polyline([(t - 0.01, t - 0.01), (t + g, t - 0.01),
                                                 (t - 0.01, t + g)]).close()
                    .extrude(-gt).translate((0, W / 2 - gt / 2, 0)))
-            body = body.union(rib)
-        return [Component("Bracket", body.val().clean())]
+            body = h("Gusset", body.union(rib))
+        return [Component("Bracket", body.val().clean(), history=h.steps)]
 
     def feature_tree(self, p: dict[str, Any]) -> list[FeatureNode]:
         return [

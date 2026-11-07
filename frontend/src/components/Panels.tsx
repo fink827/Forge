@@ -1,6 +1,6 @@
 "use client";
 import { AlertTriangle, CheckCircle2, CircleDashed, Info, XCircle } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { api } from "@/lib/api";
 import { fmtArea, fmtLen, fmtVol, useForge } from "@/lib/store";
@@ -34,27 +34,49 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 }
 
 export function FeatureTree() {
-  const { build, setRightTab, setHighlight } = useForge();
+  const { build, setRightTab, setHighlight, featureFocus, setFeatureFocus } = useForge();
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    build?.components.forEach((c) => c.mesh.faces.forEach((f) => { if (f.feature) m[f.feature] = (m[f.feature] || 0) + 1; }));
+    return m;
+  }, [build]);
   if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
+  const editParams = (params: string[]) => { setRightTab("parameters"); setHighlight(params); setTimeout(() => setHighlight([]), 2500); };
   return (
     <div className="h-full overflow-y-auto px-3 py-3">
-      <div className="mb-2 text-[11px] text-slate-500">Ordered parametric features. Click a feature to edit its parameters.</div>
+      <div className="mb-2 text-[11px] text-slate-500">
+        Ordered parametric features. Click a feature to highlight the faces it created in the viewport
+        (traced through the build history by the kernel); use <span className="text-slate-400">Edit</span> to jump to its parameters.
+      </div>
       <ol className="relative space-y-1 border-l border-white/[0.08] pl-3">
-        {build.feature_tree.map((f, i) => (
-          <li key={i}>
-            <button disabled={!f.params.length}
-              onClick={() => { setRightTab("parameters"); setHighlight(f.params); setTimeout(() => setHighlight([]), 2500); }}
-              className={clsx("group relative w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.04]", !f.enabled && "opacity-45")}>
-              <span className={clsx("absolute -left-[17px] top-3 h-2 w-2 rounded-full ring-2 ring-[#0d1014]", f.enabled ? "bg-[#ff6b2c]" : "bg-slate-600")} />
-              <div className="flex items-center gap-2">
-                <span className="text-[12.5px] text-slate-200">{f.name}</span>
-                <span className="rounded bg-white/5 px-1.5 py-px font-mono text-[9.5px] text-slate-500">{f.type}</span>
-                {!f.enabled && <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-500"><CircleDashed size={10} />suppressed</span>}
-              </div>
-              {f.detail && <div className="font-mono text-[10.5px] text-slate-500">{f.detail}</div>}
-            </button>
-          </li>
-        ))}
+        {build.feature_tree.map((f, i) => {
+          const n = counts[f.name] || 0;
+          const active = featureFocus === f.name;
+          return (
+            <li key={i} className="group relative">
+              <button data-feature={f.name} disabled={!n && !f.params.length}
+                onClick={() => (n ? setFeatureFocus(active ? null : f.name) : editParams(f.params))}
+                className={clsx("relative w-full rounded-md px-2 py-1.5 pr-12 text-left",
+                  active ? "bg-[#22d3ee]/10 ring-1 ring-[#22d3ee]/40" : "hover:bg-white/[0.04]", !f.enabled && "opacity-45")}>
+                <span className={clsx("absolute -left-[17px] top-3 h-2 w-2 rounded-full ring-2 ring-[#0d1014]",
+                  active ? "bg-[#22d3ee]" : f.enabled ? "bg-[#ff6b2c]" : "bg-slate-600")} />
+                <div className="flex items-center gap-2">
+                  <span className="text-[12.5px] text-slate-200">{f.name}</span>
+                  <span className="rounded bg-white/5 px-1.5 py-px font-mono text-[9.5px] text-slate-500">{f.type}</span>
+                  {!f.enabled && <span className="flex items-center gap-1 text-[10px] text-slate-500"><CircleDashed size={10} />suppressed</span>}
+                </div>
+                {f.detail && <div className="font-mono text-[10.5px] text-slate-500">{f.detail}</div>}
+                {n > 0 && <div className={clsx("font-mono text-[10px]", active ? "text-cyan-300" : "text-slate-600")}>{n} face{n === 1 ? "" : "s"}</div>}
+              </button>
+              {f.params.length > 0 && (
+                <button onClick={() => editParams(f.params)} title={`Edit ${f.name} parameters`}
+                  className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-[10.5px] text-slate-500 hover:bg-white/10 hover:text-slate-200">
+                  Edit
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

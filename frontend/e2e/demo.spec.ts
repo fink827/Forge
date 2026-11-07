@@ -70,3 +70,40 @@ test("workspaces are private per browser", async ({ page, browser }) => {
   await expect(p2.getByText("No projects yet")).toBeVisible();
   await other.close();
 });
+
+/** Count viewport pixels in the feature-highlight colour (cyan) by reading back the WebGL canvas. */
+async function cyanPixels(page: import("@playwright/test").Page) {
+  return page.evaluate(() => {
+    const c = document.querySelector("canvas") as HTMLCanvasElement;
+    const o = document.createElement("canvas");
+    o.width = c.width; o.height = c.height;
+    const ctx = o.getContext("2d")!;
+    ctx.drawImage(c, 0, 0);
+    const d = ctx.getImageData(0, 0, o.width, o.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 2] - d[i] > 60 && d[i + 1] - d[i] > 40) n++;
+    return n;
+  });
+}
+
+test("feature tree highlights the faces a feature created", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Motor Wheel", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Features" }).click();
+  await page.waitForTimeout(800);
+  const before = await cyanPixels(page);
+  await page.locator('[data-feature="Tire groove"]').click();
+  await expect(page.getByText(/^Feature:/)).toBeVisible();
+  await expect(page.locator('[data-feature="Tire groove"]')).toContainText(/\d+ faces/);
+  await expect.poll(() => cyanPixels(page)).toBeGreaterThan(before + 2000);
+  // clicking again clears the highlight
+  await page.locator('[data-feature="Tire groove"]').click();
+  await expect(page.getByText(/^Feature:/)).toHaveCount(0);
+
+  // reverse direction: pick a face → "Created by feature"
+  await page.getByTitle("Select face (S)").click();
+  const box = (await page.locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByText("Created by feature:")).toBeVisible();
+});

@@ -109,6 +109,26 @@ class Component:
     shape: cq.Shape
     material: str | None = None  # None → use design material
     quantity: int = 1
+    # Build history for feature → face attribution: (feature-tree node name, solid after that
+    # step). Faces of the final solid are assigned to the latest step that created them.
+    history: list[tuple[str, cq.Shape]] = field(default_factory=list)
+    # Feature-tree node that owns the whole component when there is no history (assemblies).
+    feature: str | None = None
+
+
+class History:
+    """Records the solid after each named feature step (names must match FeatureNode names)."""
+
+    def __init__(self) -> None:
+        self.steps: list[tuple[str, cq.Shape]] = []
+
+    def __call__(self, name: str, body: "cq.Workplane | cq.Shape"):
+        shape = body.val() if isinstance(body, cq.Workplane) else body
+        if self.steps and self.steps[-1][0] == name:
+            self.steps[-1] = (name, shape)  # several operations of one feature
+        else:
+            self.steps.append((name, shape))
+        return body
 
 
 class Template:

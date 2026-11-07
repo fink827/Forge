@@ -20,8 +20,9 @@ import cadquery as cq
 import numpy as np
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
-from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_ON, TopAbs_REVERSED
 from OCP.TopLoc import TopLoc_Location
 
 from .materials import FILAMENT_DIAMETER_MM, get_material
@@ -86,14 +87,71 @@ def _b64(a: np.ndarray) -> str:
     return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 
 
-def tessellate(shape: cq.Shape, diag: float) -> dict:
-    """Mesh the whole solid once with BRepMesh, then read each face's triangulation."""
+def _face_samples(face_w, tri, k: int = 3) -> list:
+    """Exact points strictly inside a face: UV centroids of its k largest mesh triangles,
+    evaluated on the underlying surface (so they carry no chordal error)."""
+    if not tri.HasUVNodes():
+        return []
+    ad = BRepAdaptor_Surface(face_w)
+    cand = []
+    for i in range(1, tri.NbTriangles() + 1):
+        a, b, c = tri.Triangle(i).Get()
+        ua, ub, uc = tri.UVNode(a), tri.UVNode(b), tri.UVNode(c)
+        area = abs((ub.X() - ua.X()) * (uc.Y() - ua.Y()) - (uc.X() - ua.X()) * (ub.Y() - ua.Y()))
+        cand.append((area, (ua.X() + ub.X() + uc.X()) / 3, (ua.Y() + ub.Y() + uc.Y()) / 3))
+    cand.sort(key=lambda t: -t[0])
+    return [ad.Value(u, v) for _, u, v in cand[:k]]
+
+
+def attribute_face(face_w, tri, history: list[tuple[str, cq.Shape]], face_sets: list[set],
+                   tol: float) -> str | None:
+    """Which recorded feature step created this face?
+
+    Walk the build history backwards: a face belongs to step i if it is on the final solid
+    but NOT on the boundary of the solid *before* step i. Fast path: OCC booleans keep untouched
+    faces as the very same TopoDS face, so identity with a face of the earlier snapshot proves
+    it existed then. Otherwise exact sample points inside the face are classified against the
+    earlier solid (majority vote). Faces surviving from the first snapshot are the base feature.
+    """
+    if not history:
+        return None
+    key = hash(face_w)
+    samples = None
+    for i in range(len(history) - 1, 0, -1):
+        if key in face_sets[i - 1]:
+            continue
+        if samples is None:
+            samples = _face_samples(face_w, tri)
+            if not samples:
+                return None
+        prev = history[i - 1][1].wrapped
+        need = len(samples) // 2 + 1
+        off = on = 0
+        for p in samples:
+            if BRepClass3d_SolidClassifier(prev, p, tol).State() == TopAbs_ON:
+                on += 1
+            else:
+                off += 1
+            if off >= need or on >= need:
+                break
+        if off >= need:
+            return history[i][0]
+    return history[0][0]
+
+
+def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
+               feature: str | None = None) -> dict:
+    """Mesh the whole solid once with BRepMesh, then read each face's triangulation.
+
+    With a build `history`, every face is tagged with the feature-tree node that created it
+    (see `attribute_face`); otherwise all faces carry the component-level `feature`."""
     tol = max(diag * 0.0006, 0.005)
     BRepMesh_IncrementalMesh(shape.wrapped, tol, False, 0.12, True)
     pos: list[np.ndarray] = []
     idx: list[np.ndarray] = []
     face_ranges = []
     faces_info = []
+    face_sets = [{hash(f.wrapped) for f in snap.Faces()} for _, snap in history] if history else []
     off = 0
     tri_off = 0
     for fi, face in enumerate(shape.Faces()):
@@ -128,6 +186,11 @@ def tessellate(shape: cq.Shape, diag: float) -> dict:
                 info["normal"] = [round(n.x, 4), round(n.y, 4), round(n.z, 4)]
         except Exception:
             pass
+        if history:
+            info["feature"] = attribute_face(face.wrapped, tri, history, face_sets,
+                                             max(diag * 2e-6, 1e-4))
+        elif feature:
+            info["feature"] = feature
         faces_info.append(info)
         off += len(v)
         tri_off += len(t)
@@ -400,7 +463,8 @@ def build_design(spec: dict) -> dict:
     for c in comps:
         bb = c.shape.BoundingBox()
         diag = max(diag, bb.DiagonalLength)
-    meshes = [tessellate(c.shape, diag) for c in comps]
+    meshes = [tessellate(c.shape, diag, c.history, c.feature or (None if c.history else c.name))
+              for c in comps]
     t_mesh = time.perf_counter() - t0 - t_build
     analysis = analyse(rd, comps, meshes)
     t_an = time.perf_counter() - t0 - t_build - t_mesh

@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal, Union
 import cadquery as cq
 from pydantic import BaseModel, Field, TypeAdapter
 
-from .base import Check, Component, FeatureNode, Param, Template
+from .base import Check, Component, FeatureNode, History, Param, Template
 
 Num = Annotated[float, Field(ge=-1000, le=1000)]
 Pos = Annotated[float, Field(gt=0, le=1000)]
@@ -175,6 +175,8 @@ class CustomPartTemplate(Template):
             body = cq.Workplane("XY").circle(p["diameter"] / 2).extrude(h)
         else:
             body = cq.Workplane("XY").circle(p["diameter"] / 2).circle(p["inner_diameter"] / 2).extrude(h)
+        hist = History()
+        hist(f"Base {p['base_shape']}", body)
 
         def drill(pts, d, depth):
             nonlocal body
@@ -183,7 +185,7 @@ class CustomPartTemplate(Template):
             body = body.cut(cq.Workplane("XY").workplane(offset=z0).pushPoints(pts)
                             .circle(d / 2).extrude(dz + (0 if depth == 0 else 1)))
 
-        for f in feats:
+        for i, f in enumerate(feats, 1):
             if f.op == "hole":
                 drill([(f.x, f.y)], f.diameter, f.depth)
             elif f.op == "circular_holes":
@@ -217,7 +219,12 @@ class CustomPartTemplate(Template):
                 sel = {"vertical": body.edges("|Z"), "top": body.faces(">Z").edges(),
                        "bottom": body.faces("<Z").edges(), "all": body.edges()}[f.edges]
                 body = sel.fillet(f.size) if f.op == "fillet" else sel.chamfer(f.size)
-        return [Component("Part", body.val().clean())]
+            hist(self.node_name(i, f), body)
+        return [Component("Part", body.val().clean(), history=hist.steps)]
+
+    @staticmethod
+    def node_name(i: int, f: Any) -> str:
+        return f"{i}. {f.op.replace('_', ' ')}"
 
     def feature_tree_features(self, p, feats) -> list[FeatureNode]:
         base = {"box": f"{p['length']:g} × {p['width']:g} × {p['height']:g} mm",
@@ -228,7 +235,7 @@ class CustomPartTemplate(Template):
         for i, f in enumerate(feats, 1):
             d = f.model_dump()
             op = d.pop("op")
-            nodes.append(FeatureNode(f"{i}. {op.replace('_', ' ')}", op,
+            nodes.append(FeatureNode(self.node_name(i, f), op,
                                      ", ".join(f"{k}={v:g}" if isinstance(v, (int, float)) else f"{k}={v}"
                                                for k, v in d.items())))
         return nodes

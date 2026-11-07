@@ -5,7 +5,7 @@ from typing import Any
 
 import cadquery as cq
 
-from .base import Check, Component, FeatureNode, Param, Template, bore_profile
+from .base import Check, Component, FeatureNode, History, Param, Template, bore_profile
 
 
 def inv(a: float) -> float:
@@ -160,11 +160,13 @@ class SpurGearTemplate(Template):
         face = cq.Face.makeFromWires(wire)
         solid = cq.Solid.extrudeLinear(face, cq.Vector(0, 0, fw))
         body = cq.Workplane("XY").add(solid)
+        h = History()
+        h("Gear body", body)
         total_h = fw
         if p["hub_diameter"]:
             hub = cq.Workplane("XY").workplane(offset=fw - 0.01).circle(
                 p["hub_diameter"] / 2).extrude(p["hub_length"] + 0.01)
-            body = body.union(hub)
+            body = h("Hub", body.union(hub))
             total_h += p["hub_length"]
         if p["lightening_holes"]:
             inner = max(p["hub_diameter"], p["bore_diameter"] + 4) / 2
@@ -172,14 +174,15 @@ class SpurGearTemplate(Template):
             holes = (cq.Workplane("XY").workplane(offset=-1)
                      .polarArray((inner + outer) / 2, 0, 360, p["lightening_holes"])
                      .circle(p["lightening_hole_diameter"] / 2).extrude(fw + 2))
-            body = body.cut(holes)
+            body = h("Lightening holes", body.cut(holes))
         bore = bore_profile(cq.Workplane("XY").workplane(offset=-1), p["bore_type"],
                             p["bore_diameter"], p["flat_depth"]).extrude(total_h + 2)
-        body = body.cut(bore)
+        body = h("Bore", body.cut(bore))
         if p["chamfer"] > 0 and p["bore_type"] == "round":
             body = body.faces("<Z or >Z").edges(
                 cq.selectors.RadiusNthSelector(0)).chamfer(p["chamfer"])
-        return [Component("Gear", body.val().clean())]
+            h("Bore chamfer", body)
+        return [Component("Gear", body.val().clean(), history=h.steps)]
 
     def feature_tree(self, p):
         g = self._geom(p)

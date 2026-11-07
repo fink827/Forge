@@ -147,8 +147,15 @@ def catalog_text() -> str:
                 "{op:'pocket', x, y, length, width, depth, corner_radius} · "
                 "{op:'slot', x, y, length, width, angle, depth} · "
                 "{op:'boss', x, y, diameter, height, hole_diameter} · "
+                "{op:'revolve', profile:[[r,z],...] (3–64 points, closed polygon, r ≥ 0 = distance "
+                "from the vertical axis), mode:'add'|'cut', angle (≤360), cx, cy} · "
+                "{op:'linear_pattern', target (1-based index of an EARLIER hole/pocket/slot/boss), "
+                "count, dx, dy, count2, dx2, dy2} · "
+                "{op:'shell', thickness, open:'top'|'bottom'|'none'} · "
                 "{op:'fillet'|'chamfer', edges:'vertical'|'top'|'bottom'|'all', size}. "
-                "Coordinates are mm on the top face, origin at the part centre.")
+                "Coordinates are mm on the top face, origin at the part centre. For turned/"
+                "axisymmetric parts (knobs, bushings, spools) set base_shape 'revolve' and make the "
+                "first feature a revolve with mode 'add' whose profile is the half cross-section.")
         lines.append("")
     lines.append("## materials\n" + ", ".join(f"`{k}` ({v['name']}, {v['density']} g/cm³)"
                                               for k, v in MATERIALS.items()))
@@ -174,10 +181,11 @@ need groove changes; adding mounting holes needs a bolt circle that fits between
 - Standard sizes: M2 clearance 2.4, M2.5 2.9, M3 3.4, M4 4.5, M5 5.5 mm; M3 tap drill 2.5 mm. \
 NEMA17 bolt square 31 mm, pilot Ø22 mm; NEMA23 47.14 mm, pilot Ø38.1 mm.
 - Use the `custom` template only when no specialised template fits and the part is a \
-prismatic block/cylinder/tube with holes, pockets, slots, bosses, fillets or chamfers. For \
+prismatic block/cylinder/tube or an axisymmetric (revolved) body with holes, pockets, slots, \
+bosses, revolved grooves, linear patterns, a shell, fillets or chamfers. For \
 custom, features_json must contain the COMPLETE feature list as a JSON array string; otherwise \
 use "".
-- If the request needs geometry FORGE cannot represent (threads, lofts, organic shapes, \
+- If the request needs geometry FORGE cannot represent (threads, lofts, sweeps, organic shapes, \
 sheet-metal bends, multi-part mechanisms beyond the templates), use action `unsupported` and \
 explain precisely what is missing and the closest supported alternative. Never pretend.
 - Use `clarify` only when a critical dimension is truly ambiguous; otherwise assume and list \
@@ -698,6 +706,15 @@ class RuleInterpreter:
             elif re.search(r"cylinder|disc|disk|puck|round", t) and "hole" not in t.split("cylinder")[0][-5:]:
                 if re.search(r"cylinder|disc|disk|puck", t):
                     setp("base_shape", "cylinder")
+            m = re.search(rf"(?:row|line) of (\w+)\s+{NUM}{UNIT}\s*holes?\s*(?:spaced|at|every)?\s*{NUM}{UNIT}", t)
+            n_row = (int(m.group(1)) if m.group(1).isdigit() else NUM_WORDS.get(m.group(1))) if m else None
+            if m and n_row and n_row >= 2:
+                n, d = n_row, _to_mm(float(m.group(2)), m.group(3))
+                pitch = _to_mm(float(m.group(4)), m.group(5))
+                feats.append({"op": "hole", "x": -pitch * (n - 1) / 2, "y": 0, "diameter": d, "depth": 0})
+                feats.append({"op": "linear_pattern", "target": len(feats), "count": n, "dx": pitch, "dy": 0})
+                assumptions.append("Hole row is centred on the part along X.")
+                t = t.replace(m.group(0), " ")
             m = re.search(rf"{NUM}{UNIT}\s*(?:through\s*)?(?:hole|bore)|(?:hole|bore)\s*(?:of)?\s*{NUM}{UNIT}", t)
             if m:
                 g = [x for x in m.groups() if x]
@@ -711,6 +728,16 @@ class RuleInterpreter:
                 kind = "chamfer" if "chamfer" in m.group(0) else "fillet"
                 edges = "vertical" if "vertical" in t else "top" if "top" in t else "all"
                 feats.append({"op": kind, "edges": edges, "size": size})
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"(?:hollow|shell)\w*\b(?:\s+\w+){{0,4}}?\s+{NUM}{UNIT}\s*(?:thick\s*)?walls?"
+                          rf"|{NUM}{UNIT}\s*(?:thick\s*)?walls?", t) if re.search(r"hollow|shell", t) else None
+            if m:
+                g = [x for x in m.groups() if x]
+                opening = "none" if re.search(r"closed|sealed", t) else "bottom" if "bottom" in t else "top"
+                feats.append({"op": "shell", "thickness": _to_mm(float(g[0]), g[1] if len(g) > 1 else None),
+                              "open": opening})
+                assumptions.append(f"Shell leaves the {opening} face open." if opening != "none"
+                                   else "Closed shell: the part has an internal void.")
                 t = t.replace(m.group(0), " ")
             updates["__features__"] = feats
 

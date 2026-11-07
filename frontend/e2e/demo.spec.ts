@@ -107,3 +107,18 @@ test("feature tree highlights the faces a feature created", async ({ page }) => 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByText("Created by feature:")).toBeVisible();
 });
+
+test("custom part: shell from plain language, measured wall, feature highlight", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a 60 x 40 x 20 mm block, hollow with 2 mm walls");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible();
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/Shell wall \(feature 1\)/)).toBeVisible();
+  // measured ray-cast wall agrees with the requested 2 mm shell
+  await expect(page.getByText("Min wall (ray-cast)").locator("..")).toContainText(/2\.0\d mm|1\.9\d mm/);
+  await page.getByRole("button", { name: "Features" }).click();
+  await page.locator('[data-feature="1. shell"]').click();
+  await expect(page.getByText(/^Feature:/)).toBeVisible();
+});

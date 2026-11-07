@@ -407,6 +407,8 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
 
     # Generic geometry-driven checks
     checks = [c.to_json() for c in rd.template.checks(rd.params)]
+    if getattr(rd.template, "supports_features", False):
+        checks += [c.to_json() for c in rd.template.checks_features(rd.params, rd.features)]
     if wt:
         status = "pass" if wt["min"] >= 1.2 else "warn" if wt["min"] >= 0.8 else "fail"
         checks.append({"id": "wall_raycast", "title": "Measured minimum wall (ray-cast)",

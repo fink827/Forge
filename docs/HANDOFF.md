@@ -18,24 +18,34 @@ gaps you find.
 
 ## Layout (repo root: `Slay Hacks/forge/`)
 - `backend/forge/`
-  - `templates/`: 8 parametric families (wheel, bracket, enclosure, gear, gear_pair, coupler,
-    plate, custom). Each has typed and bounded `Param`s, `validate`, `build`, `feature_tree`,
-    `checks` and `derived`.
+  - `templates/`: 10 parametric families (wheel, bracket, enclosure, gear, gear_pair, coupler,
+    plate, timing_pulley, bearing_housing, custom). Each has typed and bounded `Param`s,
+    `validate`, `build`, `feature_tree`, `checks` and `derived`. `build` records a `History`:
+    the solid after each named step, whose names must equal `FeatureNode` names. The engine
+    uses it for feature → face attribution, and a test enforces that every face maps to a node.
+    Assembly components without history set `Component.feature`.
+  - `templates/custom.py`: ops hole, circular/grid holes, pocket, slot, boss, revolve
+    (add/cut, partial angle, or the base body when `base_shape="revolve"`), linear_pattern
+    (repeats an earlier hole/pocket/slot/boss), shell, fillet and chamfer.
   - `spec.py`: DesignSpec plus resolve/validate.
-  - `engine.py`: build, single-pass BRepMesh tessellation, analysis (exact bbox, ray-cast
-    walls, print orientations), exports with re-import verification, HLR drawings.
+  - `engine.py`: build; single-pass BRepMesh tessellation with per-face `feature` tags
+    (`attribute_face`); analysis (exact bbox, ray-cast walls, print orientations); BOM rows
+    in the build result; exports with re-import verification; HLR drawings; `thumbnail_svg`.
   - `worker.py`: process pool with a hard timeout.
   - `ai.py`: Claude structured outputs with a validation-feedback repair loop, plus the
     offline `RuleInterpreter`.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
-  - `db.py` (SQLite) and `report.py` (PDF/BOM).
-- `backend/tests/`: 54 pytest tests (`.venv/bin/python -m pytest -q`).
+  - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
+    (PDF/BOM, including purchased hardware per template).
+- `backend/tests/`: 107 pytest tests (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 3 Playwright tests (`npm run test:e2e`), which passed 9/9 repeated.
+- `frontend/e2e/`: 7 Playwright tests (`npm run test:e2e`).
+- `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
+  `docs/screenshots/*.png` (9 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
 
@@ -57,7 +67,9 @@ gaps you find.
 - The backend has no auto-reload. Restart it after Python changes:
   `lsof -ti tcp:8000 | xargs kill`, then run `backend/run.sh` again.
 - Python 3.14 venv at `backend/.venv`. Docker is not installed.
-- The folder is not a git repository yet.
+- `forge/` is now a local git repo (branch `main`) with no remote. The original Create-Next-App
+  `frontend/.git`, which held a single scaffold commit, was moved out of the tree so the repo
+  isn't nested.
 
 ## Verified
 NL → CAD → conversational edit → measurements → verified exports through the HTTP API and the
@@ -79,12 +91,19 @@ working drawer.
    and an STL in a slicer.
 5. **Devpost personal sections and demo video.** The user records locally with their key.
 6. **Product gaps you could build next:**
-   - Clicking a feature-tree node highlights its parameters, not its faces; this would need
-     OCC face history.
-   - Custom parts have no revolve, loft, thread or linear pocket pattern.
+   - Threads, lofts, sweeps and helical gears are still unsupported (FORGE says so).
+   - Pulley grooves approximate the proprietary GT2/HTD curves. Pitch and OD are exact.
    - Workspace IDs are not real auth.
-   - The rate limiter is in-memory and trusts the first X-Forwarded-For hop.
-   - No project thumbnails.
+   - The rate limiter is in-memory per process. `FORGE_TRUSTED_PROXIES` (default 1) must
+     match the real proxy chain on the chosen host, which hasn't been verified on Vercel/Render.
+   - Feature highlight works per template step. Custom-part patterns highlight all instances
+     as one node; there is no per-instance selection.
+
+## Done in session 2 (2026-11-07)
+Devpost screenshots, feature → face highlight, custom revolve/linear pattern/shell, timing
+pulley and bearing housing templates, sidebar thumbnails, hardware in the BOM, and
+spoof-resistant rate-limit IPs. Each item is a separate local commit. The mobile layout
+(375×812) was re-checked after the thumbnails: no horizontal scroll, and the drawer rows fit.
 
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key
@@ -92,8 +111,10 @@ working drawer.
    traction grooves", and confirm replies say "Claude · claude-opus-5-5".
 2. Record the demo video with the key active: the steps above, plus Export → STEP and STL,
    then open the STL in a slicer on camera.
-3. Ask Claude to "set up git and push to GitHub". Pushing needs their account and approval.
-4. Fill in Devpost from `docs/DEVPOST.md` (bracketed parts, GitHub link, video link).
+3. Create a GitHub repo and push: `git remote add origin …` then `git push -u origin main`
+   (or ask Claude to do it). Local commits already exist.
+4. Fill in Devpost from `docs/DEVPOST.md` (bracketed parts, GitHub link, video link) and
+   upload the images in `docs/screenshots/` (order listed in DEVPOST.md).
 5. Optional: host a keyless live version per `docs/DEPLOY.md`.
 
 ## Definition of done (from the master prompt), current status

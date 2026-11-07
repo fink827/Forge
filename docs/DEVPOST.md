@@ -23,9 +23,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
   checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
   drawings and a BOM, and the editable JSON spec.
-- Eight parametric families: wheel, L-bracket, electronics enclosure, spur gear, gear-pair
-  assembly (correct centre distance and tooth phasing), shaft coupler, mounting plate, and a
-  generic feature-based part.
+- Ten parametric families: wheel, L-bracket, electronics enclosure, spur gear, gear-pair
+  assembly (correct centre distance and tooth phasing), shaft coupler, mounting plate,
+  timing-belt pulley (GT2/HTD, exact pitch and outside diameters), bearing housing (flange or
+  pillow block for ISO 625–6204 bearings), and a generic feature-based part. The generic part
+  supports revolves, linear patterns and shells.
+- A real feature tree: click a feature and its faces light up in 3D. FORGE traces every face
+  back through the build history with the kernel's own point classification, so nothing is
+  guessed from names.
 - Versioning with undo/redo, restore, and a ghost-overlay compare between versions.
 
 ## How we built it
@@ -41,8 +46,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   drawings; the standard involute contact-ratio formula for gear pairs.
 - **App:** FastAPI, a sandboxed CAD worker pool with hard timeouts, SQLite; Next.js 15,
   React Three Fiber, Zustand, Tailwind.
-- **Tests:** 54 automated tests, including the full demo flow through the HTTP API, hand-
-  calculated volumes, gear-mesh interference checks and the LLM repair loop.
+- **Tests:** 107 backend tests and 7 real-browser Playwright tests. They include the full demo
+  flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
+  housings), gear-mesh interference checks, feature → face attribution for every template and
+  the LLM repair loop.
 
 ## Challenges we ran into
 - Getting gears to *actually* mesh: the second gear must be rotated by 180° + 180°/z₂. Our
@@ -51,6 +58,9 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - Honest measurements: OpenCascade's default bounding box is padded by tolerance, so it
   reported 65.01 mm for a 65 mm wheel. We switched to the optimal bounding box.
 - Speed: meshing face by face took 1.5 s; meshing the solid once took 0.03 s.
+- Feature → face tracing first cost 3 s per build because it classified every face against
+  every snapshot. Reusing OCC's shared face identity as a fast path brought it to 20–230 ms with
+  identical results.
 - [Your own challenges]
 
 ## Accomplishments that we're proud of
@@ -63,12 +73,25 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 [Your reflections.]
 
 ## What's next
-Threads and helical gears, lofts and sweeps, multi-part mechanisms with motion, FEA through
+Threads and helical gears, exact belt tooth profiles, lofts and sweeps, multi-part mechanisms with motion, FEA through
 an open solver, and real user accounts.
 
 ## Built with
 python · fastapi · cadquery · opencascade · pydantic · anthropic-claude · numpy · reportlab ·
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
+
+## Image gallery
+Upload these from `docs/screenshots/` in this order. Regenerate them with `npm run screenshots` in
+`frontend/`.
+1. `01-landing.png`: the landing page and the prompt.
+2. `02-wheel-conversational-edit.png`: NL wheel → "20% wider + traction grooves", with a verified diff.
+3. `03-analysis-measured-vs-estimated.png`: measured/estimate/rule labels and ray-cast thin-wall markers.
+4. `04-make-drawings-print-orientation.png`: print-orientation ranking, filament estimate, HLR drawings.
+5. `05-version-compare.png`: a ghost overlay of v1 over v2 with volume/mass/size deltas.
+6. `06-gear-pair-assembly.png`: a meshing gear pair on a base plate, with contact ratio.
+7. `07-feature-tree-face-highlight.png`: the traction-groove feature's faces lit up.
+8. `08-timing-pulley.png`: a GT2 pulley from one sentence, with exact PD/OD and an honest profile note.
+9. `09-bearing-housing-thumbnails.png`: a pillow block for a 608, with kernel-drawn sidebar thumbnails.
 
 ## Try it
 - Code: [GitHub link]

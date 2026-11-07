@@ -61,6 +61,16 @@ test("02–05 wheel demo, analysis, drawings, compare", async ({ page }) => {
   for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(80); }
   await settle(page, 1500);
   await shot(page, "05-version-compare");
+
+  // Feature tree → faces: the traction-groove faces traced through the build history
+  await page.getByTitle("Close comparison").click();
+  await page.getByRole("button", { name: "Projects" }).click();
+  await page.getByRole("button", { name: "Features" }).click();
+  await page.locator('[data-feature="Traction grooves"]').click();
+  await expect(page.getByText(/^Feature:/)).toBeVisible();
+  await page.getByRole("button", { name: "Reset" }).click();
+  await settle(page, 1500);
+  await shot(page, "07-feature-tree-face-highlight");
 });
 
 test("06 gear pair assembly", async ({ page }) => {
@@ -71,4 +81,27 @@ test("06 gear pair assembly", async ({ page }) => {
   await expect(page.getByText("Contact ratio").first()).toBeVisible();
   await settle(page);
   await shot(page, "06-gear-pair-assembly");
+});
+
+test("08–09 timing pulley and bearing housing, with sidebar thumbnails", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible();
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText("Groove profile is approximate")).toBeVisible();
+  await settle(page);
+  await shot(page, "08-timing-pulley");
+
+  await page.getByRole("button", { name: "New Design" }).click();
+  const p2 = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await p2.fill("Design a pillow block for a 608 bearing with M5 mounting slots.");
+  await p2.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible();
+  await page.getByRole("button", { name: "Features" }).click();
+  await page.locator('[data-feature="Bearing pocket"]').click();
+  await expect(page.locator("aside img[data-thumb]")).toHaveCount(2);
+  await settle(page, 1500);
+  await shot(page, "09-bearing-housing-thumbnails");
 });

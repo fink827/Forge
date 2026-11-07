@@ -87,11 +87,14 @@ docker compose up --build               # http://localhost:3000
    re-imported and volume-compared; the STL is checked watertight and volume-matched.
 7. Open the STEP in FreeCAD/Fusion/Onshape and the STL in PrusaSlicer/Cura/Bambu Studio.
 
-Also try: *"Change the shaft hole to 6 mm"*, *"Add six evenly spaced mounting holes"*,
+Also try: *"Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set
+screws"*, *"Design a pillow block for a 608 bearing with M5 mounting slots"*, *"Make a 60 x 40 x
+20 mm block, hollow with 2 mm walls"*, clicking features in the **Features** tab, *"Change the shaft hole to 6 mm"*, *"Add six evenly spaced mounting holes"*,
 *"Round the outer edges"*, *"Print it without supports"*, the measure tool (M), section view,
 undo/redo (⌘Z), and restoring an old version from **Design History**.
 
-A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md).
+A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots are in
+[docs/screenshots/](docs/screenshots/).
 
 ## Templates (all parametric, all exportable)
 
@@ -104,7 +107,9 @@ A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md).
 | Shaft Coupler | two independent bores (any profile), set screws aimed at the D-flat, clamp slot, chamfers |
 | Mounting Plate | corner holes, grid or circular patterns, NEMA 17/23 presets, centre hole, countersinks |
 | Gear Pair (assembly) | pinion + gear at a = m(z₁+z₂)/2 with tooth phasing 180° + 180°/z₂ (tested for zero interference), base plate with shaft holes at the centre distance, ratio and contact-ratio analysis, hunting-tooth check |
-| Custom Part | box / cylinder / tube plus an ordered, validated feature list: hole, circular/grid hole patterns, pocket, slot, boss, fillet, chamfer |
+| Timing Belt Pulley | GT2 2 mm / HTD 3M / HTD 5M; exact pitch and outside diameters (PD = z·p/π, OD = PD − 2·PLD), round-bottom grooves with tapered flanks (an approximation of the proprietary profile, and labelled as one), flanges, hub, radial set screws, any bore |
+| Bearing Housing | ISO 625 … 6204 deep-groove bearings; round flange (bolt circle), square flange (4 corner bolts) or pillow block with tensioning slots; pocket = D + fit allowance; retaining lip sized to bear on the outer race only |
+| Custom Part | box / cylinder / tube / **revolved** base plus an ordered, validated feature list: hole, circular/grid hole patterns, pocket, slot, boss, **revolve (add or cut, partial angles)**, **linear pattern** (1D or 2D) of an earlier hole/pocket/slot/boss, **shell** (open top/bottom or closed), fillet, chamfer |
 
 ## Engineering intelligence — what is measured vs. estimated
 
@@ -123,6 +128,24 @@ Every check in the UI and PDF is tagged with what kind of result it is:
 
 FORGE does **not** run finite-element analysis and does **not** certify parts as safe.
 
+### Feature tree → faces
+
+Clicking a feature in the **Features** tab highlights the faces it created in the viewport, and
+the face inspector (select tool) shows "Created by feature: …". This is traced, not guessed:
+each template records the solid after every named feature step. Each face of the final solid is
+assigned to the latest step whose *preceding* solid does not contain it. The check first uses
+OCC face identity (booleans keep untouched faces as the same `TopoDS_Face`). If that fails, it
+classifies exact points sampled inside the face (UV centroids of its largest mesh triangles,
+evaluated on the surface) against the earlier solid with `BRepClass3d_SolidClassifier`. Tests
+check that, for example, a 6-hole pattern maps to exactly six Ø3.2 cylinders and a custom
+fillet maps to its four R3 faces.
+
+### Thumbnails
+
+Sidebar thumbnails for projects and saved components are the kernel's isometric hidden-line
+view (OCC HLR), simplified with Ramer–Douglas–Peucker and served as SVG. They are cached in
+SQLite by canonical spec hash and are private to the workspace.
+
 ## Reliability & security
 
 * LLM output is constrained by a strict JSON schema, then validated by Pydantic, typed and
@@ -137,21 +160,28 @@ FORGE does **not** run finite-element analysis and does **not** certify parts as
 * Public-hosting guards: an anonymous per-browser workspace ID (visitors can't see each
   other's projects), per-IP rate limits (`FORGE_RATE_AI`, `FORGE_RATE_CAD`), and a
   per-workspace project cap. Visitor API keys are validated for shape and never persisted.
+  The client IP is the hop appended by your outermost trusted proxy, counted from the right
+  of `X-Forwarded-For` (`FORGE_TRUSTED_PROXIES`, default 1). A client-supplied left-most
+  entry can't dodge the limit.
 
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 54 backend tests
+cd forge/backend && .venv/bin/python -m pytest -q    # 107 backend tests
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 3 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 7 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 ```
 
 The browser tests drive the real UI with a real backend and real WebGL rendering. They cover
 the full judge demo (NL wheel → edit → dimension overlay → params → analysis → HLR drawings →
-verified STEP/STL → undo), rejection and revert of an invalid parameter edit, and per-browser
-workspace privacy. They passed 9/9 with `--repeat-each=3`.
+verified STEP/STL → undo), rejection and revert of an invalid parameter edit, per-browser
+workspace privacy, and feature → face highlighting (verified by reading back WebGL pixels,
+plus the face → feature link). They also cover a shelled custom part from plain language with
+its measured wall, the pulley and bearing housing (including hardware in the in-app BOM), and
+thumbnails that follow the head version.
 
 The suite covers:
 
@@ -166,12 +196,23 @@ The suite covers:
 * the rule-based parser on the demo phrases;
 * public-hosting guards: workspace isolation, the visitor key reaching Claude while never
   touching the database, disabling BYOK, and per-IP rate limits;
-* gear-pair meshing: zero interference when phased, and interference when mis-phased.
+* gear-pair meshing: zero interference when phased, and interference when mis-phased;
+* feature → face attribution for every template;
+* exact volumes for revolve (incl. partial), revolve-cut grooves, pocket and 2D hole patterns,
+  and open/closed shells, plus validation of bad profiles, overlapping or out-of-bounds patterns
+  and over-thick shells;
+* pulley OD per belt standard (GT2/HTD3M/HTD5M), groove count, axial stack; exact flange-housing
+  volumes for three bearings; pillow-block axis height from the B-rep; parser phrases;
+* thumbnails (fitted SVG, spec-hash cache, workspace isolation) and spoof-resistant client IPs.
 
 ## Feature status
 
 **Complete and tested**
-- NL → validated spec → OpenCascade B-rep for 7 part families, including 2-part assemblies.
+- NL → validated spec → OpenCascade B-rep for 9 part families plus the feature-based custom
+  part, including 2-part and 3-part assemblies.
+- Feature tree → 3D face highlight (and face → feature), traced through the build history.
+- Custom-part revolve, linear pattern and shell; timing-belt pulley and bearing housing.
+- Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.
 - Direct parameter editing (mm/in display), material selection, feature tree.
 - Immutable version history with undo/redo/restore, plus **version compare** (a blue ghost
@@ -199,5 +240,7 @@ The suite covers:
 
 **Not supported (FORGE says so instead of faking it)**
 - Threads, lofts and sweeps, freeform/organic surfaces, sheet-metal unfolding, helical gears.
+- Exact proprietary timing-belt tooth profiles (FORGE's pulley grooves are an approximation;
+  pitch and OD are exact).
 - Multi-part mechanisms beyond the built-in assemblies.
 - FEA or any safety certification.

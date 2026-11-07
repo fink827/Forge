@@ -59,9 +59,16 @@ Put Caddy or nginx in front for HTTPS. Visitor keys must only ever travel over H
 - Limitation: workspace IDs are not authentication. Anyone who copies another browser's ID
   could read that workspace. That's fine for a demo, but add real auth before storing anything
   sensitive.
-- Limitation: the rate limiter trusts the first `X-Forwarded-For` hop and keeps its counts in
-  process memory, so it resets on restart and isn't shared across replicas. Put a CDN/WAF rate
-  limit in front for anything bigger than a hackathon demo.
+- Client IP for rate limiting: `FORGE_TRUSTED_PROXIES` is the number of reverse proxies in
+  front of the backend that **append** to `X-Forwarded-For`. The backend uses that many hops
+  from the right, so client-supplied entries to the left are ignored. The default is 1, which
+  suits Caddy/nginx → Next → backend. Next.js itself only *sets* the header when it's missing,
+  so never expose Next directly without a proxy if you rely on the limits. For Vercel →
+  Render, the right value depends on the hops those platforms add. This wasn't verified
+  here. Check `client_ip` by logging once, then set it (often 2).
+- Limitation: rate-limit counts live in process memory, so they reset on restart and aren't
+  shared across replicas. Put a CDN/WAF rate limit in front for anything bigger than a
+  hackathon demo.
 
 ## Verifying a deployment
 

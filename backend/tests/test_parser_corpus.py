@@ -1,0 +1,158 @@
+"""Offline (no-key) parser regression corpus: realistic create and edit prompts.
+
+Each case lists only the fields the prompt states; everything else must stay at its default.
+Every accepted result must also pass full spec validation.
+"""
+import json
+
+import pytest
+
+from forge.ai import RuleInterpreter
+from forge.spec import default_spec, resolve
+
+R = RuleInterpreter()
+
+CREATE = [
+    ("I need a wheel for a robot, 80mm across and 20 mm thick, 5mm hex shaft", "wheel",
+     {"diameter": 80, "width": 20, "bore_type": "hex", "bore_diameter": 5}),
+    ("Make a 3 inch wheel with a 1/4 inch bore", "wheel", {"diameter": 76.2, "bore_diameter": 6.35}),
+    ("wheel 100mm diameter 25mm wide with 6 lightening holes and a TPU tire", "wheel",
+     {"diameter": 100, "width": 25, "lightening_holes": 6, "include_tire": True}),
+    ("Design a caster wheel, 50 mm, 8 mm round bore, PETG", "wheel",
+     {"diameter": 50, "bore_type": "round", "bore_diameter": 8}),
+    ("Make a 72mm wheel in aluminium", "wheel", {"diameter": 72}),
+    ("Make a spur gear with 30 teeth, module 1.5, 8mm bore", "spur_gear",
+     {"teeth": 30, "module": 1.5, "bore_diameter": 8}),
+    ("Create a 20 tooth gear, mod 2, 10 mm face width, 6 mm D shaft", "spur_gear",
+     {"teeth": 20, "module": 2, "face_width": 10, "bore_diameter": 6, "bore_type": "d_shaft"}),
+    ("Make a gear with 40 teeth and a hub", "spur_gear", {"teeth": 40, "hub_diameter": 16}),
+    ("Design a 3:1 gear pair on a base plate", "gear_pair", {"gear_teeth": 54, "base_plate": True}),
+    ("Make an L bracket 50 x 40 x 20 mm, 4mm thick, with M4 holes and a gusset", "bracket",
+     {"base_length": 50, "upright_height": 40, "width": 20, "thickness": 4, "hole_diameter": 4.5, "gusset": True}),
+    ("I want a corner bracket 60mm by 60mm with slotted holes", "bracket",
+     {"base_length": 60, "upright_height": 60, "slotted_holes": True}),
+    ("Create a shelf bracket with 2 holes on each leg, M5", "bracket",
+     {"base_holes": 2, "upright_holes": 2, "hole_diameter": 5.5}),
+    ("Design an electronics enclosure 100 x 60 x 40 mm with a lid, 2 mm walls and vent slots", "enclosure",
+     {"length": 100, "width": 60, "height": 40, "lid": True, "wall": 2, "vent_slots": 8}),
+    ("Make a project box for an Arduino Uno, 80x60x30mm, with a USB opening", "enclosure",
+     {"length": 80, "width": 60, "height": 30, "cable_hole_diameter": 12}),
+    ("box 120 x 80 x 50 with screw bosses for M3 and 10 vent slots", "enclosure",
+     {"length": 120, "width": 80, "height": 50, "bosses": True, "screw_hole_diameter": 2.5, "vent_slots": 10}),
+    ("Make a 5mm to 8mm shaft coupler with set screws", "shaft_coupler", {"bore_a_diameter": 5, "bore_b_diameter": 8}),
+    ("Design a flexible coupling for a 6 mm motor shaft and an 8 mm lead screw", "shaft_coupler",
+     {"bore_a_diameter": 6, "bore_b_diameter": 8}),
+    ("Create a clamp-style coupler 5 mm to 5 mm, 25 mm long", "shaft_coupler",
+     {"bore_a_diameter": 5, "bore_b_diameter": 5, "clamp_slot": True, "length": 25}),
+    ("Make a NEMA 17 motor mount plate, 5 mm thick", "mounting_plate",
+     {"pattern": "grid", "grid_spacing_x": 31, "center_hole_diameter": 22.5, "thickness": 5}),
+    ("Design a 100 x 100 x 4 mm mounting plate with M4 corner holes and countersinks", "mounting_plate",
+     {"length": 100, "width": 100, "thickness": 4, "countersink": True, "corner_hole_diameter": 4.5}),
+    ("plate with 6 holes on a bolt circle and a 22 mm center hole", "mounting_plate",
+     {"pattern": "circular", "circle_count": 6, "center_hole_diameter": 22}),
+    ("Make a 60 tooth GT2 pulley with an 8mm bore", "timing_pulley", {"profile": "gt2", "teeth": 60, "bore_diameter": 8}),
+    ("HTD 5M pulley, 24 teeth, 15mm belt, 12 mm bore, no flanges", "timing_pulley",
+     {"profile": "htd5m", "teeth": 24, "belt_width": 15, "bore_diameter": 12, "flanges": False}),
+    ("Make a GT2 idler pulley with 16 teeth for a 9 mm belt and a 5 mm bore", "timing_pulley",
+     {"teeth": 16, "belt_width": 9, "bore_diameter": 5}),
+    ("Design a bearing holder for a 6201 bearing with a square flange and M5 bolts", "bearing_housing",
+     {"bearing": "6201", "style": "flange_square", "bolt_diameter": 5.5}),
+    ("Make a flange bearing housing for a 608, 4 bolts M4", "bearing_housing",
+     {"bearing": "608", "style": "flange_round", "bolt_count": 4, "bolt_diameter": 4.5}),
+    ("pillow block bearing 6204 with M6 holes", "bearing_housing", {"bearing": "6204", "style": "pillow_block"}),
+    ("Make a standoff 8mm diameter 20mm tall with a 3mm hole", "custom",
+     {"base_shape": "cylinder", "diameter": 8, "height": 20}),
+    ("Make a spacer tube 12 mm OD, 6 mm ID, 15 mm long", "custom",
+     {"base_shape": "tube", "diameter": 12, "inner_diameter": 6, "height": 15}),
+    ("Design a washer 20 mm OD with an 8.4 mm hole, 2 mm thick", "custom",
+     {"base_shape": "cylinder", "diameter": 20, "height": 2}),
+    ("Make a 100 x 20 x 5 mm bar with a row of 6 M3 holes 15 mm apart", "custom",
+     {"length": 100, "width": 20, "height": 5}),
+]
+
+
+@pytest.mark.parametrize("prompt,tid,expect", CREATE, ids=[c[0][:40] for c in CREATE])
+def test_create_corpus(prompt, tid, expect):
+    res = R.interpret(prompt, None)
+    a = res.action
+    assert (a.action, a.template) == ("create", tid), a.explanation
+    got = {u.name: u.value for u in a.param_updates}
+    for k, v in expect.items():
+        assert got.get(k) == (pytest.approx(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v), (k, got)
+    assert not res.errors and res.spec and resolve(res.spec).ok
+
+
+def test_create_features():
+    a = R.interpret("Make a 100 x 20 x 5 mm bar with a row of 6 M3 holes 15 mm apart", None).action
+    assert json.loads(a.features_json) == [
+        {"op": "hole", "x": -37.5, "y": 0, "diameter": 3.4, "depth": 0},
+        {"op": "linear_pattern", "target": 1, "count": 6, "dx": 15.0, "dy": 0}]
+    a = R.interpret("Design a washer 20 mm OD with an 8.4 mm hole, 2 mm thick", None).action
+    assert json.loads(a.features_json) == [{"op": "hole", "x": 0, "y": 0, "diameter": 8.4, "depth": 0}]
+
+
+EDIT = [
+    ("wheel", "make it 10 mm bigger", {"diameter": 75}),
+    ("wheel", "double the width", {"width": 30}),
+    ("wheel", "scale it up by 50%", {"diameter": 97.5}),
+    ("wheel", "make the hub bigger", {"hub_diameter": 17.5}),
+    ("wheel", "use a 6mm D shaft", {"bore_diameter": 6}),
+    ("wheel", "add 4 M3 mounting holes", {"mounting_holes": 4}),
+    ("wheel", "get rid of the tire groove", {"tire_groove": False}),
+    ("spur_gear", "add 10 more teeth", {"teeth": 34}),
+    ("spur_gear", "two fewer teeth", {"teeth": 22}),
+    ("enclosure", "add a 6 mm cable hole", {"cable_hole_diameter": 6}),
+    ("enclosure", "make it 20 mm taller", {"height": 55}),
+    ("timing_pulley", "use an HTD 3M belt", {"profile": "htd3m"}),
+    ("timing_pulley", "remove the flanges", {"flanges": False}),
+    ("bearing_housing", "thicker walls", {"wall": 5}),
+    ("bracket", "3 holes on each leg", {"base_holes": 3, "upright_holes": 3}),
+    ("shaft_coupler", "change the second bore to 10 mm", {"bore_b_diameter": 10}),
+    ("gear_pair", "use a 20 tooth pinion", {"pinion_teeth": 20}),
+    ("gear_pair", "make the ratio 4:1", {"gear_teeth": 72}),
+]
+
+
+@pytest.mark.parametrize("tid,prompt,expect", EDIT, ids=[f"{c[0]}:{c[1]}" for c in EDIT])
+def test_edit_corpus(tid, prompt, expect):
+    cur = default_spec(tid)
+    res = R.interpret(prompt, cur)
+    a = res.action
+    assert (a.action, a.template) == ("modify", tid), a.explanation
+    changed = {c["param"]: c["to"] for c in res.changes}
+    for k, v in expect.items():
+        assert changed.get(k) == (pytest.approx(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v), (k, changed)
+    # nothing the user didn't ask for (wheel mounting holes may also place a bolt circle)
+    assert set(changed) - set(expect) <= {"mounting_hole_diameter", "mounting_hole_pcd", "tire_groove"}, changed
+
+
+def test_edit_negation_and_no_change():
+    cur = default_spec("enclosure")
+    cur["params"]["vent_slots"] = 6
+    res = R.interpret("remove the vents", cur)
+    assert [(c["param"], c["to"]) for c in res.changes] == [("vent_slots", 0)]
+    res = R.interpret("add a lid", default_spec("enclosure"))
+    assert res.changes == [] and "already on" in res.action.explanation
+
+
+def test_edit_does_not_switch_part_type():
+    res = R.interpret("add a base plate", {**default_spec("gear_pair"), "params": {**default_spec("gear_pair")["params"], "base_plate": False}})
+    assert res.action.template == "gear_pair" and res.changes[0]["param"] == "base_plate"
+    res = R.interpret("now design a bracket", default_spec("wheel"))
+    assert (res.action.action, res.action.template) == ("create", "bracket")
+
+
+def test_custom_feature_edits_with_positions():
+    cur = default_spec("custom")
+    res = R.interpret("add a 4 mm hole at x=10 y=-5", cur)
+    assert json.loads(res.action.features_json) == [{"op": "hole", "x": 10.0, "y": -5.0, "diameter": 4.0, "depth": 0}]
+    assert "Ø4 mm through hole at (10, -5)" in res.action.explanation
+    res = R.interpret("add a 10 x 10 mm pocket 3 mm deep", cur)
+    assert json.loads(res.action.features_json) == [
+        {"op": "pocket", "x": 0, "y": 0, "length": 10.0, "width": 10.0, "depth": 3.0}]
+    assert not any(c["param"] in ("length", "width") for c in res.changes)
+
+
+def test_unsupported_stays_honest():
+    for p in ("Make me a phone stand", "Design a knob"):
+        assert R.interpret(p, None).action.action == "unsupported"

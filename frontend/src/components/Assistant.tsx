@@ -1,0 +1,166 @@
+"use client";
+import { AlertTriangle, ArrowUp, Bot, Cpu, Info, Loader2, Sparkles, User } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
+import { useForge } from "@/lib/store";
+import ApiKeySettings from "./ApiKeySettings";
+import type { Change, Message, ParamValue } from "@/lib/types";
+
+const SUGGEST: Record<string, string[]> = {
+  wheel: ["Make the wheel 20% wider", "Add traction grooves", "Change the shaft hole to 6 mm", "Add six evenly spaced mounting holes", "Round the outer edges", "Print it without supports"],
+  bracket: ["Make the bracket thicker", "Add a gusset", "Use M5 holes", "Add slotted holes"],
+  enclosure: ["Add ventilation slots", "Add a USB port", "Make it 10 mm taller", "Use 2.5 mm walls"],
+  spur_gear: ["Use 32 teeth", "Add a hub", "Make it module 2", "Add lightening holes"],
+  shaft_coupler: ["Add a clamp slot", "Use two set screws per side", "Make it 30 mm long"],
+  mounting_plate: ["Add countersinks", "Make it 6 mm thick", "Add a NEMA 17 pattern"],
+  gear_pair: ["Make it a 4:1 ratio", "Use module 2", "Remove the base plate", "Use a 6 mm D-shaft on the pinion"],
+  custom: ["Add a 2 mm chamfer", "Make it 30 mm tall"],
+};
+
+function fmtVal(v: ParamValue | null | undefined) {
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(+v.toFixed(3));
+  if (typeof v === "boolean") return v ? "on" : "off";
+  return String(v ?? "—").replace(/_/g, " ");
+}
+
+function ChangeChips({ changes }: { changes: Change[] }) {
+  if (!changes.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {changes.map((c) => (
+        <span key={c.param} className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300 ring-1 ring-white/[0.07]">
+          <span className="text-slate-500">{c.label}</span>
+          {c.from !== null && c.from !== undefined && <span className="text-slate-500 line-through decoration-slate-600">{fmtVal(c.from)}</span>}
+          <span className="text-[#ff9a66]">{fmtVal(c.to)}</span>{c.unit ? <span className="text-slate-500">{c.unit}</span> : null}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Bubble({ m }: { m: Message }) {
+  const versions = useForge((s) => s.project?.versions || []);
+  const v = m.version_id ? versions.find((x) => x.id === m.version_id) : null;
+  if (m.role === "system") {
+    return (
+      <div className="flex items-start gap-2 px-1 text-[11.5px] text-slate-500">
+        <Info size={12} className="mt-0.5 shrink-0" /><div>{m.content}{v && <span className="ml-1 font-mono text-slate-600">→ v{v.number}</span>}
+        {m.meta?.changes && <ChangeChips changes={m.meta.changes} />}</div>
+      </div>
+    );
+  }
+  const user = m.role === "user";
+  const meta = m.meta;
+  return (
+    <div className={clsx("flex gap-2.5", user && "flex-row-reverse")}>
+      <div className={clsx("grid h-6 w-6 shrink-0 place-items-center rounded-md", user ? "bg-white/10 text-slate-300" : "bg-[#ff6b2c]/15 text-[#ff8a50]")}>
+        {user ? <User size={13} /> : <Bot size={13} />}
+      </div>
+      <div className={clsx("max-w-[85%] rounded-xl px-3 py-2 text-[12.5px] leading-relaxed",
+        user ? "bg-white/[0.07] text-slate-100" : "bg-[#151a20] text-slate-200 ring-1 ring-white/[0.06]", m.pending && "opacity-70")}>
+        <div className="whitespace-pre-wrap">{m.content}</div>
+        {meta?.changes && <ChangeChips changes={meta.changes} />}
+        {!!meta?.assumptions?.length && (
+          <ul className="mt-2 space-y-0.5 text-[11px] text-slate-400">
+            {meta.assumptions.map((a, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-600">•</span>{a}</li>)}
+          </ul>
+        )}
+        {!!meta?.errors?.length && (
+          <ul className="mt-2 space-y-1 rounded-lg bg-red-500/[0.08] p-2 text-[11px] text-red-300 ring-1 ring-red-500/20">
+            {meta.errors.map((a, i) => <li key={i} className="flex gap-1.5"><AlertTriangle size={11} className="mt-0.5 shrink-0" />{a}</li>)}
+          </ul>
+        )}
+        {!!meta?.warnings?.length && (
+          <ul className="mt-2 space-y-0.5 text-[11px] text-amber-300/90">
+            {meta.warnings.map((a, i) => <li key={i}>⚠ {a}</li>)}
+          </ul>
+        )}
+        {!user && meta && (
+          <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500">
+            <span className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5">
+              {meta.engine === "llm" ? <Sparkles size={9} /> : <Cpu size={9} />}
+              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine}
+            </span>
+            {meta.action && <span className="uppercase tracking-wide">{meta.action}</span>}
+            {(meta.attempts || 1) > 1 && <span>{meta.attempts} attempts (validated repair)</span>}
+            {v && <span className="ml-auto font-mono">→ v{v.number}</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PromptBox({ autoFocus, large }: { autoFocus?: boolean; large?: boolean }) {
+  const [text, setText] = useState("");
+  const { sendMessage, busy, build } = useForge();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
+  const submit = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setText("");
+    await sendMessage(t);
+  };
+  return (
+    <div className={clsx("relative rounded-xl bg-[#12161b] ring-1 ring-white/10 transition focus-within:ring-[#ff6b2c]/50", large && "shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]")}>
+      <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} rows={large ? 3 : 2}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
+        placeholder={build ? "Describe a change… e.g. “make it 20% wider and add traction grooves”" : "Describe a part with dimensions, e.g. “a 65 mm wheel, 15 mm wide, 4 mm D-shaft…”"}
+        className={clsx("block w-full resize-none bg-transparent px-3.5 pt-3 pb-10 text-slate-100 outline-none placeholder:text-slate-600", large ? "text-[14px]" : "text-[12.5px]")} />
+      <div className="absolute inset-x-2 bottom-2 flex items-center">
+        <span className="px-1.5 text-[10.5px] text-slate-600">Enter to send · Shift+Enter for newline</span>
+        <button onClick={submit} disabled={!text.trim() || !!busy}
+          className="ml-auto grid h-7 w-7 place-items-center rounded-lg bg-[#ff6b2c] text-black transition hover:bg-[#ff7d45] disabled:bg-white/10 disabled:text-slate-500">
+          {busy?.kind === "chat" ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function Assistant() {
+  const { project, build, busy, sendMessage, health, userKey } = useForge();
+  const end = useRef<HTMLDivElement>(null);
+  const msgs = project?.messages || [];
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs.length, busy]);
+  const sugg = build ? SUGGEST[build.spec.template] || [] : [];
+  return (
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
+        {msgs.length === 0 && (
+          <div className="rounded-xl border border-dashed border-white/10 p-4 text-[12px] text-slate-400">
+            <div className="mb-1 font-medium text-slate-200">Engineering assistant</div>
+            Describe a part or a change in plain language. I translate it into a validated parametric spec — the
+            geometry itself is always built by the OpenCascade kernel, never invented.
+            <div className="mt-2 text-[11px] text-slate-500">
+              Interpreter: {userKey ? `Claude (${health?.llm.model}, your key)` : health?.llm.configured ? `Claude (${health.llm.model})` : "offline rule-based parser"}
+            </div>
+            {!userKey && !health?.llm.configured && health?.llm.byok && (
+              <div className="mt-3 border-t border-white/[0.06] pt-3">
+                <div className="mb-1.5 text-[11.5px] text-slate-300">Use Claude with your own Anthropic key (optional)</div>
+                <ApiKeySettings compact />
+              </div>
+            )}
+          </div>
+        )}
+        {msgs.map((m) => <Bubble key={m.id} m={m} />)}
+        {busy?.kind === "chat" && (
+          <div className="flex items-center gap-2 pl-8 text-[11.5px] text-slate-500"><Loader2 size={12} className="animate-spin text-[#ff6b2c]" />{busy.label}…</div>
+        )}
+        <div ref={end} />
+      </div>
+      <div className="border-t border-white/[0.06] p-3">
+        {sugg.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1">
+            {sugg.slice(0, 6).map((s) => (
+              <button key={s} disabled={!!busy} onClick={() => sendMessage(s)}
+                className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-400 ring-1 ring-white/[0.07] hover:bg-white/[0.08] hover:text-slate-200 disabled:opacity-40">{s}</button>
+            ))}
+          </div>
+        )}
+        <PromptBox />
+      </div>
+    </div>
+  );
+}

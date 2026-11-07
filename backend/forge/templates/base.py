@@ -1,0 +1,229 @@
+"""Template framework: every parametric part is a Template with typed, bounded parameters.
+
+Geometry is produced only by deterministic CadQuery/OpenCascade code in each template's
+`build` method. AI layers may only choose a template and parameter values; they can never
+inject geometry code.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Literal
+
+import cadquery as cq
+
+ParamKind = Literal["float", "int", "bool", "enum"]
+
+
+@dataclass(frozen=True)
+class Param:
+    name: str
+    label: str
+    kind: ParamKind
+    default: Any
+    min: float | None = None
+    max: float | None = None
+    unit: str = ""
+    group: str = "General"
+    description: str = ""
+    options: tuple[str, ...] = ()
+    aliases: tuple[str, ...] = ()  # natural-language synonyms for the rule-based parser
+
+    def coerce(self, value: Any) -> Any:
+        """Coerce + bound-check a value. Raises ValueError with a human message."""
+        if self.kind == "bool":
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, (int, float)):
+                return bool(value)
+            if isinstance(value, str) and value.lower() in ("true", "yes", "on", "1"):
+                return True
+            if isinstance(value, str) and value.lower() in ("false", "no", "off", "0"):
+                return False
+            raise ValueError(f"{self.label} must be true/false")
+        if self.kind == "enum":
+            v = str(value).strip().lower().replace(" ", "_").replace("-", "_")
+            if v not in self.options:
+                raise ValueError(f"{self.label} must be one of {', '.join(self.options)}")
+            return v
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{self.label} must be a number") from None
+        if num != num or num in (float("inf"), float("-inf")):
+            raise ValueError(f"{self.label} must be finite")
+        if self.kind == "int":
+            if abs(num - round(num)) > 1e-9:
+                raise ValueError(f"{self.label} must be a whole number")
+            num = int(round(num))
+        if self.min is not None and num < self.min:
+            raise ValueError(f"{self.label} must be ≥ {self.min:g} {self.unit}".strip())
+        if self.max is not None and num > self.max:
+            raise ValueError(f"{self.label} must be ≤ {self.max:g} {self.unit}".strip())
+        return num
+
+    def to_json(self) -> dict:
+        return {
+            "name": self.name,
+            "label": self.label,
+            "kind": self.kind,
+            "default": self.default,
+            "min": self.min,
+            "max": self.max,
+            "unit": self.unit,
+            "group": self.group,
+            "description": self.description,
+            "options": list(self.options),
+        }
+
+
+@dataclass
+class Check:
+    """A parametric engineering check. `kind` distinguishes verified geometry from estimates."""
+
+    id: str
+    title: str
+    status: Literal["pass", "warn", "fail", "info"]
+    detail: str
+    formula: str = ""
+    kind: Literal["geometric", "estimate", "rule"] = "rule"
+
+    def to_json(self) -> dict:
+        return self.__dict__.copy()
+
+
+@dataclass
+class FeatureNode:
+    name: str
+    type: str
+    detail: str = ""
+    params: list[str] = field(default_factory=list)
+    enabled: bool = True
+
+    def to_json(self) -> dict:
+        return self.__dict__.copy()
+
+
+@dataclass
+class Component:
+    name: str
+    shape: cq.Shape
+    material: str | None = None  # None → use design material
+    quantity: int = 1
+
+
+class Template:
+    id: str = ""
+    name: str = ""
+    description: str = ""
+    category: str = ""
+    keywords: tuple[str, ...] = ()
+    default_material: str = "pla"
+    params: tuple[Param, ...] = ()
+    example_prompt: str = ""
+
+    # ---- parameter handling -------------------------------------------------
+    def param(self, name: str) -> Param:
+        for p in self.params:
+            if p.name == name:
+                return p
+        raise KeyError(name)
+
+    def defaults(self) -> dict[str, Any]:
+        return {p.name: p.default for p in self.params}
+
+    def resolve(self, values: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        """Merge values onto defaults, coerce, bound check and cross-validate."""
+        errors: list[str] = []
+        out = self.defaults()
+        known = {p.name for p in self.params}
+        for k, v in (values or {}).items():
+            if k not in known:
+                errors.append(f"Unknown parameter '{k}' for {self.name}")
+                continue
+            try:
+                out[k] = self.param(k).coerce(v)
+            except ValueError as e:
+                errors.append(str(e))
+        if not errors:
+            errors.extend(self.validate(out))
+        return out, errors
+
+    # ---- to implement --------------------------------------------------------
+    def validate(self, p: dict[str, Any]) -> list[str]:
+        return []
+
+    def build(self, p: dict[str, Any]) -> list[Component]:
+        raise NotImplementedError
+
+    def feature_tree(self, p: dict[str, Any]) -> list[FeatureNode]:
+        return []
+
+    def checks(self, p: dict[str, Any]) -> list[Check]:
+        return []
+
+    def derived(self, p: dict[str, Any]) -> dict[str, Any]:
+        """Template-specific derived engineering values (e.g. gear pitch diameter)."""
+        return {}
+
+    def to_json(self) -> dict:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "category": self.category,
+            "default_material": self.default_material,
+            "example_prompt": self.example_prompt,
+            "params": [p.to_json() for p in self.params],
+        }
+
+
+# --------------------------------------------------------------------------------------
+# Shared geometry helpers
+# --------------------------------------------------------------------------------------
+
+def bore_profile(wp: cq.Workplane, kind: str, diameter: float, flat_depth: float,
+                 key_width: float = 0.0) -> cq.Workplane:
+    """Return a 2D closed wire on `wp` for a shaft bore (round, D-shaft, double-D, hex)."""
+    r = diameter / 2.0
+    if kind == "round":
+        return wp.circle(r)
+    if kind == "hex":
+        # `diameter` is the across-flats size for hex shafts
+        return wp.polygon(6, diameter * 2.0 / (3 ** 0.5))  # circumscribed dia
+    if kind in ("d_shaft", "double_d"):
+        import math
+
+        c = r - flat_depth  # flat distance from centre
+        half = math.sqrt(max(r * r - c * c, 1e-9))
+        if kind == "d_shaft":
+            # arc from (half, c) round the bottom to (-half, c), flat across top
+            return (
+                wp.moveTo(-half, c)
+                .lineTo(half, c)
+                .threePointArc((0, -r), (-half, c))
+                .close()
+            )
+        return (
+            wp.moveTo(-half, c)
+            .lineTo(half, c)
+            .threePointArc((r, 0), (half, -c))
+            .lineTo(-half, -c)
+            .threePointArc((-r, 0), (-half, c))
+            .close()
+        )
+    raise ValueError(f"Unsupported bore type {kind}")
+
+
+def safe_fillet(wp: cq.Workplane, selector: str, radius: float) -> cq.Workplane:
+    if radius <= 0:
+        return wp
+    return wp.edges(selector).fillet(radius)
+
+
+def safe_chamfer(wp: cq.Workplane, selector: str, size: float) -> cq.Workplane:
+    if size <= 0:
+        return wp
+    return wp.edges(selector).chamfer(size)
+
+
+BuildFn = Callable[[dict[str, Any]], list[Component]]

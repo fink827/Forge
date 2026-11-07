@@ -1,0 +1,239 @@
+"""PDF engineering summary + CSV bill of materials, generated from real build data."""
+from __future__ import annotations
+
+import csv
+import io
+import time
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+
+from .templates import TEMPLATES
+
+INK = colors.HexColor("#111827")
+MUTED = colors.HexColor("#6b7280")
+ACCENT = colors.HexColor("#ea580c")
+LINE = colors.HexColor("#e5e7eb")
+STATUS = {"pass": colors.HexColor("#16a34a"), "warn": colors.HexColor("#d97706"),
+          "fail": colors.HexColor("#dc2626"), "info": colors.HexColor("#2563eb")}
+
+
+def bom_rows(build: dict) -> list[dict]:
+    rows = []
+    for i, c in enumerate(build["analysis"]["components"], 1):
+        rows.append({
+            "item": i, "part": c["name"], "qty": c["quantity"], "material": c["material_name"],
+            "volume_cm3": round(c["volume_mm3"] / 1000, 3), "mass_g": round(c["mass_g"], 2),
+            "size_mm": " x ".join(f"{s:.2f}" for s in c["bbox"]["size"]),
+            "process": "3D print" if c["material"] in ("pla", "petg", "abs", "asa", "nylon", "tpu", "pc")
+            else "CNC machine",
+        })
+    spec = build["spec"]
+    tpl = TEMPLATES[spec["template"]]
+    p = spec["params"]
+    # purchased hardware implied by the design
+    hw = []
+    if spec["template"] == "enclosure" and p.get("bosses") and p.get("lid"):
+        hw.append(("Self-tapping screw for Ø%.1f pilot" % p["screw_hole_diameter"], 4))
+    if spec["template"] == "shaft_coupler" and p.get("set_screws"):
+        hw.append(("Set screw (tap Ø%.1f)" % p["set_screw_diameter"], 2 * p["set_screws"]))
+    if spec["template"] == "wheel" and p.get("mounting_holes"):
+        hw.append(("Screw for Ø%.1f mounting hole" % p["mounting_hole_diameter"], p["mounting_holes"]))
+    if spec["template"] == "wheel" and p.get("tire_groove") and not p.get("include_tire"):
+        hw.append(("Rubber tire / O-ring, ID ≈ %.1f mm, cross-section ≈ %.1f mm" %
+                   (p["diameter"] - 2 * p["tire_groove_depth"], p["tire_groove_width"]), 1))
+    for j, (name, qty) in enumerate(hw, len(rows) + 1):
+        rows.append({"item": j, "part": name, "qty": qty, "material": "purchased", "volume_cm3": "",
+                     "mass_g": "", "size_mm": "", "process": "buy"})
+    _ = tpl
+    return rows
+
+
+def bom_csv(build: dict) -> bytes:
+    buf = io.StringIO()
+    rows = bom_rows(build)
+    w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+    w.writeheader()
+    w.writerows(rows)
+    return buf.getvalue().encode()
+
+
+def _view(c: canvas.Canvas, view: dict, x: float, y: float, w: float, h: float) -> None:
+    c.setStrokeColor(LINE)
+    c.rect(x, y, w, h)
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 7)
+    c.drawString(x + 4, y + h - 10, view["label"].upper())
+    x0, y0, x1, y1 = view["bounds"]
+    bw, bh = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+    s = min((w - 16) / bw, (h - 22) / bh)
+    ox = x + (w - bw * s) / 2 - x0 * s
+    oy = y + (h - 12 - bh * s) / 2 - y0 * s
+    for lines, col, dash, lw in ((view["hidden"], colors.HexColor("#9ca3af"), (2, 2), 0.35),
+                                 (view["visible"], INK, None, 0.6)):
+        c.setStrokeColor(col)
+        c.setLineWidth(lw)
+        c.setDash(*dash) if dash else c.setDash()
+        for pl in lines:
+            p = c.beginPath()
+            p.moveTo(ox + pl[0][0] * s, oy + pl[0][1] * s)
+            for px, py in pl[1:]:
+                p.lineTo(ox + px * s, oy + py * s)
+            c.drawPath(p)
+    c.setDash()
+
+
+def pdf_report(build: dict, views: dict, project_name: str = "", version: int | None = None) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    spec, a = build["spec"], build["analysis"]
+    tpl = TEMPLATES[spec["template"]]
+    M = 16 * mm
+
+    def header(title: str):
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 15)
+        c.drawString(M, H - M, "FORGE")
+        c.setFillColor(ACCENT)
+        c.circle(M + c.stringWidth('FORGE', 'Helvetica-Bold', 15) + 4, H - M + 1, 2.2, stroke=0, fill=1)
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8)
+        c.drawRightString(W - M, H - M, f"{title} · {time.strftime('%Y-%m-%d %H:%M')}")
+        c.setStrokeColor(LINE)
+        c.line(M, H - M - 6, W - M, H - M - 6)
+
+    header("Engineering summary")
+    y = H - M - 26
+    c.setFillColor(INK)
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(M, y, spec["name"])
+    c.setFont("Helvetica", 9)
+    c.setFillColor(MUTED)
+    sub = f"{tpl.name} · {a['material']['name']} · spec {build['spec_hash']}"
+    if project_name and project_name != spec["name"]:
+        sub = f"{project_name} · " + sub
+    if version:
+        sub = f"Version {version} · " + sub
+    c.drawString(M, y - 13, sub)
+
+    # drawing views 2x2
+    y_top = y - 24
+    vw, vh = (W - 2 * M - 8) / 2, 70 * mm
+    order = ["front", "right", "top", "iso"]
+    for i, k in enumerate(order):
+        col, row = i % 2, i // 2
+        _view(c, views[k], M + col * (vw + 8), y_top - (row + 1) * vh - row * 8, vw, vh)
+    y = y_top - 2 * vh - 8 - 16
+
+    def kv_table(title, rows, x, y, w):
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 9)
+        c.drawString(x, y, title)
+        y -= 12
+        c.setFont("Helvetica", 8)
+        for k, v in rows:
+            c.setFillColor(MUTED)
+            c.drawString(x, y, k)
+            c.setFillColor(INK)
+            c.drawRightString(x + w, y, v)
+            c.setStrokeColor(LINE)
+            c.line(x, y - 3, x + w, y - 3)
+            y -= 11
+        return y
+
+    t = a["totals"]
+    bb = t["bbox_size"]
+    meas = [("Overall size (X × Y × Z)", f"{bb[0]:.2f} × {bb[1]:.2f} × {bb[2]:.2f} mm"),
+            ("Volume (B-rep)", f"{t['volume_mm3'] / 1000:.3f} cm³"),
+            ("Surface area", f"{t['area_mm2'] / 100:.2f} cm²"),
+            ("Mass", f"{t['mass_g']:.2f} g")]
+    if a["wall_thickness"]:
+        meas.append(("Min wall (ray-cast)", f"{a['wall_thickness']['min']:.2f} mm"))
+    if a["fdm"]:
+        meas.append(("Filament (est.)", f"{a['fdm']['filament_length_m']:.2f} m / "
+                                          f"{a['fdm']['filament_mass_g']:.1f} g"))
+    meas += [(k, str(v)) for k, v in list(a["derived"].items())[:4]]
+    colw = (W - 2 * M - 16) / 2
+    y1 = kv_table("Measured properties", meas, M, y, colw)
+    params = []
+    for p in tpl.params:
+        v = spec["params"].get(p.name)
+        vs = f"{v:g}" if isinstance(v, float) else str(v)
+        params.append((p.label, f"{vs} {p.unit}".strip()))
+    y2 = kv_table("Parameters", params[:28], M + colw + 16, y, colw)
+    c.setFont("Helvetica", 6.5)
+    c.setFillColor(MUTED)
+    c.drawString(M, min(y1, y2) - 4, "Volumes, areas, mass and wall thickness are measured on the "
+                 "OpenCascade B-rep / mesh. Estimates and rules are labelled on page 2.")
+    c.showPage()
+
+    header("Checks & bill of materials")
+    y = H - M - 28
+    c.setFillColor(INK)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(M, y, "Engineering & manufacturability checks")
+    y -= 14
+    for ch in a["checks"]:
+        c.setFillColor(STATUS.get(ch["status"], MUTED))
+        c.roundRect(M, y - 2, 30, 10, 2, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.setFont("Helvetica-Bold", 6)
+        c.drawCentredString(M + 15, y + 1, ch["status"].upper())
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(M + 36, y, ch["title"])
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 6.5)
+        c.drawRightString(W - M, y, f"[{ch['kind']}] {ch.get('formula', '')}"[:80])
+        y -= 10
+        c.setFont("Helvetica", 7.5)
+        c.setFillColor(INK)
+        text = ch["detail"]
+        while text:
+            cut = text[:120]
+            if len(text) > 120 and " " in cut:
+                cut = cut[:cut.rfind(" ")]
+            c.drawString(M + 36, y, cut)
+            text = text[len(cut):].strip()
+            y -= 9
+        y -= 4
+        if y < 120:
+            c.showPage()
+            header("Checks (cont.)")
+            y = H - M - 28
+    y -= 6
+    c.setFont("Helvetica-Bold", 10)
+    c.setFillColor(INK)
+    c.drawString(M, y, "Bill of materials")
+    y -= 14
+    cols = [("item", 22), ("part", 240), ("qty", 26), ("material", 70), ("mass_g", 44), ("size_mm", 110)]
+    x = M
+    c.setFont("Helvetica-Bold", 7.5)
+    for k, w in cols:
+        c.drawString(x, y, k.replace("_", " ").upper())
+        x += w
+    y -= 10
+    c.setFont("Helvetica", 7.5)
+    for r in bom_rows(build):
+        x = M
+        for k, w in cols:
+            c.drawString(x, y, str(r[k])[:62 if k == 'part' else 30])
+            x += w
+        c.setStrokeColor(LINE)
+        c.line(M, y - 3, W - M, y - 3)
+        y -= 11
+    y -= 10
+    c.setFont("Helvetica", 6.5)
+    c.setFillColor(MUTED)
+    for line in (
+        "Disclaimer: FORGE performs geometric measurement and simplified, documented engineering estimates. It does",
+        "not perform finite-element analysis and does not certify parts as safe. Validate critical parts by test or FEA.",
+    ):
+        c.drawString(M, y, line)
+        y -= 9
+    c.showPage()
+    c.save()
+    return buf.getvalue()

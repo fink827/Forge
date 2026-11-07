@@ -1,0 +1,883 @@
+"""Natural-language → validated DesignSpec.
+
+Two interpreters produce the same structured `DesignAction`:
+  • LLMInterpreter — Claude with JSON-schema structured outputs (used when an API key is set)
+  • RuleInterpreter — deterministic regex/keyword parser (offline fallback, always available)
+
+Neither may emit geometry. They only choose a template, parameter values and allowlisted
+features; the result is merged onto the current spec and validated by the template before any
+CAD runs. Validation/kernel errors are fed back to the LLM for a bounded number of repairs.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from .materials import MATERIALS
+from .spec import DesignSpec, resolve
+from .templates import TEMPLATES
+
+log = logging.getLogger("forge.ai")
+
+Action = Literal["create", "modify", "unsupported", "clarify", "answer"]
+
+
+class ParamUpdate(BaseModel):
+    name: str
+    value: float | bool | str
+
+
+class DesignAction(BaseModel):
+    action: Action
+    template: str = "none"
+    name: str = ""
+    material: str = ""
+    param_updates: list[ParamUpdate] = Field(default_factory=list)
+    features_json: str = ""
+    explanation: str = ""
+    assumptions: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+@dataclass
+class Interpretation:
+    action: DesignAction
+    spec: dict | None
+    errors: list[str] = field(default_factory=list)
+    engine: str = "rules"
+    model: str | None = None
+    attempts: int = 1
+    changes: list[dict] = field(default_factory=list)
+
+
+# ----------------------------------------------------------------------------- spec merge
+def apply_action(action: DesignAction, current: dict | None) -> tuple[dict | None, list[str]]:
+    if action.action not in ("create", "modify"):
+        return None, []
+    errors: list[str] = []
+    if action.action == "modify" and current and action.template in ("none", "", current["template"]):
+        spec = json.loads(json.dumps(current))
+    else:
+        tid = action.template if action.template in TEMPLATES else (current or {}).get("template")
+        if tid not in TEMPLATES:
+            return None, [f"Template '{action.template}' is not supported. Supported: {', '.join(TEMPLATES)}"]
+        tpl = TEMPLATES[tid]
+        spec = DesignSpec(template=tid, name=action.name or tpl.name, material=tpl.default_material,
+                          params=tpl.defaults()).model_dump()
+    tpl = TEMPLATES[spec["template"]]
+    known = {p.name for p in tpl.params}
+    for u in action.param_updates:
+        if u.name not in known:
+            errors.append(f"Unknown parameter '{u.name}' for {tpl.name}.")
+            continue
+        spec["params"][u.name] = u.value
+    if action.name and action.action == "create":
+        spec["name"] = action.name[:120]
+    if action.material:
+        if action.material not in MATERIALS:
+            errors.append(f"Unknown material '{action.material}'.")
+        else:
+            spec["material"] = action.material
+    if action.features_json.strip():
+        try:
+            feats = json.loads(action.features_json)
+            if not isinstance(feats, list):
+                raise ValueError("features must be a list")
+            spec["features"] = feats
+        except Exception as e:
+            errors.append(f"features_json is not a valid JSON list: {e}")
+    if errors:
+        return spec, errors
+    try:
+        rd = resolve(spec)
+    except Exception as e:
+        return spec, [str(e)]
+    if not rd.ok:
+        return spec, rd.errors
+    return rd.canonical(), []
+
+
+def diff_specs(old: dict | None, new: dict | None) -> list[dict]:
+    if not new:
+        return []
+    if not old or old.get("template") != new.get("template"):
+        return [{"param": "template", "label": "Template", "from": old and old.get("template"),
+                 "to": new["template"]}]
+    tpl = TEMPLATES[new["template"]]
+    out = []
+    for p in tpl.params:
+        a, b = old["params"].get(p.name, p.default), new["params"].get(p.name, p.default)
+        if a != b:
+            out.append({"param": p.name, "label": p.label, "from": a, "to": b, "unit": p.unit})
+    if old.get("material") != new.get("material"):
+        out.append({"param": "material", "label": "Material", "from": old.get("material"),
+                    "to": new.get("material")})
+    if old.get("features") != new.get("features"):
+        out.append({"param": "features", "label": "Features",
+                    "from": len(old.get("features") or []), "to": len(new.get("features") or [])})
+    return out
+
+
+# ----------------------------------------------------------------------------- catalog
+def catalog_text() -> str:
+    lines = []
+    for t in TEMPLATES.values():
+        lines.append(f"## template `{t.id}` — {t.name}\n{t.description}")
+        for p in t.params:
+            rng = ""
+            if p.kind in ("float", "int"):
+                rng = f" range [{p.min:g}, {p.max:g}]"
+            if p.kind == "enum":
+                rng = f" one of {list(p.options)}"
+            lines.append(f"- `{p.name}` ({p.kind}{', ' + p.unit if p.unit else ''}){rng}, default "
+                         f"{p.default!r}: {p.description or p.label}")
+        if getattr(t, "supports_features", False):
+            lines.append(
+                "- features (only for `custom`): ordered list of objects, each with an `op`:\n"
+                "  {op:'hole', x, y, diameter, depth(0=through)} · "
+                "{op:'circular_holes', count, pcd, diameter, depth, start_angle, cx, cy} · "
+                "{op:'grid_holes', rows, cols, spacing_x, spacing_y, diameter, depth} · "
+                "{op:'pocket', x, y, length, width, depth, corner_radius} · "
+                "{op:'slot', x, y, length, width, angle, depth} · "
+                "{op:'boss', x, y, diameter, height, hole_diameter} · "
+                "{op:'fillet'|'chamfer', edges:'vertical'|'top'|'bottom'|'all', size}. "
+                "Coordinates are mm on the top face, origin at the part centre.")
+        lines.append("")
+    lines.append("## materials\n" + ", ".join(f"`{k}` ({v['name']}, {v['density']} g/cm³)"
+                                              for k, v in MATERIALS.items()))
+    return "\n".join(lines)
+
+
+SYSTEM_PROMPT = """You are FORGE's design interpreter, a senior mechanical engineer who turns \
+natural-language requests into structured parametric CAD actions.
+
+You never write geometry or code. You choose one of FORGE's parametric templates and set its \
+parameters; FORGE's deterministic OpenCascade kernel builds the part and validates it.
+
+Rules:
+- All dimensions are millimetres. Convert inches (×25.4) and cm (×10).
+- `create` starts a new design: pick the best template and set every value the user stated, \
+plus sensible engineering choices for anything implied (e.g. "rubber tire" → tire_groove true). \
+- `modify` edits the current design: put ONLY the parameters that change in param_updates and \
+leave every other parameter (especially shaft interfaces) untouched. Compute relative changes \
+from the current values ("20% wider" with width 15 → 18). If the user names a feature the \
+current template supports, enable it via its parameters.
+- Set related parameters consistently so the result is valid (e.g. widening a wheel may not \
+need groove changes; adding mounting holes needs a bolt circle that fits between bore and rim).
+- Standard sizes: M2 clearance 2.4, M2.5 2.9, M3 3.4, M4 4.5, M5 5.5 mm; M3 tap drill 2.5 mm. \
+NEMA17 bolt square 31 mm, pilot Ø22 mm; NEMA23 47.14 mm, pilot Ø38.1 mm.
+- Use the `custom` template only when no specialised template fits and the part is a \
+prismatic block/cylinder/tube with holes, pockets, slots, bosses, fillets or chamfers. For \
+custom, features_json must contain the COMPLETE feature list as a JSON array string; otherwise \
+use "".
+- If the request needs geometry FORGE cannot represent (threads, lofts, organic shapes, \
+sheet-metal bends, multi-part mechanisms beyond the templates), use action `unsupported` and \
+explain precisely what is missing and the closest supported alternative. Never pretend.
+- Use `clarify` only when a critical dimension is truly ambiguous; otherwise assume and list \
+assumptions. Use `answer` for questions about the current design that need no change.
+- `explanation`: 1–3 sentences, engineer-to-engineer, describing what you set and why.
+- `template`: the template id, or "none" for unsupported/clarify/answer.
+- `material`: a material id or "" to keep the current/default one.
+
+# Template catalog
+"""
+
+
+def action_schema() -> dict:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["action", "template", "name", "material", "param_updates", "features_json",
+                     "explanation", "assumptions", "warnings"],
+        "properties": {
+            "action": {"type": "string", "enum": ["create", "modify", "unsupported", "clarify", "answer"]},
+            "template": {"type": "string", "enum": list(TEMPLATES) + ["none"]},
+            "name": {"type": "string"},
+            "material": {"type": "string", "enum": list(MATERIALS) + [""]},
+            "param_updates": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["name", "value"],
+                    "properties": {
+                        "name": {"type": "string"},
+                        "value": {"anyOf": [{"type": "number"}, {"type": "boolean"}, {"type": "string"}]},
+                    },
+                },
+            },
+            "features_json": {"type": "string"},
+            "explanation": {"type": "string"},
+            "assumptions": {"type": "array", "items": {"type": "string"}},
+            "warnings": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+
+
+# ----------------------------------------------------------------------------- LLM
+def llm_config() -> dict:
+    key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    disabled = os.environ.get("FORGE_LLM", "auto").lower() in ("off", "rules", "0", "false")
+    byok = os.environ.get("FORGE_ALLOW_BYOK", "true").lower() not in ("0", "false", "off", "no")
+    return {"provider": "anthropic", "configured": key and not disabled,
+            "byok": byok and not disabled,
+            "model": os.environ.get("FORGE_LLM_MODEL", "claude-opus-5-5"),
+            "effort": os.environ.get("FORGE_LLM_EFFORT", "low")}
+
+
+_KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,250}$")
+
+
+def valid_user_key(key: str | None) -> bool:
+    """Shape check for a visitor-supplied key. The key itself is never logged or stored."""
+    return bool(key) and bool(_KEY_RE.match(key.strip()))
+
+
+class LLMError(Exception):
+    pass
+
+
+class LLMInterpreter:
+    def __init__(self, api_key: str | None = None) -> None:
+        import anthropic
+
+        self._anthropic = anthropic
+        self.user_key = bool(api_key)
+        # A visitor's own key is used for this request only; otherwise the server's env key.
+        self.client = (anthropic.Anthropic(api_key=api_key.strip(), timeout=90.0, max_retries=2)
+                       if api_key else anthropic.Anthropic(timeout=90.0, max_retries=2))
+        cfg = llm_config()
+        self.model, self.effort = cfg["model"], cfg["effort"]
+        self.system = SYSTEM_PROMPT + catalog_text()
+
+    def _call(self, messages: list[dict]) -> DesignAction:
+        a = self._anthropic
+        kwargs = dict(
+            model=self.model,
+            max_tokens=16000,
+            system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
+            messages=messages,
+            output_config={"effort": self.effort,
+                           "format": {"type": "json_schema", "schema": action_schema()}},
+        )
+        try:
+            # Server-side refusal fallback (routes a declined request to a fallback model).
+            resp = self.client.beta.messages.create(
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
+        except a.BadRequestError as e:
+            log.warning("fallback-enabled request rejected (%s); retrying without fallbacks", e)
+            resp = self.client.messages.create(**kwargs)
+        except a.AuthenticationError as e:
+            raise LLMError("The Anthropic API key was rejected.") from e
+        except a.PermissionDeniedError as e:
+            raise LLMError(f"This API key cannot use model {self.model}.") from e
+        except a.RateLimitError as e:
+            raise LLMError("The AI service is rate-limited; try again shortly.") from e
+        except a.APIConnectionError as e:
+            raise LLMError("Could not reach the AI service.") from e
+        except a.APIStatusError as e:
+            raise LLMError(f"AI service error ({e.status_code}).") from e
+        if resp.stop_reason == "refusal":
+            raise LLMError("The AI model declined this request.")
+        if resp.stop_reason == "max_tokens":
+            raise LLMError("The AI response was truncated.")
+        text = next((b.text for b in resp.content if b.type == "text"), "")
+        try:
+            return DesignAction.model_validate(json.loads(text))
+        except Exception as e:
+            raise LLMError(f"AI returned malformed output: {e}") from e
+
+    def interpret(self, message: str, current: dict | None, history: list[dict],
+                  max_repairs: int = 2) -> Interpretation:
+        ctx = ("Current design spec (JSON):\n" + json.dumps(current, indent=1)
+               if current else "There is no current design yet.")
+        convo = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
+        user = (f"{ctx}\n\nRecent conversation:\n{convo or '(none)'}\n\nNew request:\n{message}")
+        messages: list[dict] = [{"role": "user", "content": user}]
+        attempts = 0
+        while True:
+            attempts += 1
+            action = self._call(messages)
+            spec, errors = apply_action(action, current)
+            if not errors or attempts > max_repairs:
+                return Interpretation(action, spec if not errors else None, errors, "llm", self.model,
+                                      attempts, diff_specs(current, spec) if not errors else [])
+            messages += [
+                {"role": "assistant", "content": action.model_dump_json()},
+                {"role": "user", "content": "FORGE validation rejected that spec:\n- " +
+                 "\n- ".join(errors) + "\nReturn a corrected action that satisfies every "
+                 "constraint (keep the user's stated values where physically possible)."},
+            ]
+
+    def repair_after_kernel_error(self, message: str, current: dict | None, failed: dict,
+                                  kernel_errors: list[str]) -> Interpretation:
+        prompt = (f"Current design spec:\n{json.dumps(current) if current else 'none'}\n\n"
+                  f"Request: {message}\n\nYour previous spec:\n{json.dumps(failed)}\n\n"
+                  "The CAD kernel failed to build it:\n- " + "\n- ".join(kernel_errors) +
+                  "\nReturn a corrected action (smaller fillets/chamfers or adjusted dimensions).")
+        action = self._call([{"role": "user", "content": prompt}])
+        spec, errors = apply_action(action, current)
+        return Interpretation(action, spec if not errors else None, errors, "llm", self.model, 2,
+                              diff_specs(current, spec) if not errors else [])
+
+
+# ----------------------------------------------------------------------------- rule-based
+NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+             "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "a dozen": 12,
+             "dozen": 12, "a pair of": 2, "a couple of": 2, "a single": 1, "single": 1}
+NUM = r"(?<![a-z\d.])(\d+(?:\.\d+)?)"
+UNIT = r"\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|in(?:ch(?:es)?)?\b|\"|m\b)?"
+CREATE_WORDS = ("design", "create", "make", "generate", "build", "model", "new", "need", "want",
+                "give me", "draw", "produce")
+METRIC_CLEARANCE = {"m2": 2.4, "m2.5": 2.9, "m3": 3.4, "m4": 4.5, "m5": 5.5, "m6": 6.6, "m8": 9.0}
+METRIC_TAP = {"m2": 1.6, "m2.5": 2.05, "m3": 2.5, "m4": 3.3, "m5": 4.2, "m6": 5.0, "m8": 6.8}
+MATERIAL_WORDS = {"pla": "pla", "petg": "petg", "abs": "abs", "asa": "asa", "nylon": "nylon",
+                  "pa12": "nylon", "tpu": "tpu", "rubber": None, "polycarbonate": "pc",
+                  "delrin": "pom", "pom": "pom", "aluminium": "al6061", "aluminum": "al6061",
+                  "stainless": "ss304", "steel": "steel1018", "brass": "brass"}
+SCALE_WORDS = {
+    "wider": ("width", 1), "narrower": ("width", -1), "thicker": ("thickness", 1),
+    "thinner": ("thickness", -1), "taller": ("height", 1), "shorter": ("height", -1),
+    "longer": ("length", 1), "larger": ("size", 1), "bigger": ("size", 1),
+    "smaller": ("size", -1), "deeper": ("depth", 1), "shallower": ("depth", -1),
+}
+# which concrete parameter a generic dimension word maps to, per template
+DIM_MAP = {
+    "wheel": {"width": "width", "thickness": "width", "size": "diameter", "height": "width",
+              "length": "width", "depth": "tire_groove_depth", "diameter": "diameter"},
+    "bracket": {"width": "width", "thickness": "thickness", "size": "*", "height": "upright_height",
+                "length": "base_length"},
+    "enclosure": {"width": "width", "thickness": "wall", "size": "*", "height": "height",
+                  "length": "length", "depth": "height"},
+    "spur_gear": {"width": "face_width", "thickness": "face_width", "size": "module",
+                  "length": "face_width", "height": "face_width"},
+    "shaft_coupler": {"width": "outer_diameter", "thickness": "outer_diameter", "length": "length",
+                      "size": "*", "diameter": "outer_diameter", "height": "length"},
+    "mounting_plate": {"width": "width", "thickness": "thickness", "length": "length", "size": "*",
+                       "height": "thickness"},
+    "custom": {"width": "width", "thickness": "height", "length": "length", "height": "height",
+               "size": "*", "diameter": "diameter"},
+}
+SCALE_ALL = {
+    "bracket": ("base_length", "upright_height", "width"),
+    "enclosure": ("length", "width", "height"),
+    "shaft_coupler": ("length", "outer_diameter"),
+    "mounting_plate": ("length", "width"),
+    "custom": ("length", "width", "height", "diameter"),
+}
+
+
+def _to_mm(v: float, unit: str | None) -> float:
+    u = (unit or "mm").lower()
+    if u.startswith("cm") or u.startswith("centi"):
+        return v * 10
+    if u.startswith("in") or u == '"':
+        return v * 25.4
+    if u == "m":
+        return v * 1000
+    return v
+
+
+def _count(text: str, noun: str) -> int | None:
+    words = "|".join(map(re.escape, sorted(NUM_WORDS, key=len, reverse=True)))
+    filler = r"(?:(?!and\b|with\b|or\b|plus\b)[a-z-]+\s+){0,3}?"
+    m = re.search(rf"(?<![a-z\d.])(\d+|{words})\s+{filler}{noun}", text)
+    if not m:
+        return None
+    w = m.group(1)
+    return int(w) if w.isdigit() else NUM_WORDS.get(w)
+
+
+class RuleInterpreter:
+    """Deterministic parser covering the supported templates' common vocabulary."""
+
+    def _pick_template(self, t: str) -> str | None:
+        best, score = None, 0
+        for tpl in TEMPLATES.values():
+            sc = sum(len(k) for k in tpl.keywords if re.search(rf"\b{re.escape(k)}s?\b", t))
+            if sc > score:
+                best, score = tpl.id, sc
+        if re.search(r"\bnema\s*\d+\b", t) and not best:
+            best = "mounting_plate"
+        return best
+
+    def interpret(self, message: str, current: dict | None, history: list[dict] | None = None) -> Interpretation:
+        t = " " + message.lower().replace("×", "x").replace("–", "-") + " "
+        t = re.sub(r"(\d),(\d)", r"\1.\2", t)
+        assumptions: list[str] = []
+        updates: dict[str, Any] = {}
+        mentioned_tpl = self._pick_template(t)
+        create_intent = any(re.search(rf"\b{w}\b", t) for w in CREATE_WORDS)
+        strong_create = re.search(r"\b(design|create|generate|build|model|draw|make)\s+(me\s+)?(a|an)\b", t)
+        if strong_create and not mentioned_tpl and not re.search(r"\b(it|this|the)\b", t[:strong_create.start()]):
+            return Interpretation(DesignAction(
+                action="unsupported",
+                explanation=("That part type isn't one FORGE can build yet. Supported: " +
+                             ", ".join(x.name for x in TEMPLATES.values()) +
+                             ". (Offline rule-based parser — add your Anthropic API key in Settings "
+                             "for full natural-language understanding.)")), None, engine="rules")
+        if current and (not mentioned_tpl or mentioned_tpl == current["template"]) and not (
+                create_intent and mentioned_tpl and re.search(r"\b(new|another)\b", t)):
+            action, tid = "modify", current["template"]
+            base = current["params"]
+        elif mentioned_tpl:
+            action, tid = "create", mentioned_tpl
+            base = TEMPLATES[tid].defaults()
+        else:
+            return Interpretation(DesignAction(
+                action="unsupported" if create_intent else "clarify",
+                explanation=("I couldn't match that to a supported part type. FORGE currently "
+                             "supports: " + ", ".join(x.name for x in TEMPLATES.values()) +
+                             ". (Offline rule-based parser — add your Anthropic API key in Settings "
+                             "for full natural-language understanding.)")), None, engine="rules")
+
+        tpl = TEMPLATES[tid]
+        pnames = {p.name for p in tpl.params}
+
+        def setp(name: str, value: Any, note: str | None = None) -> None:
+            if name in pnames:
+                updates[name] = value
+                if note:
+                    assumptions.append(note)
+
+        # --- explicit "A x B x C" dimensions
+        m = re.search(rf"{NUM}\s*(?:mm)?\s*x\s*{NUM}\s*(?:mm)?(?:\s*x\s*{NUM})?{UNIT}", t)
+        if m:
+            unit = m.group(4)
+            a, b = _to_mm(float(m.group(1)), unit), _to_mm(float(m.group(2)), unit)
+            c = _to_mm(float(m.group(3)), unit) if m.group(3) else None
+            if tid in ("enclosure", "custom"):
+                setp("length", a), setp("width", b)
+                if c:
+                    setp("height", c)
+            elif tid == "mounting_plate":
+                setp("length", a), setp("width", b)
+                if c:
+                    setp("thickness", c)
+            elif tid == "bracket":
+                setp("base_length", a), setp("upright_height", b)
+                if c:
+                    setp("width", c)
+            t = t.replace(m.group(0), " ")
+        m = re.search(rf"{NUM}{UNIT}\s*by\s*{NUM}{UNIT}", t)
+        if m and tid == "bracket":
+            setp("base_length", _to_mm(float(m.group(1)), m.group(2)))
+            setp("upright_height", _to_mm(float(m.group(3)), m.group(4)))
+            t = t.replace(m.group(0), " ")
+
+        # --- fasteners
+        msize = re.search(r"\bm(2\.5|2|3|4|5|6|8)\b", t)
+        mkey = f"m{msize.group(1)}" if msize else None
+
+        # --- template-specific phrases (run before generic dimension matching)
+        if tid == "wheel":
+            m = re.search(rf"{NUM}{UNIT}\s*(?:diameter\s+|dia\.?\s+|ø\s*)?(?:\w+\s+)?wheel", t)
+            if m and not re.search(r"wide|width|thick", m.group(0)):
+                setp("diameter", _to_mm(float(m.group(1)), m.group(2)))
+                t = t.replace(m.group(0), " wheel ")
+            if re.search(r"double[\s-]?d\b|\bdd\b", t):
+                setp("bore_type", "double_d")
+            elif re.search(r"\bd[\s-]?(shaped|shaft|cut|profile|bore|hole)|\bflat\b", t):
+                setp("bore_type", "d_shaft")
+            elif re.search(r"\bhex", t):
+                setp("bore_type", "hex")
+            elif re.search(r"round (shaft|bore|hole)", t):
+                setp("bore_type", "round")
+            m = re.search(rf"(?:shaft|bore|axle)(?:\s+hole)?\s*(?:diameter\s*)?(?:to|of|=|:|is)?\s*{NUM}{UNIT}", t) \
+                or re.search(rf"{NUM}{UNIT}\s*(?:d[\s-]?shaped|d[\s-]?shaft|double[\s-]?d|hex|round)?\s*(?:motor\s+)?(?:shaft|bore|axle)", t)
+            if m:
+                setp("bore_diameter", _to_mm(float(m.group(1)), m.group(2)))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(tire|tyre)\s+groove", t):
+                setp("tire_groove", False)
+            elif re.search(r"(tire|tyre|o-?ring|rubber)", t) and re.search(r"groove|recess|channel|seat", t):
+                setp("tire_groove", True)
+                m = re.search(rf"groove\s*(?:\w+\s+){{0,3}}?{NUM}{UNIT}\s*deep", t)
+                if m:
+                    setp("tire_groove_depth", _to_mm(float(m.group(1)), m.group(2)))
+            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(traction|tread)", t):
+                setp("traction_grooves", 0)
+            elif re.search(r"traction|treads?\b|grip", t):
+                n = _count(t, r"(?:traction|tread|grooves)")
+                setp("traction_grooves", n or base.get("traction_grooves") or 24,
+                     None if n else "Traction groove count not given — used 24 evenly spaced grooves.")
+            if re.search(r"(no|remove|without|delete)\s+(the\s+)?mounting holes", t):
+                setp("mounting_holes", 0)
+            elif re.search(r"mounting holes|bolt holes|screw holes", t):
+                n = _count(t, r"(?:mounting|bolt|screw)?\s*holes")
+                setp("mounting_holes", n or 4, None if n else "Hole count not given — used 4.")
+                if mkey:
+                    setp("mounting_hole_diameter", METRIC_CLEARANCE[mkey] - 0.2)
+                hub_r = updates.get("hub_diameter", base["hub_diameter"]) / 2
+                R = updates.get("diameter", base["diameter"]) / 2
+                rim_in = R - updates.get("rim_thickness", base["rim_thickness"])
+                pcd = base["mounting_hole_pcd"]
+                if not (hub_r + 2 < pcd / 2 < rim_in - 3):
+                    pcd = round(hub_r + (rim_in - hub_r) * 0.45, 1) * 2
+                    setp("mounting_hole_pcd", pcd)
+                    assumptions.append(f"Placed the mounting holes on a Ø{pcd:g} mm bolt circle.")
+            if re.search(r"(no|remove|without)\s+lightening", t):
+                setp("lightening_holes", 0)
+            elif re.search(r"lighten|lightening|reduce (the )?weight|lighter|spokes", t):
+                n = _count(t, r"(?:lightening\s+)?(?:holes|spokes|cutouts)")
+                setp("lightening_holes", n or 5, None if n else "Used 5 lightening holes.")
+                hub_r = base["hub_diameter"] / 2
+                rim_in = base["diameter"] / 2 - base["rim_thickness"]
+                setp("lightening_hole_diameter", round(max(min((rim_in - hub_r) * 0.6,
+                                                              2 * math.pi * (rim_in + hub_r) / 2 / (n or 5) * 0.55), 2), 1))
+            if re.search(r"flush web|support[\s-]?free|without supports|no supports", t):
+                setp("web_position", "flush")
+            if re.search(r"(include|add|with) (a |the )?(separate |tpu )?(tire|tyre)( part| component)?\b", t) and \
+                    re.search(r"\btpu\b|separate|part|component|assembly", t):
+                setp("include_tire", True)
+                setp("tire_groove", True)
+
+        if tid == "spur_gear":
+            if re.search(r"double[\s-]?d\b", t):
+                setp("bore_type", "double_d")
+            elif re.search(r"\bd[\s-]?(shaped|shaft|bore|cut)", t):
+                setp("bore_type", "d_shaft")
+            elif re.search(r"\bhex", t):
+                setp("bore_type", "hex")
+            n = _count(t, r"teeth")
+            if n:
+                setp("teeth", n)
+            m = re.search(rf"(?:module|mod|\bm)\s*(?:of|=)?\s*{NUM}", t)
+            if m:
+                setp("module", float(m.group(1)))
+            m = re.search(rf"{NUM}\s*(?:°|deg(?:ree)?s?)\s*(?:pressure)?", t)
+            if m and "pressure" in t:
+                setp("pressure_angle", float(m.group(1)))
+            m = re.search(rf"face\s*width\s*(?:of|to)?\s*{NUM}{UNIT}|{NUM}{UNIT}\s*face\s*width", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("face_width", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:d[\s-]?shaped|d[\s-]?shaft|double[\s-]?d|hex|round)?\s*(?:shaft|bore|hole|axle)|(?:bore|shaft)\s*(?:to|of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("bore_diameter", _to_mm(float(g[0]), g[1] if len(g) > 1 and not g[1][0].isdigit() else None))
+                t = t.replace(m.group(0), " ")
+            if re.search(r"\bhub\b", t) and not re.search(r"no hub|remove (the )?hub", t):
+                if not base.get("hub_diameter"):
+                    bd = updates.get("bore_diameter", base["bore_diameter"])
+                    setp("hub_diameter", round(bd * 2.4 + 4, 1), "Added a hub ≈ 2.4× bore + 4 mm.")
+            if re.search(r"no hub|remove (the )?hub", t):
+                setp("hub_diameter", 0)
+
+        if tid == "gear_pair":
+            m = re.search(rf"(?:module|mod)\s*(?:of|=)?\s*{NUM}", t)
+            if m:
+                setp("module", float(m.group(1)))
+            mp = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+pinion", t)
+            mg = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+(?:driven\s+|output\s+)?gear\b", t)
+            if mp:
+                setp("pinion_teeth", int(mp.group(1)))
+            if mg:
+                setp("gear_teeth", int(mg.group(1)))
+            mr = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1\b|ratio\s*(?:of)?\s*(\d+(?:\.\d+)?)", t)
+            if mr and not mg:
+                ratio = float(mr.group(1) or mr.group(2))
+                z1 = updates.get("pinion_teeth", base["pinion_teeth"])
+                setp("gear_teeth", int(round(z1 * ratio)),
+                     f"Gear teeth = round({z1} × {ratio:g}) = {int(round(z1 * ratio))} for a {ratio:g}:1 ratio.")
+            m = re.search(rf"pinion\s*(?:\w+\s+){{0,3}}?(?:on\s+an?\s+)?{NUM}{UNIT}\s*(?:d[\s-]?shaft|shaft|bore)|{NUM}{UNIT}\s*(?:d[\s-]?shaft|shaft)\s*(?:\w+\s+){{0,2}}?pinion", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("pinion_bore", _to_mm(float(g[0]), g[1] if len(g) > 1 and not g[1][0].isdigit() else None))
+            if re.search(r"pinion[^.,]*\bd[\s-]?(shaft|shaped)", t) or re.search(r"\bd[\s-]?shaft[^.,]*pinion", t):
+                setp("pinion_bore_type", "d_shaft")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:gear\s+)?bore\b(?![^.,]*pinion)", t)
+            if m:
+                setp("gear_bore", _to_mm(float(m.group(1)), m.group(2)))
+            if re.search(r"(no|without|remove)\s+(the\s+)?(base\s+)?plate", t):
+                setp("base_plate", False)
+            elif re.search(r"base\s*plate|mounting plate|on a plate", t):
+                setp("base_plate", True)
+
+        if tid == "shaft_coupler":
+            m = re.search(rf"{NUM}{UNIT}\s*(?:\w+\s+){{0,3}}?(?:shaft|bore)?\s*to\s*(?:an?\s+)?{NUM}{UNIT}", t)
+            if m:
+                setp("bore_a_diameter", _to_mm(float(m.group(1)), m.group(2)))
+                setp("bore_b_diameter", _to_mm(float(m.group(3)), m.group(4)))
+                od = max(updates["bore_a_diameter"], updates["bore_b_diameter"]) + 10
+                if od > base["outer_diameter"]:
+                    setp("outer_diameter", round(od, 1), f"Outer diameter set to {od:.1f} mm for ≥ 5 mm walls.")
+                t = t.replace(m.group(0), " ")
+            if re.search(r"set\s*screws?|grub", t):
+                n = _count(t, r"set\s*screws?")
+                setp("set_screws", min(n or 1, 4))
+                if mkey:
+                    setp("set_screw_diameter", METRIC_TAP[mkey])
+            if re.search(r"clamp", t):
+                setp("clamp_slot", True)
+            if "lead screw" in t and "bore_b_diameter" not in updates:
+                setp("bore_b_diameter", 8.0, "Assumed an 8 mm (T8) lead screw.")
+
+        if tid == "bracket":
+            n = _count(t, r"holes?\s+(?:on|in|per)\s+each\s+(?:leg|side)")
+            if n is not None:
+                setp("base_holes", n), setp("upright_holes", n)
+            if mkey:
+                setp("hole_diameter", METRIC_CLEARANCE[mkey])
+            if re.search(r"(no|remove|without)\s+gusset", t):
+                setp("gusset", False)
+            elif re.search(r"gusset|rib|reinforc|stiff", t):
+                setp("gusset", True)
+            if re.search(r"slot", t):
+                setp("slotted_holes", not re.search(r"(no|remove|without)\s+slot", t))
+
+        if tid == "enclosure":
+            if re.search(r"(no|remove|without)\s+lid", t):
+                setp("lid", False)
+            elif re.search(r"\blid\b", t):
+                setp("lid", True)
+            if re.search(r"(no|remove|without)\s+(screw\s+)?bosses", t):
+                setp("bosses", False)
+            elif re.search(r"boss", t):
+                setp("bosses", True)
+            if mkey and "boss" in t:
+                setp("screw_hole_diameter", METRIC_TAP[mkey])
+            if re.search(r"(no|remove|without)\s+vent", t):
+                setp("vent_slots", 0)
+            elif re.search(r"vent|ventilation|airflow|cooling", t):
+                n = _count(t, r"(?:vent(?:ilation)?\s+)?slots")
+                setp("vent_slots", n or 8, None if n else "Used 8 vent slots.")
+            m = re.search(rf"(?:cable|usb|wire)\s*(?:hole|port|opening|grommet)?\s*(?:of)?\s*{NUM}?{UNIT}", t)
+            if re.search(r"cable|usb|wire (hole|port)", t):
+                d = _to_mm(float(m.group(1)), m.group(2)) if m and m.group(1) else 8.0
+                if "usb" in t and not (m and m.group(1)):
+                    d = 12.0
+                setp("cable_hole_diameter", d)
+            m = re.search(rf"{NUM}{UNIT}\s*walls?|walls?\s*(?:to|of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("wall", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+
+        if tid == "mounting_plate":
+            nema = re.search(r"nema\s*(17|23)", t)
+            if nema:
+                sq, pilot = (31.0, 22.5) if nema.group(1) == "17" else (47.14, 38.5)
+                setp("pattern", "grid"), setp("grid_rows", 2), setp("grid_cols", 2)
+                setp("grid_spacing_x", sq), setp("grid_spacing_y", sq)
+                setp("pattern_hole_diameter", 3.4 if nema.group(1) == "17" else 5.2)
+                setp("center_hole_diameter", pilot,
+                     f"NEMA {nema.group(1)}: {sq} mm bolt square, Ø{pilot} mm pilot clearance.")
+            if re.search(r"counter\s*sinks?|countersunk", t):
+                setp("countersink", True)
+            n = _count(t, r"(?:\w+\s+){0,2}holes")
+            if re.search(r"(circle|circular|bolt circle|evenly spaced|around)", t) and n:
+                setp("pattern", "circular"), setp("circle_count", n)
+            if mkey:
+                setp("corner_hole_diameter", METRIC_CLEARANCE[mkey])
+                if "pattern" in updates and not nema:
+                    setp("pattern_hole_diameter", METRIC_CLEARANCE[mkey])
+            m = re.search(rf"{NUM}{UNIT}\s*(?:center|centre|central)\s*hole|(?:center|centre|central)\s*hole\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                setp("center_hole_diameter", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " ")
+
+        if tid == "custom":
+            feats = list((current or {}).get("features") or []) if action == "modify" else []
+            m = re.search(rf"{NUM}{UNIT}\s*cube", t)
+            if m:
+                s = _to_mm(float(m.group(1)), m.group(2))
+                setp("base_shape", "box"), setp("length", s), setp("width", s), setp("height", s)
+                t = t.replace(m.group(0), " ")
+            if re.search(r"\btube\b|pipe|spacer", t):
+                setp("base_shape", "tube")
+            elif re.search(r"cylinder|disc|disk|puck|round", t) and "hole" not in t.split("cylinder")[0][-5:]:
+                if re.search(r"cylinder|disc|disk|puck", t):
+                    setp("base_shape", "cylinder")
+            m = re.search(rf"{NUM}{UNIT}\s*(?:through\s*)?(?:hole|bore)|(?:hole|bore)\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = [x for x in m.groups() if x]
+                feats.append({"op": "hole", "x": 0, "y": 0,
+                              "diameter": _to_mm(float(g[0]), g[1] if len(g) > 1 else None), "depth": 0})
+                t = t.replace(m.group(0), " ")
+            m = re.search(rf"{NUM}{UNIT}\s*(fillet|round|chamfer)|(fillet|chamfer)s?\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m:
+                g = m.groups()
+                size = _to_mm(float(g[0] or g[4]), g[1] or g[5])
+                kind = "chamfer" if "chamfer" in m.group(0) else "fillet"
+                edges = "vertical" if "vertical" in t else "top" if "top" in t else "all"
+                feats.append({"op": kind, "edges": edges, "size": size})
+                t = t.replace(m.group(0), " ")
+            updates["__features__"] = feats
+
+        # --- explicit diameter / width / height / thickness / length values
+        for p in tpl.params:
+            if p.kind not in ("float",) or p.name in updates:
+                continue
+            for alias in sorted(p.aliases, key=len, reverse=True):
+                if alias in ("thicker", "thinner", "rounded", "round", "fillet", "chamfer"):
+                    continue
+                a = re.escape(alias)
+                m = (re.search(rf"\b{a}\b\s*(?:of|to|=|:|is|at)?\s*{NUM}{UNIT}", t)
+                     or re.search(rf"{NUM}{UNIT}\s*(?:in\s+)?\b{a}\b", t))
+                if m and not re.search(r"%|percent", t[m.end():m.end() + 2]):
+                    setp(p.name, _to_mm(float(m.group(1)), m.group(2)))
+                    t = t.replace(m.group(0), " ")
+                    break
+
+        # --- finishing ops
+        fillet_m = re.search(rf"(?:round|fillet|radius)\w*\s*(?:\w+\s+){{0,4}}?(?:by|of|to)?\s*{NUM}{UNIT}|{NUM}{UNIT}\s*(?:fillet|radius|round)", t)
+        if tid != "custom":
+            fparam = {"wheel": "edge_fillet", "bracket": "edge_fillet", "enclosure": "edge_fillet"}.get(tid)
+            cparam = {"wheel": "edge_chamfer", "bracket": "edge_chamfer", "spur_gear": "chamfer",
+                      "shaft_coupler": "chamfer", "mounting_plate": "edge_chamfer"}.get(tid)
+            if fparam and re.search(r"\bround(ed)?\b|fillet|smooth", t) and not re.search(r"round (shaft|bore|hole)", t):
+                if fillet_m:
+                    g = [x for x in fillet_m.groups() if x]
+                    val = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                else:
+                    val = 1.0 if tid == "wheel" else 2.0
+                    assumptions.append(f"Fillet radius not given — used {val:g} mm.")
+                if re.search(r"(no|remove|without)\s+(the\s+)?(fillet|round)", t):
+                    val = 0.0
+                setp(fparam, val)
+                if cparam and cparam in pnames and val:
+                    setp(cparam, 0.0)
+            cm = re.search(rf"{NUM}{UNIT}\s*chamfer|chamfer\s*(?:\w+\s+){{0,3}}?(?:of|to|by)?\s*{NUM}{UNIT}", t)
+            if cparam and "chamfer" in t:
+                if cm:
+                    g = [x for x in cm.groups() if x]
+                    val = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                else:
+                    val, _ = 1.0, assumptions.append("Chamfer size not given — used 1 mm.")
+                if re.search(r"(no|remove|without)\s+(the\s+)?chamfer", t):
+                    val = 0.0
+                setp(cparam, val)
+                if fparam and val:
+                    setp(fparam, 0.0)
+
+        # --- relative changes: "20% wider", "make it thicker", "increase width by 5 mm"
+        for word, (dim, sign) in SCALE_WORDS.items():
+            if not re.search(rf"\b{word}\b", t):
+                continue
+            pm = re.search(rf"{NUM}\s*(?:%|percent)\s*{word}", t)
+            am = re.search(rf"{NUM}{UNIT}\s*{word}", t)
+            target = DIM_MAP.get(tid, {}).get(dim)
+            if not target:
+                continue
+            names = SCALE_ALL.get(tid, ()) if target == "*" else (target,)
+            for nm in names:
+                if nm in updates or nm not in pnames:
+                    continue
+                cur = float(base[nm])
+                if pm:
+                    new = cur * (1 + sign * float(pm.group(1)) / 100)
+                elif am:
+                    new = cur + sign * _to_mm(float(am.group(1)), am.group(2))
+                else:
+                    new = cur * (1 + sign * 0.25)
+                    assumptions.append(f"No amount given for '{word}' — changed {nm} by 25 %.")
+                setp(nm, round(new, 3))
+        for verb, sign in (("increase", 1), ("decrease", -1), ("reduce", -1), ("enlarge", 1)):
+            m = re.search(rf"{verb}\s+(?:the\s+)?([a-z ]+?)\s+by\s+{NUM}\s*(%|percent|mm)?", t)
+            if m:
+                word = m.group(1).strip().split()[-1]
+                target = DIM_MAP.get(tid, {}).get(word, word)
+                if target in pnames and target not in updates:
+                    cur = float(base[target])
+                    amt = float(m.group(2))
+                    new = cur * (1 + sign * amt / 100) if m.group(3) in ("%", "percent") else cur + sign * amt
+                    setp(target, round(new, 3))
+
+        # --- material
+        material = ""
+        for w, mid in MATERIAL_WORDS.items():
+            if mid and re.search(rf"\b{w}\b", t) and not (w == "tpu" and tid == "wheel"):
+                material = mid
+                break
+
+        feats = updates.pop("__features__", None)
+        if action == "modify" and not updates and not material and feats in (None, (current or {}).get("features")):
+            return Interpretation(DesignAction(
+                action="clarify",
+                explanation=("I couldn't identify a supported change in that request. Try e.g. "
+                             "'make it 20% wider', 'change the shaft hole to 6 mm', 'add six "
+                             "mounting holes', 'add a 1 mm chamfer'. (Offline rule-based parser — "
+                             "add your Anthropic API key in Settings for full natural-language understanding.)")),
+                None, engine="rules")
+        act = DesignAction(
+            action=action, template=tid,
+            name=(tpl.name if action == "create" else ""),
+            material=material,
+            param_updates=[ParamUpdate(name=k, value=v) for k, v in updates.items()],
+            features_json=json.dumps(feats) if feats is not None else "",
+            assumptions=assumptions,
+        )
+        spec, errors = apply_action(act, current)
+        changes = diff_specs(current, spec) if not errors else []
+        act.explanation = self._explain(act, tpl, changes, errors)
+        return Interpretation(act, spec if not errors else None, errors, "rules", None, 1, changes)
+
+    @staticmethod
+    def _explain(act: DesignAction, tpl, changes: list[dict], errors: list[str]) -> str:
+        if errors:
+            return "That change would make the design invalid."
+        if act.action == "create":
+            bits = []
+            for u in act.param_updates:
+                try:
+                    prm = tpl.param(u.name)
+                    v = prm.coerce(u.value)
+                except Exception:
+                    continue
+                vs = (f"{v:g}" if isinstance(v, float) else str(v).replace("_", " ")) + (
+                    f" {prm.unit}" if prm.unit and not isinstance(v, bool) else "")
+                bits.append(f"{prm.label.lower()} {vs}")
+            n_feat = len(json.loads(act.features_json)) if act.features_json else 0
+            if n_feat:
+                bits.append(f"{n_feat} feature{'s' if n_feat != 1 else ''}")
+            art = "an" if tpl.name[0].lower() in "aeiou" else "a"
+            return f"Created {art} {tpl.name}" + (f": {', '.join(bits)}." if bits else " with default parameters.")
+        parts = [f"{c['label']} {c['from']} → {c['to']}{(' ' + c['unit']) if c.get('unit') else ''}"
+                 for c in changes]
+        return "Updated " + "; ".join(parts) + "." if parts else "No parameters changed."
+
+
+# ----------------------------------------------------------------------------- orchestration
+def check_key(api_key: str) -> dict:
+    """Verify a key with a free Models API lookup (no tokens are consumed)."""
+    import anthropic
+
+    cfg = llm_config()
+    client = anthropic.Anthropic(api_key=api_key.strip(), timeout=20.0, max_retries=1)
+    try:
+        m = client.models.retrieve(cfg["model"])
+        return {"ok": True, "model": m.id}
+    except anthropic.AuthenticationError:
+        return {"ok": False, "error": "Anthropic rejected this key."}
+    except anthropic.NotFoundError:
+        return {"ok": False, "error": f"This key has no access to {cfg['model']}."}
+    except anthropic.APIConnectionError:
+        return {"ok": False, "error": "Could not reach Anthropic from the FORGE server."}
+    except anthropic.APIStatusError as e:
+        return {"ok": False, "error": f"Anthropic returned an error ({e.status_code})."}
+
+
+def interpret(message: str, current: dict | None, history: list[dict],
+              user_key: str | None = None) -> Interpretation:
+    cfg = llm_config()
+    use_user = bool(user_key) and cfg["byok"]
+    if use_user or cfg["configured"]:
+        try:
+            return LLMInterpreter(user_key if use_user else None).interpret(message, current, history)
+        except LLMError as e:
+            log.warning("LLM unavailable (%s); falling back to rule-based parser", e)
+            res = RuleInterpreter().interpret(message, current, history)
+            who = "your API key" if use_user else "the AI service"
+            res.action.warnings.append(f"Claude unavailable via {who} ({e}); used the offline rule-based parser.")
+            return res
+    return RuleInterpreter().interpret(message, current, history)

@@ -1,0 +1,73 @@
+# Deploying FORGE publicly (without spending your API credits)
+
+FORGE has two services:
+
+| Service | What it needs | Good hosts |
+|---|---|---|
+| **backend** (FastAPI + CadQuery/OpenCascade) | Docker, ≥ 1 GB RAM (OpenCascade is heavy), optionally a persistent disk for SQLite | Render (Docker web service), Fly.io, Railway, any VM |
+| **frontend** (Next.js) | Node 20+, build-time env `FORGE_API_URL` | Vercel, Netlify, or the same host as the backend |
+
+## Keep your key out of it
+
+- **Don't** set `ANTHROPIC_API_KEY` on the hosted backend. Leave `backend/.env` empty or don't create it.
+- `FORGE_ALLOW_BYOK=true` (the default) lets each visitor paste **their own** key in Settings.
+  That key is sent only with that visitor's AI requests and is never written to disk, the
+  database, or logs.
+- Visitors without a key get the offline rule-based parser. It covers every template and the
+  demo phrases, and costs nothing.
+- To record your demo video with Claude, run FORGE locally with your key in `backend/.env`, or
+  paste your key into the hosted app's Settings without ticking "remember".
+- Set a monthly spend limit on your key in the Anthropic Console anyway, as a backstop.
+
+## Option A — Render (backend) + Vercel (frontend)
+
+1. Push `forge/` to a GitHub repo. `.gitignore` already excludes `.env`, `.venv`,
+   `node_modules` and `data/`.
+2. **Render → New → Web Service → your repo**
+   - Root directory `forge/backend`, runtime **Docker** (uses `backend/Dockerfile`).
+   - Instance: at least the 1 GB plan; CAD builds are CPU-heavy.
+   - Env vars: `FORGE_CORS_ORIGINS=https://<your-vercel-app>.vercel.app`.
+     Optional: `FORGE_RATE_AI`, `FORGE_RATE_CAD`, `FORGE_CAD_WORKERS=1` on small instances.
+   - Persistent disk mounted at `/data` if you want projects to survive restarts. Free
+     instances have no disk, so the database resets on every deploy or sleep.
+   - Health check path: `/api/health`.
+3. **Vercel → New Project → same repo**
+   - Root directory `forge/frontend`, framework Next.js.
+   - Env var `FORGE_API_URL=https://<your-render-service>.onrender.com`. This is used at
+     *build* time for the `/api/*` rewrite, so redeploy after changing it.
+4. Open the Vercel URL, then go to Settings in the sidebar. It should say "Kernel ready ·
+   offline parser" and show the optional key field.
+
+## Option B — one VM with Docker Compose
+
+```bash
+git clone <repo> && cd forge
+touch backend/.env                 # leave empty for a key-less public deployment
+docker compose up -d --build       # serves on :3000
+```
+
+Put Caddy or nginx in front for HTTPS. Visitor keys must only ever travel over HTTPS.
+
+## Abuse protection that is already built in
+
+- Per-IP rate limits: `FORGE_RATE_AI` (default 20/min) for chat and key checks, and
+  `FORGE_RATE_CAD` (default 120/min) for builds and exports.
+- Each CAD job runs in a separate process with a hard timeout (`FORGE_CAD_TIMEOUT`, 45 s).
+  Parameters are bounded, and pattern counts are capped.
+- Each browser gets an anonymous workspace ID, so visitors can't see each other's projects.
+  `FORGE_MAX_PROJECTS` (200) caps the projects per workspace.
+- Limitation: workspace IDs are not authentication. Anyone who copies another browser's ID
+  could read that workspace. That's fine for a demo, but add real auth before storing anything
+  sensitive.
+- Limitation: the rate limiter trusts the first `X-Forwarded-For` hop and keeps its counts in
+  process memory, so it resets on restart and isn't shared across replicas. Put a CDN/WAF rate
+  limit in front for anything bigger than a hackathon demo.
+
+## Verifying a deployment
+
+```bash
+curl https://<backend>/api/health
+# {"status":"ok","cad":"ok", ..., "llm":{"configured":false,"byok":true,"mode":"byok"}}
+```
+
+`configured:false` confirms no server key is in use.

@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root { color-scheme: dark; }
+html, body { background: #0b0d10; height: 100%; }
+* { scrollbar-width: thin; scrollbar-color: #2a313b transparent; }
+::selection { background: rgba(255, 107, 44, 0.35); }
+
+.forge-grid {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at 50% 40%, black 30%, transparent 75%);
+}
+
+@keyframes forgebar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+select option { background: #12161b; }

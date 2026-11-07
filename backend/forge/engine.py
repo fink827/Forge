@@ -1,0 +1,560 @@
+"""CAD engine: build → tessellate → analyse → export → verify.
+
+All functions here are pure functions of a spec dict, so they can run inside a worker
+process (see worker.py) with a hard timeout.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import math
+import os
+import re
+import struct
+import tempfile
+import time
+from collections import OrderedDict
+from typing import Any
+
+import cadquery as cq
+import numpy as np
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopLoc import TopLoc_Location
+
+from .materials import FILAMENT_DIAMETER_MM, get_material
+from .spec import resolve, spec_hash
+from .templates.base import Component
+
+
+class DesignError(Exception):
+    """Raised for invalid specs or geometry failures; message is user-facing."""
+
+    def __init__(self, message: str, errors: list[str] | None = None):
+        super().__init__(message)
+        self.errors = errors or [message]
+
+
+# ----------------------------------------------------------------------------- build
+_CACHE: "OrderedDict[str, tuple[Any, list[Component]]]" = OrderedDict()
+
+
+def build_components(spec: dict) -> tuple[Any, list[Component]]:
+    rd = resolve(spec)
+    if not rd.ok:
+        raise DesignError("The design specification is invalid.", rd.errors)
+    key = spec_hash(rd.canonical())
+    if key in _CACHE:
+        _CACHE.move_to_end(key)
+        return _CACHE[key]
+    try:
+        if getattr(rd.template, "supports_features", False):
+            comps = rd.template.build_features(rd.params, rd.features)
+        else:
+            comps = rd.template.build(rd.params)
+    except DesignError:
+        raise
+    except Exception as e:  # OCC failures surface as Standard_Failure etc.
+        raise DesignError(f"Geometry kernel could not build this combination: {e}. "
+                          "Try smaller fillets/chamfers or less aggressive dimensions.") from e
+    for c in comps:
+        if not c.shape.isValid():
+            raise DesignError(f"Generated {c.name} is not a valid solid (kernel check failed).")
+        if len(c.shape.Solids()) != 1:
+            raise DesignError(f"{c.name} split into {len(c.shape.Solids())} disconnected bodies — "
+                              "a cut removed too much material.")
+    _CACHE[key] = (rd, comps)
+    while len(_CACHE) > 24:
+        _CACHE.popitem(last=False)
+    return rd, comps
+
+
+def exact_bbox(shape: cq.Shape) -> cq.BoundBox:
+    """Tight bounding box from the exact B-rep geometry (ignores mesh/shape tolerances)."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    b = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape.wrapped, b, False, False)
+    return cq.BoundBox(b)
+
+
+# ----------------------------------------------------------------------------- mesh
+def _b64(a: np.ndarray) -> str:
+    return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
+
+
+def tessellate(shape: cq.Shape, diag: float) -> dict:
+    """Mesh the whole solid once with BRepMesh, then read each face's triangulation."""
+    tol = max(diag * 0.0006, 0.005)
+    BRepMesh_IncrementalMesh(shape.wrapped, tol, False, 0.12, True)
+    pos: list[np.ndarray] = []
+    idx: list[np.ndarray] = []
+    face_ranges = []
+    faces_info = []
+    off = 0
+    tri_off = 0
+    for fi, face in enumerate(shape.Faces()):
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
+        if tri is None or tri.NbTriangles() == 0:
+            continue
+        trsf = loc.Transformation()
+        v = np.empty((tri.NbNodes(), 3), dtype=np.float32)
+        for i in range(1, tri.NbNodes() + 1):
+            p = tri.Node(i).Transformed(trsf)
+            v[i - 1] = (p.X(), p.Y(), p.Z())
+        t = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)],
+                     dtype=np.int64) - 1
+        if face.wrapped.Orientation() == TopAbs_REVERSED:
+            t = t[:, [0, 2, 1]]
+        t = (t + off).astype(np.uint32)
+        pos.append(v)
+        idx.append(t)
+        face_ranges.append([tri_off, len(t)])
+        info = {"id": fi, "type": face.geomType(), "area": round(face.Area(), 4)}
+        c = face.Center()
+        info["center"] = [round(c.x, 4), round(c.y, 4), round(c.z, 4)]
+        try:
+            if info["type"] == "CYLINDER":
+                cyl = BRepAdaptor_Surface(face.wrapped).Cylinder()
+                info["radius"] = round(cyl.Radius(), 4)
+                ax = cyl.Axis().Direction()
+                info["axis"] = [round(ax.X(), 4), round(ax.Y(), 4), round(ax.Z(), 4)]
+            elif info["type"] == "PLANE":
+                n = face.normalAt()
+                info["normal"] = [round(n.x, 4), round(n.y, 4), round(n.z, 4)]
+        except Exception:
+            pass
+        faces_info.append(info)
+        off += len(v)
+        tri_off += len(t)
+    P = np.concatenate(pos) if pos else np.zeros((0, 3), np.float32)
+    I = np.concatenate(idx) if idx else np.zeros((0, 3), np.uint32)
+
+    # feature edges as line segments
+    segs: list[float] = []
+    for e in shape.Edges():
+        try:
+            L = e.Length()
+            if L < 1e-6:
+                continue
+            gt = e.geomType()
+            n = 1 if gt == "LINE" else int(min(96, max(8, L / max(diag * 0.01, 0.2))))
+            pts = e.positions([i / n for i in range(n + 1)])
+            for a, b in zip(pts[:-1], pts[1:]):
+                segs.extend((a.x, a.y, a.z, b.x, b.y, b.z))
+        except Exception:
+            continue
+    E = np.array(segs, dtype=np.float32)
+    return {
+        "positions": _b64(P.astype(np.float32)),
+        "indices": _b64(I.astype(np.uint32)),
+        "edges": _b64(E),
+        "vertex_count": int(len(P)),
+        "triangle_count": int(len(I)),
+        "face_ranges": face_ranges,
+        "faces": faces_info,
+        "_P": P,
+        "_I": I,
+    }
+
+
+# ----------------------------------------------------------------------------- analysis
+def _tri_geometry(P: np.ndarray, I: np.ndarray):
+    v0, v1, v2 = P[I[:, 0]].astype(np.float64), P[I[:, 1]].astype(np.float64), P[I[:, 2]].astype(np.float64)
+    cr = np.cross(v1 - v0, v2 - v0)
+    area2 = np.linalg.norm(cr, axis=1)
+    n = cr / np.maximum(area2[:, None], 1e-12)
+    return v0, v1, v2, n, area2 / 2
+
+
+def mesh_signed_volume(P: np.ndarray, I: np.ndarray) -> float:
+    v0, v1, v2, *_ = _tri_geometry(P, I)
+    return float(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum() / 6.0)
+
+
+def wall_thickness(P: np.ndarray, I: np.ndarray, samples: int = 400, seed: int = 7) -> dict | None:
+    """Sampled ray-cast wall thickness: from points on the surface, cast a ray along the inward
+    normal and measure distance to the opposite surface (Möller–Trumbore, vectorised)."""
+    if len(I) == 0:
+        return None
+    v0, v1, v2, n, area = _tri_geometry(P, I)
+    keep = area > 1e-9
+    if keep.sum() == 0:
+        return None
+    rng = np.random.default_rng(seed)
+    prob = area / area.sum()
+    k = min(samples, len(I))
+    pick = rng.choice(len(I), size=k, replace=False if k < len(I) else True, p=prob)
+    # random barycentric points inside picked triangles (away from edges)
+    r1 = rng.uniform(0.15, 0.7, k)
+    r2 = rng.uniform(0.15, 0.7, k) * (1 - r1)
+    O = v0[pick] * (1 - r1 - r2)[:, None] + v1[pick] * r1[:, None] + v2[pick] * r2[:, None]
+    D = -n[pick]
+    O = O + D * 1e-4
+    e1, e2 = v1 - v0, v2 - v0
+    dists = np.full(k, np.inf)
+    chunk = max(1, int(1_500_000 / max(len(I), 1)))
+    for s in range(0, k, chunk):
+        o = O[s:s + chunk][:, None, :]
+        d = D[s:s + chunk][:, None, :]
+        h = np.cross(d, e2[None])
+        a = np.einsum("rtk,tk->rt", h, e1)
+        ok = np.abs(a) > 1e-12
+        f = np.where(ok, 1.0 / np.where(ok, a, 1.0), 0.0)
+        sv = o - v0[None]
+        u = f * np.einsum("rtk,rtk->rt", sv, h)
+        q = np.cross(sv, e1[None])
+        v = f * np.einsum("rtk,rtk->rt", np.broadcast_to(d, q.shape), q)
+        t = f * np.einsum("tk,rtk->rt", e2, q)
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-3)
+        t = np.where(hit, t, np.inf)
+        dists[s:s + chunk] = t.min(axis=1)
+    finite = np.isfinite(dists)
+    if finite.sum() < 5:
+        return None
+    dv = dists[finite]
+    order = np.argsort(dv)
+    lo = dv[order[0]]
+    # thin spots: points within 15 % of the minimum, for viewport markers
+    pts = O[finite][order[: min(12, len(order))]]
+    return {
+        "min": float(lo),
+        "p05": float(np.percentile(dv, 5)),
+        "median": float(np.median(dv)),
+        "samples": int(finite.sum()),
+        "thin_points": [[round(float(x), 3) for x in p] for p in pts if True][:12],
+    }
+
+
+ORIENTATIONS = {
+    "+Z up (as modelled)": np.array([0, 0, 1.0]),
+    "−Z up (flipped)": np.array([0, 0, -1.0]),
+    "+Y up": np.array([0, 1.0, 0]),
+    "−Y up": np.array([0, -1.0, 0]),
+    "+X up": np.array([1.0, 0, 0]),
+    "−X up": np.array([-1.0, 0, 0]),
+}
+
+
+def print_orientations(P: np.ndarray, I: np.ndarray) -> list[dict]:
+    v0, v1, v2, n, area = _tri_geometry(P, I)
+    cen = (v0 + v1 + v2) / 3
+    total = float(area.sum())
+    res = []
+    for label, up in ORIENTATIONS.items():
+        h = cen @ up
+        hmin = (P.astype(np.float64) @ up).min()
+        hmax = (P.astype(np.float64) @ up).max()
+        down = -(n @ up)  # 1 = facing straight down
+        on_plate = (down > 0.999) & (h - hmin < 0.05)
+        overhang = (down > math.cos(math.radians(45))) & ~on_plate
+        oh = float(area[overhang].sum())
+        ct = float(area[on_plate].sum())
+        # stability: a part balanced on a line/point contact (< 2 % of its surface or < 20 mm²)
+        # is not printable without supports/brim, so it ranks behind every stable option.
+        unstable = ct < max(0.02 * total, 20.0)
+        penalty = total if unstable else 0.0
+        res.append({
+            "orientation": label,
+            "up": up.tolist(),
+            "overhang_area": oh,
+            "contact_area": ct,
+            "height": float(hmax - hmin),
+            "score": oh + penalty,
+            "stable": not unstable,
+        })
+    res.sort(key=lambda r: (round(r["score"], 0), r["height"]))
+    return res
+
+
+def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
+    mat = get_material(rd.spec.material)
+    comp_out = []
+    tot_v = tot_m = tot_a = 0.0
+    all_bb = None
+    for c, m in zip(comps, meshes):
+        cm = get_material(c.material) if c.material else mat
+        v = c.shape.Volume()
+        a = c.shape.Area()
+        bb = exact_bbox(c.shape)
+        com = cq.Shape.centerOfMass(c.shape)
+        mass = v * cm["density"] / 1000.0
+        mesh_v = mesh_signed_volume(m["_P"], m["_I"])
+        all_bb = bb if all_bb is None else all_bb.add(bb)
+        comp_out.append({
+            "name": c.name,
+            "material": cm["id"],
+            "material_name": cm["name"],
+            "density": cm["density"],
+            "volume_mm3": v,
+            "area_mm2": a,
+            "mass_g": mass,
+            "bbox": {"min": [bb.xmin, bb.ymin, bb.zmin], "max": [bb.xmax, bb.ymax, bb.zmax],
+                     "size": [bb.xlen, bb.ylen, bb.zlen]},
+            "center_of_mass": [com.x, com.y, com.z],
+            "faces": len(c.shape.Faces()),
+            "edges": len(c.shape.Edges()),
+            "mesh_volume_mm3": mesh_v,
+            "mesh_volume_error_pct": abs(mesh_v - v) / v * 100 if v else 0.0,
+            "quantity": c.quantity,
+        })
+        tot_v += v * c.quantity
+        tot_m += mass * c.quantity
+        tot_a += a * c.quantity
+
+    primary = comps[0]
+    pm = meshes[0]
+    wt = wall_thickness(pm["_P"], pm["_I"])
+    orient = print_orientations(pm["_P"], pm["_I"])
+    cyl_radii = [f["radius"] for f in pm["faces"] if f.get("radius")]
+    min_hole = min(cyl_radii) * 2 if cyl_radii else None
+
+    # Manufacturing estimates
+    prim_mat = get_material(primary.material) if primary.material else mat
+    v0 = comp_out[0]["volume_mm3"]
+    a0 = comp_out[0]["area_mm2"]
+    fdm = None
+    cnc = None
+    if "FDM" in prim_mat["process"]:
+        shell = min(v0, a0 * 1.2)
+        infill = max(v0 - shell, 0) * 0.20
+        used = shell + infill
+        fil_area = math.pi * (FILAMENT_DIAMETER_MM / 2) ** 2
+        fdm = {
+            "assumptions": "3 perimeters ≈ 1.2 mm shell, 20 % infill, 1.75 mm filament",
+            "formula": "V_used = min(V, A·1.2) + 0.2·(V − shell);  L = V_used / (π·0.875²)",
+            "used_volume_mm3": used,
+            "filament_length_m": used / fil_area / 1000.0,
+            "filament_mass_g": used * prim_mat["density"] / 1000.0,
+        }
+    else:
+        bb = comp_out[0]["bbox"]["size"]
+        stock = (bb[0] + 4) * (bb[1] + 4) * (bb[2] + 4)
+        cnc = {
+            "assumptions": "rectangular stock = bounding box + 2 mm per side",
+            "formula": "removal = 1 − V / V_stock",
+            "stock_volume_mm3": stock,
+            "removal_pct": (1 - v0 / stock) * 100,
+            "stock_mass_g": stock * prim_mat["density"] / 1000.0,
+        }
+
+    # Generic geometry-driven checks
+    checks = [c.to_json() for c in rd.template.checks(rd.params)]
+    if wt:
+        status = "pass" if wt["min"] >= 1.2 else "warn" if wt["min"] >= 0.8 else "fail"
+        checks.append({"id": "wall_raycast", "title": "Measured minimum wall (ray-cast)",
+                       "status": status,
+                       "detail": f"min {wt['min']:.2f} mm, 5th pct {wt['p05']:.2f} mm, median "
+                                 f"{wt['median']:.2f} mm over {wt['samples']} surface samples. FDM "
+                                 "with a 0.4 mm nozzle needs ≥ 0.8 mm (≥ 1.2 mm recommended).",
+                       "formula": "inward-normal ray → first opposite-surface hit",
+                       "kind": "geometric"})
+    if min_hole is not None:
+        checks.append({"id": "min_radius", "title": "Smallest cylindrical feature",
+                       "status": "pass" if min_hole >= 2 else "warn",
+                       "detail": f"Ø{min_hole:.2f} mm — features under Ø2 mm print undersized; "
+                                 "drill or ream critical holes.",
+                       "formula": "min(2·r) over cylindrical B-rep faces", "kind": "geometric"})
+    best = orient[0]
+    checks.append({"id": "orientation", "title": "Print orientation",
+                   "status": "pass" if best["overhang_area"] < 0.05 * a0 else "warn",
+                   "detail": f"Best: {best['orientation']} — {best['overhang_area']:.0f} mm² of >45° "
+                             f"overhang, {best['contact_area']:.0f} mm² bed contact.",
+                   "formula": "score = Σ area(−n·up > cos45°, off-bed); unstable if A_contact < max(2%·A, 20 mm²)",
+                   "kind": "geometric"})
+    mev = comp_out[0]["mesh_volume_error_pct"]
+    checks.append({"id": "mesh", "title": "Tessellation fidelity",
+                   "status": "pass" if mev < 0.5 else "warn",
+                   "detail": f"Viewer/STL mesh volume differs from exact B-rep volume by {mev:.3f} %.",
+                   "formula": "|V_mesh − V_brep| / V_brep", "kind": "geometric"})
+
+    size = [all_bb.xlen, all_bb.ylen, all_bb.zlen]
+    return {
+        "units": "mm",
+        "material": mat,
+        "components": comp_out,
+        "totals": {"volume_mm3": tot_v, "mass_g": tot_m, "area_mm2": tot_a,
+                   "bbox_size": size,
+                   "bbox": {"min": [all_bb.xmin, all_bb.ymin, all_bb.zmin],
+                            "max": [all_bb.xmax, all_bb.ymax, all_bb.zmax]}},
+        "wall_thickness": wt,
+        "min_cylinder_diameter": min_hole,
+        "orientations": orient,
+        "fdm": fdm,
+        "cnc": cnc,
+        "checks": checks,
+        "derived": rd.template.derived(rd.params),
+    }
+
+
+# ----------------------------------------------------------------------------- top level
+def build_design(spec: dict) -> dict:
+    t0 = time.perf_counter()
+    rd, comps = build_components(spec)
+    t_build = time.perf_counter() - t0
+    diag = 0.0
+    for c in comps:
+        bb = c.shape.BoundingBox()
+        diag = max(diag, bb.DiagonalLength)
+    meshes = [tessellate(c.shape, diag) for c in comps]
+    t_mesh = time.perf_counter() - t0 - t_build
+    analysis = analyse(rd, comps, meshes)
+    t_an = time.perf_counter() - t0 - t_build - t_mesh
+    if getattr(rd.template, "supports_features", False):
+        tree = rd.template.feature_tree_features(rd.params, rd.features)
+    else:
+        tree = rd.template.feature_tree(rd.params)
+    mats = {c.name: (c.material or rd.spec.material) for c in comps}
+    for m in meshes:
+        m.pop("_P"), m.pop("_I")
+    return {
+        "spec": rd.canonical(),
+        "spec_hash": spec_hash(rd.canonical()),
+        "components": [{"name": c.name, "material": mats[c.name],
+                        "color": get_material(mats[c.name])["color"], "mesh": m}
+                       for c, m in zip(comps, meshes)],
+        "analysis": analysis,
+        "feature_tree": [n.to_json() for n in tree],
+        "timing_ms": {"build": round(t_build * 1000), "tessellate": round(t_mesh * 1000),
+                      "analysis": round(t_an * 1000)},
+    }
+
+
+# ----------------------------------------------------------------------------- export
+def _compound(comps: list[Component], component: str | None) -> cq.Shape:
+    sel = [c for c in comps if component in (None, "", c.name)]
+    if not sel:
+        raise DesignError(f"No component named '{component}'.")
+    return sel[0].shape if len(sel) == 1 else cq.Compound.makeCompound([c.shape for c in sel])
+
+
+def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[bytes, dict]:
+    """Export CAD geometry. Returns (bytes, verification report)."""
+    rd, comps = build_components(spec)
+    fmt = fmt.lower()
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, f"out.{fmt}")
+        if fmt == "step":
+            sel = [c for c in comps if component in (None, "", c.name)]
+            assy = cq.Assembly(name=re.sub(r"[^A-Za-z0-9_]+", "_", rd.spec.name) or "part")
+            for c in sel:
+                mat = get_material(c.material or rd.spec.material)
+                rgb = tuple(int(mat["color"][i:i + 2], 16) / 255 for i in (1, 3, 5))
+                assy.add(c.shape, name=c.name, color=cq.Color(*rgb, 1.0))
+            assy.export(path, "STEP")
+        elif fmt == "stl":
+            shp = _compound(comps, component)
+            bb = shp.BoundingBox()
+            tol = max(bb.DiagonalLength * 0.0003, 0.002)
+            cq.exporters.export(shp, path, cq.exporters.ExportTypes.STL, tolerance=tol,
+                                angularTolerance=0.1)
+        elif fmt == "3mf":
+            shp = _compound(comps, component)
+            bb = shp.BoundingBox()
+            cq.exporters.export(shp, path, "3MF", tolerance=max(bb.DiagonalLength * 0.0003, 0.002),
+                                angularTolerance=0.1)
+        else:
+            raise DesignError(f"Unsupported export format '{fmt}'.")
+        with open(path, "rb") as fh:
+            data = fh.read()
+        report = verify_export(fmt, path, comps, component)
+    return data, report
+
+
+def verify_export(fmt: str, path: str, comps: list[Component], component: str | None) -> dict:
+    sel = [c for c in comps if component in (None, "", c.name)]
+    expected = sum(c.shape.Volume() for c in sel)
+    rep: dict[str, Any] = {"format": fmt, "bytes": os.path.getsize(path), "expected_volume_mm3": expected}
+    if fmt == "step":
+        imp = cq.importers.importStep(path)
+        solids = imp.solids().vals()
+        vol = sum(s.Volume() for s in solids)
+        rep.update(reimported_solids=len(solids), reimported_volume_mm3=vol,
+                   volume_error_pct=abs(vol - expected) / expected * 100,
+                   all_valid=all(s.isValid() for s in solids))
+        rep["ok"] = rep["volume_error_pct"] < 0.01 and len(solids) == len(sel) and rep["all_valid"]
+    elif fmt == "stl":
+        P, I = read_stl(path)
+        vol = mesh_signed_volume(P, I)
+        wt = is_watertight(I)
+        rep.update(triangles=int(len(I)), mesh_volume_mm3=vol,
+                   volume_error_pct=abs(vol - expected) / expected * 100, watertight=wt)
+        rep["ok"] = len(I) > 0 and wt and rep["volume_error_pct"] < 0.5
+    elif fmt == "3mf":
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            model = next((n for n in names if n.endswith(".model")), None)
+            body = z.read(model).decode() if model else ""
+        rep.update(entries=names, triangles=body.count("<triangle "))
+        rep["ok"] = bool(model) and rep["triangles"] > 0
+    return rep
+
+
+def read_stl(path: str) -> tuple[np.ndarray, np.ndarray]:
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if data[:5].lower() == b"solid" and b"facet" in data[:400]:
+        nums = re.findall(rb"vertex\s+(\S+)\s+(\S+)\s+(\S+)", data)
+        V = np.array(nums, dtype=np.float64).reshape(-1, 3)
+    else:
+        n = struct.unpack("<I", data[80:84])[0]
+        rec = np.frombuffer(data[84:84 + n * 50], dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", 9),
+                                                                   ("a", "<u2")]))
+        V = rec["v"].reshape(-1, 3).astype(np.float64)
+    # weld vertices
+    key = np.round(V, 5)
+    uniq, inv = np.unique(key, axis=0, return_inverse=True)
+    return uniq, inv.reshape(-1, 3)
+
+
+def is_watertight(I: np.ndarray) -> bool:
+    e = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])
+    e.sort(axis=1)
+    _, counts = np.unique(e, axis=0, return_counts=True)
+    return bool(len(counts)) and bool((counts == 2).all())
+
+
+# ----------------------------------------------------------------------------- drawings
+_PATH_RE = re.compile(r'<path d="([^"]+)"')
+
+
+def _svg_polylines(svg: str) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]]]:
+    hidden_part, _, visible_part = svg.partition("<!-- solid lines -->")
+    out = []
+    for part in (visible_part, hidden_part):
+        lines = []
+        for d in _PATH_RE.findall(part):
+            pts = [(float(x), float(y)) for x, y in re.findall(r"[ML]\s*(-?[\d.e+-]+),(-?[\d.e+-]+)", d)]
+            if len(pts) >= 2:
+                lines.append(pts)
+        out.append(lines)
+    return out[0], out[1]
+
+
+VIEWS = {
+    "front": ((0, -1, 0), "Front"),
+    "top": ((0, 0, 1), "Top"),
+    "right": ((1, 0, 0), "Right"),
+    "iso": ((1, -1, 1), "Isometric"),
+}
+
+
+def drawing_views(spec: dict) -> dict:
+    """Orthographic hidden-line views from OCC's HLR algorithm (via CadQuery's SVG exporter)."""
+    rd, comps = build_components(spec)
+    shp = _compound(comps, None)
+    out = {}
+    for key, (d, label) in VIEWS.items():
+        svg = cq.exporters.getSVG(shp, {"projectionDir": d, "showHidden": key != "iso",
+                                        "width": 400, "height": 400, "showAxes": False})
+        vis, hid = _svg_polylines(svg)
+        xs = [p[0] for pl in vis + hid for p in pl] or [0]
+        ys = [p[1] for pl in vis + hid for p in pl] or [0]
+        out[key] = {"label": label, "visible": vis, "hidden": hid,
+                    "bounds": [min(xs), min(ys), max(xs), max(ys)]}
+    return out

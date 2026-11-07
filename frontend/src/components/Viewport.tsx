@@ -1,0 +1,318 @@
+"use client";
+import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
+import {
+  Environment, GizmoHelper, GizmoViewport, Grid, Html, Lightformer, Line, OrbitControls,
+  OrthographicCamera, PerspectiveCamera,
+} from "@react-three/drei";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { decodeF32, decodeU32 } from "@/lib/api";
+import { fmtLen, useForge } from "@/lib/store";
+import type { BuildComponent } from "@/lib/types";
+
+// CAD convention: Z is up.
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+interface Geo {
+  name: string; color: string; geometry: THREE.BufferGeometry; edges: THREE.BufferGeometry;
+  ranges: [number, number][];
+}
+
+function useGeometries(components: BuildComponent[] | undefined): Geo[] {
+  return useMemo(() => {
+    if (!components) return [];
+    return components.map((c) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(decodeF32(c.mesh.positions), 3));
+      g.setIndex(new THREE.BufferAttribute(decodeU32(c.mesh.indices), 1));
+      g.computeVertexNormals();
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      const e = new THREE.BufferGeometry();
+      e.setAttribute("position", new THREE.BufferAttribute(decodeF32(c.mesh.edges), 3));
+      return { name: c.name, color: c.color, geometry: g, edges: e, ranges: c.mesh.face_ranges };
+    });
+  }, [components]);
+}
+
+function faceOfTriangle(ranges: [number, number][], tri: number): number {
+  let lo = 0, hi = ranges.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const [s, n] = ranges[mid];
+    if (tri < s) hi = mid - 1; else if (tri >= s + n) lo = mid + 1; else return mid;
+  }
+  return -1;
+}
+
+function Part({ geo, index }: { geo: Geo; index: number }) {
+  const { view, tool, selection, select, addMeasure, hidden } = useForge();
+  const clip = useClipPlane();
+  const base = useMemo(() => new THREE.Color(geo.color), [geo.color]);
+  const tint = index === 0 ? base : base.clone().lerp(new THREE.Color("#5b6472"), 0.15);
+
+  const selGeo = useMemo(() => {
+    if (!selection || selection.component !== geo.name) return null;
+    const fi = selection.faceId;
+    const r = geo.ranges[fi];
+    if (!r) return null;
+    const idx = geo.geometry.getIndex()!.array as Uint32Array;
+    const sub = idx.slice(r[0] * 3, (r[0] + r[1]) * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", geo.geometry.getAttribute("position"));
+    g.setAttribute("normal", geo.geometry.getAttribute("normal"));
+    g.setIndex(new THREE.BufferAttribute(sub, 1));
+    return g;
+  }, [selection, geo]);
+
+  if (hidden[geo.name]) return null;
+
+  const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 4) return; // was a drag
+    e.stopPropagation();
+    if (tool === "measure") {
+      addMeasure([e.point.x, e.point.y, e.point.z]);
+    } else if (tool === "select" && e.faceIndex != null) {
+      const fi = faceOfTriangle(geo.ranges, e.faceIndex);
+      select(fi >= 0 ? { component: geo.name, faceId: fi } : null);
+    }
+  };
+
+  const planes = clip ? [clip] : [];
+  return (
+    <group>
+      <mesh geometry={geo.geometry} onClick={onClick} castShadow receiveShadow>
+        <meshStandardMaterial
+          color={tint} metalness={0.05} roughness={0.62} envMapIntensity={0.55}
+          wireframe={view.wireframe} transparent={view.xray} opacity={view.xray ? 0.28 : 1}
+          depthWrite={!view.xray} clippingPlanes={planes} side={THREE.FrontSide}
+          polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1}
+        />
+      </mesh>
+      {clip && (
+        <mesh geometry={geo.geometry} raycast={() => null}>
+          <meshBasicMaterial color="#ff6b2c" side={THREE.BackSide} clippingPlanes={planes} />
+        </mesh>
+      )}
+      {view.edges && (
+        <lineSegments geometry={geo.edges} raycast={() => null}>
+          <lineBasicMaterial color={view.xray ? "#9fb3c8" : "#1b2129"} transparent opacity={view.xray ? 0.7 : 0.9}
+                             clippingPlanes={planes} />
+        </lineSegments>
+      )}
+      {selGeo && (
+        <mesh geometry={selGeo} raycast={() => null} renderOrder={2}>
+          <meshBasicMaterial color="#3b82f6" transparent opacity={0.55} depthTest={true}
+                             polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} clippingPlanes={planes} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function Ghost() {
+  const compare = useForge((s) => s.compare);
+  const geos = useGeometries(compare?.build?.components);
+  if (!compare?.build) return null;
+  return (
+    <group>
+      {geos.map((g) => (
+        <group key={`ghost-${compare.versionId}-${g.name}`}>
+          <mesh geometry={g.geometry} raycast={() => null} renderOrder={3}>
+            <meshBasicMaterial color="#38bdf8" transparent opacity={0.12} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+          <lineSegments geometry={g.edges} raycast={() => null} renderOrder={3}>
+            <lineBasicMaterial color="#38bdf8" transparent opacity={0.75} depthTest={false} />
+          </lineSegments>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function useClipPlane(): THREE.Plane | null {
+  const { view, build } = useForge();
+  return useMemo(() => {
+    if (!view.section || !build) return null;
+    const bb = build.analysis.totals.bbox;
+    const z = bb.min[2] + (bb.max[2] - bb.min[2]) * view.sectionPos;
+    return new THREE.Plane(new THREE.Vector3(0, 0, -1), z);
+  }, [view.section, view.sectionPos, build]);
+}
+
+function Measure() {
+  const { measure, units } = useForge();
+  if (!measure.length) return null;
+  const pts = measure.map((m) => new THREE.Vector3(...m.p));
+  const d = pts.length === 2 ? pts[0].distanceTo(pts[1]) : 0;
+  const mid = pts.length === 2 ? pts[0].clone().add(pts[1]).multiplyScalar(0.5) : null;
+  const delta = pts.length === 2 ? pts[1].clone().sub(pts[0]) : null;
+  return (
+    <group>
+      {pts.map((p, i) => (
+        <mesh key={i} position={p} raycast={() => null} renderOrder={5}>
+          <sphereGeometry args={[0.6, 16, 16]} />
+          <meshBasicMaterial color="#facc15" depthTest={false} />
+        </mesh>
+      ))}
+      {pts.length === 2 && (
+        <>
+          <Line points={pts} color="#facc15" lineWidth={2} depthTest={false} renderOrder={5} />
+          <Html position={mid!} center zIndexRange={[20, 0]}>
+            <div className="pointer-events-none whitespace-nowrap rounded-md bg-[#facc15] px-2 py-1 font-mono text-[11px] font-semibold text-black shadow-lg">
+              {fmtLen(d, units, 3)}
+              <span className="ml-2 font-normal opacity-70">
+                Δ {Math.abs(delta!.x).toFixed(2)} / {Math.abs(delta!.y).toFixed(2)} / {Math.abs(delta!.z).toFixed(2)}
+              </span>
+            </div>
+          </Html>
+        </>
+      )}
+    </group>
+  );
+}
+
+function ThinMarkers() {
+  const { build, view } = useForge();
+  const pts = build?.analysis.wall_thickness?.thin_points;
+  if (!view.thinWalls || !pts?.length) return null;
+  return (
+    <group>
+      {pts.slice(0, 8).map((p, i) => (
+        <mesh key={i} position={p as [number, number, number]} raycast={() => null} renderOrder={4}>
+          <sphereGeometry args={[0.7, 12, 12]} />
+          <meshBasicMaterial color="#ef4444" depthTest={false} transparent opacity={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Dimensions() {
+  const { build, view, units } = useForge();
+  if (!build || !view.dims) return null;
+  const { min, max } = build.analysis.totals.bbox;
+  const off = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.08;
+  const segs: { a: number[]; b: number[]; label: string }[] = [
+    { a: [min[0], min[1] - off, min[2]], b: [max[0], min[1] - off, min[2]], label: fmtLen(max[0] - min[0], units, 2) },
+    { a: [max[0] + off, min[1], min[2]], b: [max[0] + off, max[1], min[2]], label: fmtLen(max[1] - min[1], units, 2) },
+    { a: [min[0] - off, min[1] - off, min[2]], b: [min[0] - off, min[1] - off, max[2]], label: fmtLen(max[2] - min[2], units, 2) },
+  ];
+  return (
+    <group>
+      {segs.map((s, i) => {
+        const a = new THREE.Vector3(...s.a), b = new THREE.Vector3(...s.b);
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        return (
+          <group key={i}>
+            <Line points={[a, b]} color="#64748b" lineWidth={1} />
+            <Html position={mid} center zIndexRange={[10, 0]}>
+              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/85 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 ring-1 ring-white/10">
+                {["X", "Y", "Z"][i]} {s.label}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function CameraRig() {
+  const { viewRequest, build, view } = useForge();
+  const { camera, controls, size } = useThree() as unknown as {
+    camera: THREE.PerspectiveCamera | THREE.OrthographicCamera; controls: OrbitControlsImpl | null;
+    size: { width: number; height: number };
+  };
+  const lastPreset = useRef<string>("iso");
+
+  useEffect(() => {
+    if (!build || !controls) return;
+    const { min, max } = build.analysis.totals.bbox;
+    const c = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+    const r = Math.max(new THREE.Vector3(max[0] - min[0], max[1] - min[1], max[2] - min[2]).length() / 2, 1);
+    let preset = viewRequest.preset;
+    if (preset === "fit") preset = (lastPreset.current as typeof preset) || "iso";
+    lastPreset.current = preset;
+    const dirs: Record<string, [number, number, number]> = {
+      front: [0, -1, 0], top: [0, 0, 1], right: [1, 0, 0], iso: [1, -1, 0.85],
+    };
+    const d = new THREE.Vector3(...dirs[preset]).normalize();
+    const dist = r * 3.2;
+    camera.up.set(0, 0, 1);
+    if (preset === "top") camera.up.set(0, 1, 0);
+    camera.position.copy(c.clone().add(d.multiplyScalar(dist)));
+    camera.near = Math.max(dist / 1000, 0.01);
+    camera.far = dist * 50;
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      (camera as THREE.OrthographicCamera).zoom = Math.min(size.width, size.height) / (r * 2.6);
+    }
+    camera.lookAt(c);
+    camera.updateProjectionMatrix();
+    controls.target.copy(c);
+    controls.update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewRequest.nonce, controls, view.camera, build?.spec_hash ? 1 : 0]);
+  return null;
+}
+
+function Scene() {
+  const { build, view, tool, select } = useForge();
+  const geos = useGeometries(build?.components);
+  const { gl } = useThree();
+  useEffect(() => { gl.localClippingEnabled = true; }, [gl]);
+  const bb = build?.analysis.totals.bbox;
+  const span = bb ? Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], 20) : 100;
+  const cell = span > 300 ? 10 : span > 60 ? 5 : 1;
+
+  return (
+    <>
+      {view.camera === "perspective"
+        ? <PerspectiveCamera makeDefault fov={35} position={[150, -150, 120]} />
+        : <OrthographicCamera makeDefault position={[150, -150, 120]} zoom={4} />}
+      <OrbitControls makeDefault enableDamping dampingFactor={0.12} rotateSpeed={0.8}
+                     mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />
+      <CameraRig />
+      <ambientLight intensity={0.35} />
+      <directionalLight position={[80, -120, 200]} intensity={1.6} castShadow />
+      <directionalLight position={[-120, 80, 60]} intensity={0.5} />
+      <Environment resolution={256}>
+        <Lightformer intensity={2} position={[0, 0, 10]} scale={[10, 10, 1]} />
+        <Lightformer intensity={1} position={[10, -5, 2]} rotation={[0, Math.PI / 2, 0]} scale={[20, 2, 1]} />
+        <Lightformer intensity={0.6} color="#ffd7b5" position={[-10, 5, 2]} rotation={[0, -Math.PI / 2, 0]} scale={[20, 2, 1]} />
+      </Environment>
+      <group onPointerMissed={() => tool === "select" && select(null)}>
+        {geos.map((g, i) => <Part key={`${build?.spec_hash}-${g.name}`} geo={g} index={i} />)}
+      </group>
+      <Ghost />
+      <Measure />
+      <ThinMarkers />
+      <Dimensions />
+      {view.grid && bb && (
+        <Grid position={[0, 0, bb.min[2] - 0.01]} rotation={[Math.PI / 2, 0, 0]} args={[10, 10]}
+              cellSize={cell} sectionSize={cell * 10} cellThickness={0.6} sectionThickness={1.1}
+              cellColor="#262c35" sectionColor="#3a4250" fadeDistance={span * 8} fadeStrength={1.5}
+              infiniteGrid followCamera={false} />
+      )}
+      {view.axes && (
+        <GizmoHelper alignment="bottom-right" margin={[72, 72]}>
+          <GizmoViewport axisColors={["#ef4444", "#22c55e", "#3b82f6"]} labelColor="#0b0d10" />
+        </GizmoHelper>
+      )}
+    </>
+  );
+}
+
+export default function Viewport() {
+  const tool = useForge((s) => s.tool);
+  return (
+    <Canvas
+      shadows dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }}
+      className={tool === "orbit" ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"}
+      onCreated={({ gl }) => { gl.setClearColor("#0b0d10"); gl.toneMapping = THREE.ACESFilmicToneMapping; }}
+    >
+      <Scene />
+    </Canvas>
+  );
+}

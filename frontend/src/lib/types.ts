@@ -1,0 +1,89 @@
+export type ParamKind = "float" | "int" | "bool" | "enum";
+export type ParamValue = number | boolean | string;
+
+export interface ParamDef {
+  name: string; label: string; kind: ParamKind; default: ParamValue;
+  min: number | null; max: number | null; unit: string; group: string;
+  description: string; options: string[];
+}
+export interface Spec {
+  spec_version: number; template: string; name: string; material: string; units: string;
+  params: Record<string, ParamValue>; features: Record<string, unknown>[];
+}
+export interface TemplateDef {
+  id: string; name: string; description: string; category: string; default_material: string;
+  example_prompt: string; params: ParamDef[]; default_spec: Spec;
+}
+export interface Material {
+  id: string; name: string; density: number; process: string; tensile_mpa: number; color: string;
+  max_temp_c: number; note: string;
+}
+export interface FaceInfo {
+  id: number; type: string; area: number; center: number[]; radius?: number; axis?: number[]; normal?: number[];
+}
+export interface MeshData {
+  positions: string; indices: string; edges: string; vertex_count: number; triangle_count: number;
+  face_ranges: [number, number][]; faces: FaceInfo[];
+}
+export interface BuildComponent { name: string; material: string; color: string; mesh: MeshData }
+export interface Check {
+  id: string; title: string; status: "pass" | "warn" | "fail" | "info"; detail: string; formula: string;
+  kind: "geometric" | "estimate" | "rule";
+}
+export interface ComponentAnalysis {
+  name: string; material: string; material_name: string; density: number; volume_mm3: number;
+  area_mm2: number; mass_g: number; bbox: { min: number[]; max: number[]; size: number[] };
+  center_of_mass: number[]; faces: number; edges: number; mesh_volume_error_pct: number; quantity: number;
+}
+export interface Orientation {
+  orientation: string; up: number[]; overhang_area: number; contact_area: number; height: number;
+  score: number; stable: boolean;
+}
+export interface Analysis {
+  units: string; material: Material;
+  components: ComponentAnalysis[];
+  totals: { volume_mm3: number; mass_g: number; area_mm2: number; bbox_size: number[]; bbox: { min: number[]; max: number[] } };
+  wall_thickness: { min: number; p05: number; median: number; samples: number; thin_points: number[][] } | null;
+  min_cylinder_diameter: number | null;
+  orientations: Orientation[];
+  fdm: { assumptions: string; formula: string; used_volume_mm3: number; filament_length_m: number; filament_mass_g: number } | null;
+  cnc: { assumptions: string; formula: string; stock_volume_mm3: number; removal_pct: number; stock_mass_g: number } | null;
+  checks: Check[];
+  derived: Record<string, string>;
+}
+export interface FeatureNode { name: string; type: string; detail: string; params: string[]; enabled: boolean }
+export interface Build {
+  spec: Spec; spec_hash: string; components: BuildComponent[]; analysis: Analysis;
+  feature_tree: FeatureNode[]; timing_ms: Record<string, number>;
+}
+export interface Version {
+  id: string; project_id: string; parent_id: string | null; number: number; spec: Spec;
+  summary: { volume_mm3: number; mass_g: number; bbox_size: number[]; material: string; template: string } | null;
+  message: string; source: string; created_at: number;
+}
+export interface Change { param: string; label: string; from: ParamValue | null; to: ParamValue; unit?: string }
+export interface Message {
+  id: string; role: "user" | "assistant" | "system"; content: string; version_id: string | null;
+  meta: {
+    engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
+    errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
+  } | null;
+  created_at: number;
+  pending?: boolean;
+}
+export interface Project {
+  id: string; name: string; created_at: number; updated_at: number; head_version_id: string | null;
+  versions: Version[]; messages: Message[];
+}
+export interface ProjectSummary {
+  id: string; name: string; updated_at: number; head_version_id: string | null; template: string | null;
+  summary: Version["summary"]; versions: number;
+}
+export interface Health {
+  status: string; cad: string; kernel: string; cadquery: string;
+  llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules" }; templates: number;
+}
+export interface SavedComponent { id: string; name: string; spec: Spec; summary: Version["summary"]; created_at: number }
+export interface Views {
+  [k: string]: { label: string; visible: [number, number][][]; hidden: [number, number][][]; bounds: number[] };
+}

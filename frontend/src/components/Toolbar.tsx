@@ -1,0 +1,146 @@
+"use client";
+import { Bookmark, ChevronDown, Download, Menu, FileBox, FileJson, FileText, Loader2, Redo2, Ruler, Table, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
+import { api, baseHeaders } from "@/lib/api";
+import { useForge } from "@/lib/store";
+
+interface Verification { ok: boolean; format: string; volume_error_pct?: number; watertight?: boolean; reimported_solids?: number; triangles?: number; bytes: number }
+
+export default function Toolbar() {
+  const { project, build, rename, undo, redo, units, setUnits, saveComponent, busy, setDrawer } = useForge();
+  const [name, setName] = useState(project?.name || "");
+  const [open, setOpen] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [verified, setVerified] = useState<Verification | null>(null);
+  const [exportErr, setExportErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => setName(project?.name || ""), [project?.name]);
+  useEffect(() => {
+    const h = (e: MouseEvent) => { if (menu.current && !menu.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener("mousedown", h);
+    return () => window.removeEventListener("mousedown", h);
+  }, []);
+
+  const vs = project ? [...project.versions].sort((a, b) => a.number - b.number) : [];
+  const hi = vs.findIndex((v) => v.id === project?.head_version_id);
+  const head = hi >= 0 ? vs[hi] : null;
+
+  async function doExport(fmt: string, component?: string) {
+    if (!project || !head) return;
+    setExporting(fmt + (component || "")); setExportErr(null); setVerified(null);
+    try {
+      const res = await fetch(api.exportUrl(project.id, head.id, fmt, component), { headers: baseHeaders() });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b.error || `Export failed (${res.status})`);
+      }
+      const v = res.headers.get("X-Forge-Verification");
+      if (v) setVerified(JSON.parse(v));
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") || "";
+      const fname = /filename="([^"]+)"/.exec(cd)?.[1] || `forge.${fmt}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = fname; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) {
+      setExportErr(e instanceof Error ? e.message : String(e));
+    }
+    setExporting(null);
+  }
+
+  const items = [
+    { fmt: "step", label: "STEP (AP214)", sub: "CAD interchange · assembly", icon: FileBox },
+    { fmt: "stl", label: "STL", sub: "3D printing · binary mesh", icon: FileBox },
+    { fmt: "3mf", label: "3MF", sub: "Modern slicers", icon: FileBox },
+    { fmt: "pdf", label: "PDF summary", sub: "Drawings, checks, BOM", icon: FileText },
+    { fmt: "bom", label: "Bill of materials", sub: "CSV", icon: Table },
+    { fmt: "json", label: "Design spec", sub: "Editable FORGE JSON", icon: FileJson },
+  ];
+
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-[#0d1014] px-2 sm:gap-3 sm:px-3">
+      <button aria-label="Open menu" onClick={() => setDrawer(true)}
+        className="grid h-8 w-8 place-items-center rounded-md text-slate-300 hover:bg-white/5 lg:hidden"><Menu size={16} /></button>
+      <div className="flex min-w-0 items-center gap-2">
+        {project ? (
+          <input value={name} onChange={(e) => setName(e.target.value)}
+            onBlur={() => name !== project.name && rename(name)}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
+        ) : <span className="px-2 text-[13px] text-slate-500">New design</span>}
+        {head && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">v{head.number}</span>}
+        {project && <span className="hidden text-[11px] text-slate-600 md:inline">Autosaved</span>}
+      </div>
+
+      <div className="ml-2 flex items-center gap-0.5">
+        <button title="Undo (⌘Z)" disabled={hi <= 0 || !!busy} onClick={undo}
+          className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30"><Undo2 size={15} /></button>
+        <button title="Redo (⌘⇧Z)" disabled={hi < 0 || hi >= vs.length - 1 || !!busy} onClick={redo}
+          className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30"><Redo2 size={15} /></button>
+      </div>
+
+      <div className="flex-1" />
+
+      {busy && <div className="flex items-center gap-2 text-[11px] text-slate-400"><Loader2 size={13} className="animate-spin text-[#ff6b2c]" /><span className="hidden md:inline">{busy.label}</span></div>}
+
+      <div className="hidden items-center rounded-md bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06] sm:flex" title="Display units (specs are stored in mm)">
+        <Ruler size={12} className="mx-1.5 text-slate-500" />
+        {(["mm", "in"] as const).map((u) => (
+          <button key={u} onClick={() => setUnits(u)}
+            className={clsx("rounded px-2 py-1 text-[11px] font-medium", units === u ? "bg-white/10 text-slate-100" : "text-slate-500 hover:text-slate-300")}>{u}</button>
+        ))}
+      </div>
+
+      <button disabled={!build} onClick={async () => { await saveComponent(); setSaved(true); setTimeout(() => setSaved(false), 1800); }}
+        className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
+        <Bookmark size={13} className={saved ? "fill-[#ff6b2c] text-[#ff6b2c]" : ""} /><span className="hidden md:inline">{saved ? "Saved" : "Save component"}</span>
+      </button>
+
+      <div className="relative" ref={menu}>
+        <button disabled={!head} onClick={() => setOpen(!open)}
+          className="flex h-8 items-center gap-1.5 rounded-md bg-[#ff6b2c] px-3 text-[12px] font-semibold text-black shadow-[0_0_0_1px_rgba(255,107,44,0.4),0_6px_20px_-6px_rgba(255,107,44,0.6)] hover:bg-[#ff7d45] disabled:opacity-40">
+          {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}Export<ChevronDown size={13} />
+        </button>
+        {open && (
+          <div className="absolute right-0 top-10 z-50 w-[min(18rem,calc(100vw-1rem))] rounded-xl border border-white/10 bg-[#12161b] p-1.5 shadow-2xl">
+            {items.map((it) => (
+              <button key={it.fmt} onClick={() => doExport(it.fmt)} disabled={!!exporting}
+                className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-white/5 disabled:opacity-50">
+                <it.icon size={15} className="text-slate-400" />
+                <div className="flex-1"><div className="text-[12px] font-medium text-slate-100">{it.label}</div><div className="text-[11px] text-slate-500">{it.sub}</div></div>
+                {exporting === it.fmt && <Loader2 size={13} className="animate-spin text-slate-400" />}
+              </button>
+            ))}
+            {build && build.components.length > 1 && (
+              <div className="mt-1 border-t border-white/5 px-2.5 pt-2 text-[11px] text-slate-500">
+                Per-component STL:
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {build.components.map((c) => (
+                    <button key={c.name} onClick={() => doExport("stl", c.name)} className="rounded bg-white/5 px-2 py-1 text-slate-300 hover:bg-white/10">{c.name}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(verified || exportErr) && (
+              <div className={clsx("mt-1.5 rounded-lg px-2.5 py-2 text-[11px]", exportErr ? "bg-red-500/10 text-red-300" : verified?.ok ? "bg-emerald-500/10 text-emerald-300" : "bg-amber-500/10 text-amber-300")}>
+                {exportErr ? exportErr : verified && (
+                  <>
+                    <div className="font-semibold">{verified.ok ? "✓ Verified" : "Verification failed"} — {verified.format.toUpperCase()} · {(verified.bytes / 1024).toFixed(0)} KB</div>
+                    <div className="mt-0.5 font-mono text-[10px] opacity-80">
+                      {verified.format === "step" && `re-imported ${verified.reimported_solids} solid(s), volume Δ ${verified.volume_error_pct?.toExponential(1)} %`}
+                      {verified.format === "stl" && `${verified.triangles?.toLocaleString()} tris, ${verified.watertight ? "watertight" : "OPEN"}, volume Δ ${verified.volume_error_pct?.toFixed(3)} %`}
+                      {verified.format === "3mf" && `${verified.triangles?.toLocaleString()} tris`}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

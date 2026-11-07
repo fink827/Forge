@@ -1,0 +1,76 @@
+# FORGE — Devpost submission draft
+
+> Fill in the bracketed parts, and edit freely to make it your own voice.
+
+**Tagline:** From an idea to an engineered object in seconds. Describe a part, get real,
+verified CAD.
+
+## Inspiration
+[Your story: why you wanted text-to-CAD, what was frustrating about existing tools.]
+
+Most "AI 3D" tools generate meshes that look right but can't be edited, dimensioned or
+manufactured. We wanted the opposite: AI that only makes *decisions*, while a real CAD kernel
+does the geometry, so every millimetre on screen is a millimetre in the STEP file.
+
+## What it does
+- You type *"a 65 mm wheel, 15 mm wide, 4 mm D-shaft, groove for a rubber tire"* and FORGE
+  builds a real B-rep solid with the OpenCascade kernel and shows it in a browser CAD viewport.
+- You keep talking: *"make it 20% wider and add traction grooves"*. FORGE changes only those
+  parameters, rebuilds, and shows the exact diff. The shaft interface is untouched.
+- It measures the part: exact volume, surface area, mass from material density, minimum wall
+  thickness by ray casting, and print-overhang area for six orientations. Every number is
+  labelled as measured, estimated or rule-of-thumb.
+- It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
+  checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
+  drawings and a BOM, and the editable JSON spec.
+- Eight parametric families: wheel, L-bracket, electronics enclosure, spur gear, gear-pair
+  assembly (correct centre distance and tooth phasing), shaft coupler, mounting plate, and a
+  generic feature-based part.
+- Versioning with undo/redo, restore, and a ghost-overlay compare between versions.
+
+## How we built it
+- **CAD:** Python, CadQuery 2.8 on OpenCascade 7.9. Templates are deterministic parametric
+  programs with typed, bounded parameters and cross-feature constraints (e.g. an
+  undercut check for gears, bolt-circle fit, groove depth vs. rim thickness).
+- **AI:** Claude (Anthropic API) with strict JSON-schema structured outputs. The model picks a
+  template and parameter values only — never code. FORGE validates the result and feeds any
+  constraint violations back to the model for at most two repair attempts. An offline
+  rule-based parser provides the same interface when no key is present.
+- **Analysis:** mass properties from the B-rep; vectorised Möller–Trumbore ray casting for
+  wall thickness; facet-normal overhang scoring for print orientation; OCC's HLR algorithm for
+  drawings; the standard involute contact-ratio formula for gear pairs.
+- **App:** FastAPI, a sandboxed CAD worker pool with hard timeouts, SQLite; Next.js 15,
+  React Three Fiber, Zustand, Tailwind.
+- **Tests:** 54 automated tests, including the full demo flow through the HTTP API, hand-
+  calculated volumes, gear-mesh interference checks and the LLM repair loop.
+
+## Challenges we ran into
+- Getting gears to *actually* mesh: the second gear must be rotated by 180° + 180°/z₂. Our
+  test proves the meshed pair has zero overlap, and that a half-pitch phase error causes
+  83 mm³ of interference.
+- Honest measurements: OpenCascade's default bounding box is padded by tolerance, so it
+  reported 65.01 mm for a 65 mm wheel. We switched to the optimal bounding box.
+- Speed: meshing face by face took 1.5 s; meshing the solid once took 0.03 s.
+- [Your own challenges]
+
+## Accomplishments that we're proud of
+- Nothing in the demo is canned. Every model on screen is real B-rep geometry, and every
+  export passes a verification check before download.
+- Invalid edits are rejected with an engineering reason (e.g. "10 teeth will undercut at 20°")
+  instead of producing broken geometry.
+
+## What we learned
+[Your reflections.]
+
+## What's next
+Threads and helical gears, lofts and sweeps, multi-part mechanisms with motion, FEA through
+an open solver, and real user accounts.
+
+## Built with
+python · fastapi · cadquery · opencascade · pydantic · anthropic-claude · numpy · reportlab ·
+sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
+
+## Try it
+- Code: [GitHub link]
+- Live demo: [URL]. It runs keyless; paste your own Anthropic key in Settings to use Claude.
+- Video: [YouTube link]

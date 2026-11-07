@@ -1,0 +1,17 @@
+services:
+  backend:
+    build: ./backend
+    env_file: [./backend/.env]
+    environment:
+      FORGE_CORS_ORIGINS: http://localhost:3000
+    volumes: [forge-data:/data]
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ./frontend
+      args: { FORGE_API_URL: "http://backend:8000" }
+    ports: ["3000:3000"]
+    depends_on: [backend]
+    restart: unless-stopped
+volumes:
+  forge-data:

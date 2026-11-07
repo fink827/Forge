@@ -1,0 +1,230 @@
+"use client";
+import { AlertTriangle, CheckCircle2, CircleDashed, Info, XCircle } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import clsx from "clsx";
+import { api } from "@/lib/api";
+import { fmtArea, fmtLen, fmtVol, useForge } from "@/lib/store";
+import type { Check, Views } from "@/lib/types";
+
+const KIND: Record<Check["kind"], { label: string; cls: string; tip: string }> = {
+  geometric: { label: "Measured", cls: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25", tip: "Computed from the actual B-rep / mesh geometry" },
+  estimate: { label: "Estimate", cls: "bg-sky-500/10 text-sky-300 ring-sky-500/25", tip: "Simplified engineering formula with stated assumptions" },
+  rule: { label: "Rule", cls: "bg-violet-500/10 text-violet-300 ring-violet-500/25", tip: "Design-for-manufacture guideline" },
+};
+const STATUS = {
+  pass: { icon: CheckCircle2, cls: "text-emerald-400" },
+  warn: { icon: AlertTriangle, cls: "text-amber-400" },
+  fail: { icon: XCircle, cls: "text-red-400" },
+  info: { icon: Info, cls: "text-sky-400" },
+};
+
+function Kind({ k }: { k: Check["kind"] }) {
+  const d = KIND[k];
+  return <span title={d.tip} className={clsx("rounded px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide ring-1", d.cls)}>{d.label}</span>;
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-lg bg-white/[0.03] p-2.5 ring-1 ring-white/[0.06]">
+      <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="mt-0.5 font-mono text-[14px] text-slate-100">{value}</div>
+      {sub && <div className="text-[10.5px] text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
+export function FeatureTree() {
+  const { build, setRightTab, setHighlight } = useForge();
+  if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
+  return (
+    <div className="h-full overflow-y-auto px-3 py-3">
+      <div className="mb-2 text-[11px] text-slate-500">Ordered parametric features. Click a feature to edit its parameters.</div>
+      <ol className="relative space-y-1 border-l border-white/[0.08] pl-3">
+        {build.feature_tree.map((f, i) => (
+          <li key={i}>
+            <button disabled={!f.params.length}
+              onClick={() => { setRightTab("parameters"); setHighlight(f.params); setTimeout(() => setHighlight([]), 2500); }}
+              className={clsx("group relative w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.04]", !f.enabled && "opacity-45")}>
+              <span className={clsx("absolute -left-[17px] top-3 h-2 w-2 rounded-full ring-2 ring-[#0d1014]", f.enabled ? "bg-[#ff6b2c]" : "bg-slate-600")} />
+              <div className="flex items-center gap-2">
+                <span className="text-[12.5px] text-slate-200">{f.name}</span>
+                <span className="rounded bg-white/5 px-1.5 py-px font-mono text-[9.5px] text-slate-500">{f.type}</span>
+                {!f.enabled && <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-500"><CircleDashed size={10} />suppressed</span>}
+              </div>
+              {f.detail && <div className="font-mono text-[10.5px] text-slate-500">{f.detail}</div>}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+export function AnalysisPanel() {
+  const { build, units } = useForge();
+  if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
+  const a = build.analysis;
+  const t = a.totals;
+  const order = { fail: 0, warn: 1, pass: 2, info: 3 } as const;
+  const checks = [...a.checks].sort((x, y) => order[x.status] - order[y.status]);
+  const counts = a.checks.reduce((m, c) => ({ ...m, [c.status]: (m[c.status] || 0) + 1 }), {} as Record<string, number>);
+  return (
+    <div className="h-full overflow-y-auto px-3 py-3">
+      <div className="mb-2 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Geometry</h4><Kind k="geometric" /></div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Stat label="Size X × Y × Z" value={t.bbox_size.map((v) => (units === "in" ? v / 25.4 : v).toFixed(units === "in" ? 3 : 2)).join(" × ")} sub={units} />
+        <Stat label="Volume" value={fmtVol(t.volume_mm3, units)} sub="exact B-rep" />
+        <Stat label="Mass" value={`${t.mass_g.toFixed(2)} g`} sub={a.components.map((c) => `${c.material_name} ${c.density}`).join(" · ") + " g/cm³"} />
+        <Stat label="Surface area" value={fmtArea(t.area_mm2, units)} />
+        {a.wall_thickness && <Stat label="Min wall (ray-cast)" value={fmtLen(a.wall_thickness.min, units)} sub={`p5 ${a.wall_thickness.p05.toFixed(2)} · median ${a.wall_thickness.median.toFixed(2)}`} />}
+        {a.min_cylinder_diameter != null && <Stat label="Smallest Ø feature" value={fmtLen(a.min_cylinder_diameter, units)} />}
+      </div>
+
+      {a.components.length > 1 && (
+        <table className="mt-2 w-full text-[11px]">
+          <thead><tr className="text-left text-slate-500"><th className="font-normal">Component</th><th className="font-normal">Material</th><th className="text-right font-normal">Volume</th><th className="text-right font-normal">Mass</th></tr></thead>
+          <tbody className="font-mono text-slate-300">
+            {a.components.map((c) => (
+              <tr key={c.name} className="border-t border-white/5"><td className="py-1 font-sans">{c.name}</td><td className="font-sans text-slate-400">{c.material_name}</td><td className="text-right">{fmtVol(c.volume_mm3, units)}</td><td className="text-right">{c.mass_g.toFixed(2)} g</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {Object.keys(a.derived).length > 0 && (
+        <>
+          <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Derived values</h4><Kind k="estimate" /></div>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[11.5px]">
+            {Object.entries(a.derived).map(([k, v]) => (<Fragment key={k}><dt className="text-slate-400">{k}</dt><dd className="text-right font-mono text-slate-200">{v}</dd></Fragment>))}
+          </dl>
+        </>
+      )}
+
+      <div className="mb-1.5 mt-4 flex items-center gap-2">
+        <h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Engineering checks</h4>
+        <span className="ml-auto flex gap-2 font-mono text-[10.5px]">
+          <span className="text-emerald-400">{counts.pass || 0} pass</span><span className="text-amber-400">{counts.warn || 0} warn</span><span className="text-red-400">{counts.fail || 0} fail</span>
+        </span>
+      </div>
+      <div className="space-y-1.5">
+        {checks.map((c) => {
+          const S = STATUS[c.status];
+          return (
+            <div key={c.id} className="rounded-lg bg-white/[0.025] p-2.5 ring-1 ring-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <S.icon size={13} className={S.cls} />
+                <span className="text-[12px] font-medium text-slate-200">{c.title}</span>
+                <span className="ml-auto"><Kind k={c.kind} /></span>
+              </div>
+              <div className="mt-1 pl-5 text-[11.5px] leading-snug text-slate-400">{c.detail}</div>
+              {c.formula && <div className="mt-1 pl-5 font-mono text-[10px] text-slate-600">{c.formula}</div>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[10.5px] leading-snug text-slate-600">
+        FORGE measures geometry exactly and applies documented, simplified formulas. It does not run finite-element analysis
+        and does not certify parts as safe — validate load-bearing parts by test or FEA.
+      </p>
+    </div>
+  );
+}
+
+function Drawing({ views }: { views: Views }) {
+  const order = ["front", "right", "top", "iso"];
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      {order.map((k) => {
+        const v = views[k];
+        if (!v) return null;
+        const [x0, y0, x1, y1] = v.bounds;
+        const w = x1 - x0 || 1, h = y1 - y0 || 1;
+        const pad = Math.max(w, h) * 0.08;
+        const sw = Math.max(w, h) / 260;
+        return (
+          <div key={k} className="rounded-md bg-[#f6f7f9] p-1">
+            <div className="px-1 text-[9px] font-semibold uppercase tracking-wider text-slate-500">{v.label}</div>
+            <svg viewBox={`${x0 - pad} ${-(y1 + pad)} ${w + 2 * pad} ${h + 2 * pad}`} className="aspect-square w-full">
+              <g transform="scale(1,-1)" fill="none" strokeLinecap="round">
+                {v.hidden.map((pl, i) => <polyline key={"h" + i} points={pl.map((p) => p.join(",")).join(" ")} stroke="#9ca3af" strokeWidth={sw * 0.7} strokeDasharray={`${sw * 3} ${sw * 2}`} />)}
+                {v.visible.map((pl, i) => <polyline key={"v" + i} points={pl.map((p) => p.join(",")).join(" ")} stroke="#111827" strokeWidth={sw} />)}
+              </g>
+            </svg>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ManufacturePanel() {
+  const { build, units } = useForge();
+  const [views, setViews] = useState<Views | null>(null);
+  const [vErr, setVErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!build) return;
+    let live = true;
+    setViews(null); setVErr(null);
+    api.drawing(build.spec).then((v) => live && setViews(v)).catch((e) => live && setVErr(String(e.message || e)));
+    return () => { live = false; };
+  }, [build?.spec_hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
+  const a = build.analysis;
+  const best = a.orientations[0];
+  return (
+    <div className="h-full overflow-y-auto px-3 py-3">
+      <div className="mb-1.5 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Print orientation</h4><Kind k="geometric" /></div>
+      <div className="rounded-lg bg-emerald-500/[0.06] p-2.5 text-[12px] text-slate-200 ring-1 ring-emerald-500/20">
+        Recommended: <span className="font-semibold text-emerald-300">{best.orientation}</span>
+        <div className="text-[11px] text-slate-400">{best.overhang_area.toFixed(0)} mm² overhang &gt; 45° · {best.contact_area.toFixed(0)} mm² bed contact · {fmtLen(best.height, units, 1)} tall</div>
+      </div>
+      <table className="mt-2 w-full text-[11px]">
+        <thead><tr className="text-left text-slate-500"><th className="font-normal">Up axis</th><th className="text-right font-normal">Overhang</th><th className="text-right font-normal">Contact</th><th className="text-right font-normal">Height</th></tr></thead>
+        <tbody className="font-mono text-slate-300">
+          {a.orientations.map((o, i) => (
+            <tr key={o.orientation} className={clsx("border-t border-white/5", i === 0 && "text-emerald-300")}>
+              <td className="py-1 font-sans">{o.orientation}{!o.stable && <span className="ml-1 text-[9.5px] text-amber-400">unstable</span>}</td>
+              <td className="text-right">{o.overhang_area.toFixed(0)} mm²</td><td className="text-right">{o.contact_area.toFixed(0)} mm²</td><td className="text-right">{o.height.toFixed(1)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {a.fdm && (
+        <>
+          <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Material usage (FDM)</h4><Kind k="estimate" /></div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Stat label="Filament" value={`${a.fdm.filament_length_m.toFixed(2)} m`} sub="Ø1.75 mm" />
+            <Stat label="Printed mass" value={`${a.fdm.filament_mass_g.toFixed(1)} g`} sub={`vs ${a.components[0].mass_g.toFixed(1)} g solid`} />
+          </div>
+          <div className="mt-1 text-[10.5px] text-slate-500">{a.fdm.assumptions}</div>
+          <div className="font-mono text-[10px] text-slate-600">{a.fdm.formula}</div>
+        </>
+      )}
+      {a.cnc && (
+        <>
+          <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Machining stock</h4><Kind k="estimate" /></div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Stat label="Stock mass" value={`${a.cnc.stock_mass_g.toFixed(0)} g`} />
+            <Stat label="Material removed" value={`${a.cnc.removal_pct.toFixed(0)} %`} />
+          </div>
+          <div className="mt-1 text-[10.5px] text-slate-500">{a.cnc.assumptions}</div>
+        </>
+      )}
+
+      <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Bill of materials</h4></div>
+      <table className="w-full text-[11px]">
+        <thead><tr className="text-left text-slate-500"><th className="font-normal">#</th><th className="font-normal">Part</th><th className="font-normal">Qty</th><th className="font-normal">Material</th><th className="text-right font-normal">Mass</th></tr></thead>
+        <tbody className="text-slate-300">
+          {a.components.map((c, i) => (
+            <tr key={c.name} className="border-t border-white/5"><td className="py-1 text-slate-500">{i + 1}</td><td>{c.name}</td><td>{c.quantity}</td><td className="text-slate-400">{c.material_name}</td><td className="text-right font-mono">{c.mass_g.toFixed(2)} g</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-1 text-[10.5px] text-slate-500">Purchased hardware (screws, O-rings) is listed in the BOM CSV / PDF export.</div>
+
+      <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Drawing views (HLR)</h4><Kind k="geometric" /></div>
+      {views ? <Drawing views={views} /> : vErr ? <div className="text-[11px] text-red-300">{vErr}</div> : <div className="text-[11px] text-slate-500">Computing hidden-line projections…</div>}
+    </div>
+  );
+}

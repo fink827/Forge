@@ -444,6 +444,8 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
                                            "server" if res.engine == "llm" else None),
                             "assumptions": act.assumptions, "warnings": act.warnings,
                             "attempts": res.attempts}
+    if act.action == "simulate":
+        meta["load_n"] = act.load_n
     build = None
     version = None
     if res.spec is not None:
@@ -483,6 +485,19 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
             reply = act.explanation or "I couldn't map that request to a supported design change."
     m = db.add_message(pid, "assistant", reply, version["id"] if version else None, meta)
     return {"project": db.get_project(pid), "reply": m, "build": build, "version": version}
+
+
+class Note(BaseModel):
+    content: str = Field(max_length=2000)
+    kind: str = Field(default="fea", pattern="^(fea)$")
+
+
+@app.post("/api/projects/{pid}/notes")
+async def add_note(pid: str, req: Note, owner: str = Depends(client_id)):
+    """Assistant-side note computed in the browser (e.g. an FEA verdict) so it survives reloads."""
+    _project_or_404(pid, owner)
+    m = db.add_message(pid, "assistant", req.content, None, {"engine": "fea", "action": "note"})
+    return {"project": db.get_project(pid), "reply": m}
 
 
 @app.get("/api/projects/{pid}/versions/{vid}/export/{fmt}")

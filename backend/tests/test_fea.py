@@ -123,3 +123,28 @@ def test_fea_endpoint_on_a_bracket():
     bad = client.post("/api/fea", json={"spec": s, "fixtures": fix,
                                          "loads": [{"faces": top, "force_n": 50, "direction": "sideways"}]})
     assert bad.status_code == 422
+
+
+@pytest.mark.parametrize("msg,load", [("Will it hold 5 kg?", 49.05), ("run a stress test with 200 N", 200.0),
+                                      ("is it strong enough for 20 lb?", 88.96), ("how much load can this take", 50.0)])
+def test_parser_simulate_intent(msg, load):
+    from forge.ai import RuleInterpreter
+    a = RuleInterpreter().interpret(msg, default_spec("bracket")).action
+    assert a.action == "simulate" and a.load_n == pytest.approx(load)
+
+
+def test_simulate_chat_and_note_endpoint():
+    with TestClient(app) as client:
+        _chat_and_note(client)
+
+
+def _chat_and_note(client):
+    h = {"X-Forge-Client": "fea00000-1111-2222-3333-444444444444"}
+    p = client.post("/api/projects", json={"template": "bracket"}, headers=h).json()["project"]
+    r = client.post(f"/api/projects/{p['id']}/chat", json={"message": "will it hold 5 kg?"}, headers=h).json()
+    assert r["reply"]["meta"]["action"] == "simulate" and r["reply"]["meta"]["load_n"] == pytest.approx(49.05)
+    assert r["build"] is None and r["version"] is None  # a load check never creates a version
+    n = client.post(f"/api/projects/{p['id']}/notes", json={"content": "Holds with margin", "kind": "fea"}, headers=h)
+    assert n.status_code == 200 and n.json()["reply"]["meta"]["engine"] == "fea"
+    other = client.post(f"/api/projects/{p['id']}/notes", json={"content": "x"}, headers={"X-Forge-Client": "fea11111-1111-2222-3333-444444444444"})
+    assert other.status_code == 404  # workspace isolation

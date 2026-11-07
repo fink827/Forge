@@ -64,6 +64,7 @@ interface State {
   toggleSimFace: (component: string, faceId: number) => void;
   autoSim: () => void;
   runSim: () => Promise<void>;
+  simulateFromChat: (projectId: string, loadN: number) => Promise<void>;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
   startCompare: (versionId: string) => Promise<void>;
   endCompare: () => void;
@@ -168,6 +169,36 @@ export const useForge = create<State>((set, get) => ({
     const top = up.filter((f) => Math.abs(f.center[2] - zmax) < 1e-6).sort((a, b) => b.area - a.area)[0];
     set({ sim: { ...get().sim, component: c.name, fixtures, load: { faces: [top.id], force_n: get().sim.load.force_n || 50, direction: [0, 0, -1] },
                  pick: null, result: null, error: null } });
+  },
+  simulateFromChat: async (projectId, loadN) => {
+    const sim = get().sim;
+    // keep supports the user already picked for this design; otherwise use the suggestion
+    const keep = sim.fixtures.length > 0 && sim.load.faces.length > 0;
+    set({ sim: { ...sim, load: { ...sim.load, force_n: loadN } } });
+    if (!keep) get().autoSim();
+    set({ sim: { ...get().sim, load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate" });
+    await get().runSim();
+    const s2 = get().sim;
+    let text: string;
+    if (s2.result) {
+      const r = s2.result.results;
+      const sf = r.safety_factor_p99;
+      const verdict = sf >= 2 ? "Holds with margin" : sf >= 1.2 ? "Holds, but the margin is thin" : "Likely to fail";
+      const cap = loadN * sf;
+      text = `${verdict}: safety factor ${sf.toFixed(2)} against ${s2.result.material.name}'s ${s2.result.material.strength_kind} strength ` +
+        `(${s2.result.material.strength_mpa} MPa) under ${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg). ` +
+        `99th-percentile von Mises ${r.p99_von_mises_mpa.toPrecision(3)} MPa, peak ${r.max_von_mises_mpa.toPrecision(3)} MPa, ` +
+        `max deflection ${r.max_displacement_mm.toPrecision(3)} mm. The analysis is linear, so the stress reaches that strength at ≈ ` +
+        `${cap.toFixed(0)} N (≈ ${(cap / 9.81).toFixed(1)} kg) with ${keep ? "your" : "the suggested"} supports` +
+        `${s2.result.notes.some((n) => n.startsWith("FDM")) ? " — less if the load pulls the printed layers apart" : ""}. ` +
+        `Reactions balance the load to ${r.equilibrium_error.toExponential(0)}.`;
+    } else {
+      text = `The analysis didn't run: ${s2.error || "unknown error"}`;
+    }
+    try {
+      const n = await api.note(projectId, text);
+      set({ project: n.project });
+    } catch { /* the result is still visible in the FEA tab */ }
   },
   runSim: async () => {
     const { build, sim } = get();
@@ -306,6 +337,11 @@ export const useForge = create<State>((set, get) => ({
       const res = await api.chat(project.id, text);
       const hadBuild = !!get().build;
       set({ project: res.project });
+      if (res.reply.meta?.action === "simulate" && get().build) {
+        set({ busy: null });
+        await get().simulateFromChat(project.id, res.reply.meta.load_n || 50);
+        return;
+      }
       if (res.build) {
         set({ build: res.build, selection: null, measure: [],
               highlightParams: (res.reply.meta?.changes || []).map((c) => c.param) });

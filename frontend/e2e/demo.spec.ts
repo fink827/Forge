@@ -201,3 +201,19 @@ test("FEA: suggested supports on a bracket, solve, stress results and legend", a
   await page.getByRole("button", { name: "FEA", exact: true }).click();
   await expect(page.getByText(/design changed since this analysis/)).toBeVisible();
 });
+
+test("plain-language load check runs FEA and answers in the chat", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  const box = page.getByPlaceholder(/Describe a change/);
+  await box.fill("Will it hold 5 kg on the shelf?");
+  await box.press("Enter");
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByText(/safety factor \d+\.\d\d against PETG's tensile strength/)).toBeVisible();
+  await expect(page.getByText(/under 49 N \(≈ 5\.0 kg\)/)).toBeVisible();
+  await expect(page.getByText("FEA · gmsh + scikit-fem")).toBeVisible();
+});

@@ -63,6 +63,7 @@ export const api = {
   build: (spec: Spec) => post<Build>("/build", { spec }),
   validate: (spec: Spec) => post<{ ok: boolean; errors?: string[] }>("/validate", { spec }),
   drawing: (spec: Spec) => post<Views>("/drawing", { spec }),
+  note: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "fea" }),
   fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string }) =>
     post<FeaResult>("/fea", body),
   projects: () => req<ProjectSummary[]>("/projects"),

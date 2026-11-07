@@ -74,6 +74,7 @@ export interface Message {
   meta: {
     engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
     errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
+    load_n?: number;
   } | null;
   created_at: number;
   pending?: boolean;

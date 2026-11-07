@@ -79,7 +79,7 @@ function Bubble({ m }: { m: Message }) {
           <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500">
             <span className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5">
               {meta.engine === "llm" ? <Sparkles size={9} /> : <Cpu size={9} />}
-              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine}
+              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine}
             </span>
             {meta.action && <span className="uppercase tracking-wide">{meta.action}</span>}
             {(meta.attempts || 1) > 1 && <span>{meta.attempts} attempts (validated repair)</span>}

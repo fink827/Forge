@@ -26,7 +26,7 @@ from .templates import TEMPLATES
 
 log = logging.getLogger("forge.ai")
 
-Action = Literal["create", "modify", "unsupported", "clarify", "answer"]
+Action = Literal["create", "modify", "unsupported", "clarify", "answer", "simulate"]
 
 
 class ParamUpdate(BaseModel):
@@ -44,6 +44,7 @@ class DesignAction(BaseModel):
     explanation: str = ""
     assumptions: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    load_n: float = 0.0  # for `simulate`: the load to check, in newtons
 
 
 @dataclass
@@ -203,8 +204,13 @@ sheet-metal bends, multi-part mechanisms beyond the templates), use action `unsu
 explain precisely what is missing and the closest supported alternative. Never pretend.
 - Use `clarify` only when a critical dimension is truly ambiguous; otherwise assume and list \
 assumptions. Use `answer` for questions about the current design that need no change.
+- Use `simulate` when the user asks whether the current part can carry a load, how strong it \
+is, or for a stress/FEA check: set `load_n` to the load in newtons (kg × 9.81, lbf × 4.448; \
+50 if unstated, and say so in assumptions) and template "none". FORGE then runs a real \
+linear-static FEA with suggested supports; never guess the outcome yourself.
 - `explanation`: 1–3 sentences, engineer-to-engineer, describing what you set and why.
-- `template`: the template id, or "none" for unsupported/clarify/answer.
+- `template`: the template id, or "none" for unsupported/clarify/answer/simulate.
+- `load_n`: 0 unless the action is `simulate`.
 - `material`: a material id or "" to keep the current/default one.
 
 # Template catalog
@@ -216,9 +222,10 @@ def action_schema() -> dict:
         "type": "object",
         "additionalProperties": False,
         "required": ["action", "template", "name", "material", "param_updates", "features_json",
-                     "explanation", "assumptions", "warnings"],
+                     "explanation", "assumptions", "warnings", "load_n"],
         "properties": {
-            "action": {"type": "string", "enum": ["create", "modify", "unsupported", "clarify", "answer"]},
+            "action": {"type": "string", "enum": ["create", "modify", "unsupported", "clarify", "answer", "simulate"]},
+            "load_n": {"type": "number"},
             "template": {"type": "string", "enum": list(TEMPLATES) + ["none"]},
             "name": {"type": "string"},
             "material": {"type": "string", "enum": list(MATERIALS) + [""]},
@@ -522,6 +529,32 @@ class RuleInterpreter:
             best = "mounting_plate"
         return best
 
+    @staticmethod
+    def _simulate(t: str, current: dict | None) -> "Interpretation | None":
+        """'Will it hold 5 kg?', 'run a stress test with 200 N', 'is it strong enough for 20 lb?'"""
+        if not re.search(r"\b(simulat\w*|fea\b|finite[\s-]element|stress (?:test|analysis|check)|load test|"
+                         r"(?:will|can|could|does|would) (?:it|this|the \w+) (?:hold|take|support|carry|handle|survive)|"
+                         r"strong enough|how (?:much|many) (?:load|weight|force|kg|newtons?)|how strong)", t):
+            return None
+        if not current:
+            return Interpretation(DesignAction(action="clarify", explanation=(
+                "Design a part first, then ask me to check it under load (e.g. 'will it hold 5 kg?').")),
+                None, engine="rules")
+        m = re.search(rf"{NUM}\s*(kg|kilo\w*|n\b|newtons?|lbs?\b|lbf|pounds?)", t)
+        assumptions = []
+        if m:
+            v, u = float(m.group(1)), m.group(2)
+            load = v * 9.81 if u.startswith("k") else v * 4.448 if u.startswith(("lb", "pound")) else v
+        else:
+            load = 50.0
+            assumptions.append("Load not given — checked 50 N (≈ 5.1 kg).")
+        kg = load / 9.81
+        return Interpretation(DesignAction(
+            action="simulate", load_n=round(load, 3), assumptions=assumptions,
+            explanation=(f"Running a linear-static finite-element analysis with {load:.0f} N (≈ {kg:.1f} kg) "
+                         "on the suggested supports — adjust faces or force in the FEA tab.")),
+            None, engine="rules")
+
     def interpret(self, message: str, current: dict | None, history: list[dict] | None = None) -> Interpretation:
         t = " " + message.lower().replace("×", "x").replace("–", "-") + " "
         t = re.sub(r"(\d),(\d)", r"\1.\2", t)
@@ -542,6 +575,9 @@ class RuleInterpreter:
         t = re.sub(rf"\bscale\s+(?:it\s+)?down\s+(?:by\s+)?{NUM}\s*(?:%|percent)", r" \1% smaller ", t)
         assumptions: list[str] = []
         updates: dict[str, Any] = {}
+        sim = self._simulate(t, current)
+        if sim is not None:
+            return sim
         mentioned_tpl = self._pick_template(t)
         create_intent = any(re.search(rf"\b{w}\b", t) for w in CREATE_WORDS)
         strong_create = re.search(r"\b(design|create|generate|build|model|draw|make)\s+(me\s+)?(a|an)\b", t)

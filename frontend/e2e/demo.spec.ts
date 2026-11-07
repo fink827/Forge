@@ -142,3 +142,19 @@ test("timing pulley from plain language; bearing housing restyled via parameters
   await page.getByRole("button", { name: "Features" }).click();
   await expect(page.locator('[data-feature="Base slots"]')).toBeVisible();
 });
+
+test("sidebar shows kernel-rendered project thumbnails that follow the head version", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Motor Wheel", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  const thumb = page.locator("aside img[data-thumb]").first();
+  await expect(thumb).toBeVisible();
+  const v1 = await thumb.getAttribute("src");
+  expect(v1).toMatch(/^data:image\/svg\+xml/);
+  const edit = page.getByPlaceholder(/Describe a change/);
+  await page.getByRole("button", { name: "Assistant" }).click();
+  await edit.fill("Add six evenly spaced mounting holes");
+  await edit.press("Enter");
+  await expect(page.getByText("→ v2")).toBeVisible();
+  await expect.poll(() => thumb.getAttribute("src")).not.toBe(v1);
+});

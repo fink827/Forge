@@ -22,7 +22,7 @@ from . import ai, db
 from .engine import DesignError
 from .materials import MATERIALS
 from .report import bom_csv, pdf_report
-from .spec import DesignSpec, default_spec, resolve
+from .spec import DesignSpec, default_spec, resolve, spec_hash
 from .templates import TEMPLATES
 from .worker import POOL, CadTimeout
 
@@ -71,7 +71,7 @@ _hits: dict[tuple[str, str], deque] = defaultdict(deque)
 def _bucket(method: str, path: str) -> str | None:
     if path.endswith("/chat") or path in ("/api/interpret", "/api/llm/check"):
         return "ai"
-    if method == "POST" or "/export/" in path or path.endswith("/build"):
+    if method == "POST" or "/export/" in path or path.endswith("/build") or path.endswith("/thumbnail"):
         return "cad"
     return None
 
@@ -450,6 +450,44 @@ async def export_version(pid: str, vid: str, fmt: str, component: str | None = N
     if not v or v["project_id"] != pid:
         raise HTTPException(404, "Version not found")
     return await _export_response(v["spec"], fmt, component, p["name"], v["number"])
+
+
+# ----------------------------------------------------------------------------- thumbnails
+async def _thumbnail(spec: dict) -> Response:
+    """Isometric hidden-line SVG from the kernel, cached by canonical spec hash (versions are
+    immutable, so a hash always maps to the same picture)."""
+    rd = resolve(spec)
+    if not rd.ok:
+        raise DesignError("The design specification is invalid.", rd.errors)
+    key = spec_hash(rd.canonical())
+    svg = db.get_thumbnail(key)
+    if svg is None:
+        svg = await POOL.run("thumbnail", spec)
+        db.put_thumbnail(key, svg)
+    return Response(svg, media_type="image/svg+xml",
+                    headers={"Cache-Control": "private, max-age=86400", "ETag": f'"{key}"'})
+
+
+@app.get("/api/projects/{pid}/thumbnail")
+async def project_thumbnail(pid: str, version_id: str | None = None, owner: str = Depends(client_id)):
+    """Thumbnail of a version (default: head). Pass version_id so the URL changes with the head
+    and browser caching stays correct."""
+    p = _project_or_404(pid, owner)
+    if version_id:
+        v = next((v for v in p["versions"] if v["id"] == version_id), None)
+        if not v:
+            raise HTTPException(404, "Version not found")
+        spec = v["spec"]
+    else:
+        spec = _head_spec(p)
+    if not spec:
+        raise HTTPException(404, "Project has no geometry yet")
+    return await _thumbnail(spec)
+
+
+@app.post("/api/thumbnail")
+async def spec_thumbnail(req: BuildRequest):
+    return await _thumbnail(_validate_spec(req.spec))
 
 
 # ----------------------------------------------------------------------------- saved components

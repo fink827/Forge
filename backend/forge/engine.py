@@ -610,6 +610,53 @@ VIEWS = {
 }
 
 
+def _rdp(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
+    """Ramer–Douglas–Peucker polyline simplification (iterative)."""
+    if len(pts) < 3:
+        return pts
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (x1, y1), (x2, y2) = pts[a], pts[b]
+        dx, dy = x2 - x1, y2 - y1
+        n = math.hypot(dx, dy) or 1e-12
+        best, idx = -1.0, -1
+        for i in range(a + 1, b):
+            d = abs(dy * (pts[i][0] - x1) - dx * (pts[i][1] - y1)) / n
+            if d > best:
+                best, idx = d, i
+        if best > eps:
+            keep[idx] = True
+            stack += [(a, idx), (idx, b)]
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def thumbnail_svg(spec: dict, size: int = 96) -> str:
+    """Isometric hidden-line thumbnail (OCC HLR, visible edges only) as a compact SVG string."""
+    rd, comps = build_components(spec)
+    shp = _compound(comps, None)
+    svg = cq.exporters.getSVG(shp, {"projectionDir": (1, -1, 1), "showHidden": False,
+                                    "width": 400, "height": 400, "showAxes": False})
+    vis, _ = _svg_polylines(svg)
+    xs = [p[0] for pl in vis for p in pl] or [0.0]
+    ys = [p[1] for pl in vis for p in pl] or [0.0]
+    x0, y0 = min(xs), min(ys)
+    span = max(max(xs) - x0, max(ys) - y0, 1e-9)
+    pad = 0.06 * size
+    k = (size - 2 * pad) / span
+    ox = pad + ((size - 2 * pad) - (max(xs) - x0) * k) / 2
+    oy = pad + ((size - 2 * pad) - (max(ys) - y0) * k) / 2
+    parts = []
+    for pl in vis:
+        pts = _rdp([(ox + (x - x0) * k, oy + (y - y0) * k) for x, y in pl], 0.12)
+        parts.append("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" fill="none" '
+            f'stroke="#cbd5e1" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round">'
+            f'<path d="{"".join(parts)}"/></svg>')
+
+
 def drawing_views(spec: dict) -> dict:
     """Orthographic hidden-line views from OCC's HLR algorithm (via CadQuery's SVG exporter)."""
     rd, comps = build_components(spec)

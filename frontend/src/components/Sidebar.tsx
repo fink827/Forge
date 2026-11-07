@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useForge, type SidebarSection } from "@/lib/store";
 import { TemplateIcon } from "./TemplateIcon";
 import ApiKeySettings from "./ApiKeySettings";
+import Thumb from "./Thumb";
 
 function ago(t: number) {
   const s = Date.now() / 1000 - t;
@@ -67,8 +68,8 @@ export default function Sidebar() {
             {s.projects.map((p) => (
               <div key={p.id} className={clsx("group flex items-center gap-2 rounded-md px-2 py-1.5",
                 s.project?.id === p.id ? "bg-[#ff6b2c]/10 ring-1 ring-[#ff6b2c]/25" : "hover:bg-white/[0.04]")}>
-                <button data-closes-drawer className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => s.openProject(p.id)}>
-                  <TemplateIcon id={p.template || ""} size={14} className="shrink-0 text-slate-500" />
+                <button data-closes-drawer className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => s.openProject(p.id)}>
+                  <Thumb cacheKey={p.head_version_id && `p:${p.id}:${p.head_version_id}`} projectId={p.id} versionId={p.head_version_id} template={p.template || ""} />
                   <div className="min-w-0">
                     <div className="truncate text-[12.5px] text-slate-200">{p.name}</div>
                     <div className="text-[10.5px] text-slate-500">
@@ -121,8 +122,8 @@ export default function Sidebar() {
             {s.components.length === 0 && <p className="px-2 py-3 text-[12px] text-slate-500">Save a design with “Save component” to reuse it here.</p>}
             {s.components.map((c) => (
               <div key={c.id} className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.04]">
-                <button data-closes-drawer className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => s.startFromSpec(c.spec, c.name)}>
-                  <TemplateIcon id={c.spec.template} size={14} className="shrink-0 text-slate-500" />
+                <button data-closes-drawer className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => s.startFromSpec(c.spec, c.name)}>
+                  <Thumb cacheKey={`c:${c.id}`} spec={c.spec} template={c.spec.template} />
                   <div className="min-w-0">
                     <div className="truncate text-[12.5px] text-slate-200">{c.name}</div>
                     <div className="text-[10.5px] text-slate-500">{c.summary ? `${c.summary.material} · ${c.summary.mass_g.toFixed(1)} g` : c.spec.template}</div>

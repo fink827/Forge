@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS messages (
   role TEXT NOT NULL, content TEXT NOT NULL, version_id TEXT, meta_json TEXT, created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, created_at);
+CREATE TABLE IF NOT EXISTS thumbnails (
+  spec_hash TEXT PRIMARY KEY, svg TEXT NOT NULL, created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS components (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, spec_json TEXT NOT NULL, summary_json TEXT,
   created_at REAL NOT NULL
@@ -196,6 +199,17 @@ def list_components(owner: str = "local") -> list[dict]:
 def delete_component(cid: str, owner: str = "local") -> None:
     with conn() as c:
         c.execute("DELETE FROM components WHERE id = ? AND owner = ?", (cid, owner))
+
+
+def get_thumbnail(spec_hash: str) -> str | None:
+    with conn() as c:
+        r = c.execute("SELECT svg FROM thumbnails WHERE spec_hash = ?", (spec_hash,)).fetchone()
+    return r["svg"] if r else None
+
+
+def put_thumbnail(spec_hash: str, svg: str) -> None:
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO thumbnails VALUES (?, ?, ?)", (spec_hash, svg, time.time()))
 
 
 def summary_from_build(b: dict) -> dict[str, Any]:

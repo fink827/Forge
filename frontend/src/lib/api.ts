@@ -47,6 +47,12 @@ async function req<T>(path: string, init?: RequestInit, withKey = false): Promis
   return res.json() as Promise<T>;
 }
 
+async function text(path: string, init?: RequestInit): Promise<string> {
+  const res = await fetch(`/api${path}`, { ...init, headers: { "Content-Type": "application/json", ...baseHeaders() } });
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, [], res.status);
+  return res.text();
+}
+
 const post = <T>(path: string, body?: unknown, withKey = false) =>
   req<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }, withKey);
 
@@ -77,6 +83,9 @@ export const api = {
   components: () => req<SavedComponent[]>("/components"),
   saveComponent: (name: string, spec: Spec) => post<SavedComponent>("/components", { name, spec }),
   deleteComponent: (id: string) => req<{ ok: boolean }>(`/components/${id}`, { method: "DELETE" }),
+  /** Kernel-rendered isometric hidden-line SVG (cached server-side by spec hash). */
+  projectThumbnail: (pid: string, versionId: string) => text(`/projects/${pid}/thumbnail?version_id=${versionId}`),
+  specThumbnail: (spec: Spec) => text("/thumbnail", { method: "POST", body: JSON.stringify({ spec }) }),
   exportUrl: (pid: string, vid: string, fmt: string, component?: string) =>
     `/api/projects/${pid}/versions/${vid}/export/${fmt}${component ? `?component=${encodeURIComponent(component)}` : ""}`,
 };

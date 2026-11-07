@@ -28,6 +28,8 @@ def _job(kind: str, args: tuple) -> tuple[str, Any]:
             return "ok", engine.export_bytes(*args)
         if kind == "drawing":
             return "ok", engine.drawing_views(*args)
+        if kind == "thumbnail":
+            return "ok", engine.thumbnail_svg(*args)
         if kind == "warm":
             import cadquery  # noqa: F401
             return "ok", True

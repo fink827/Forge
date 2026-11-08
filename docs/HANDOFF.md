@@ -48,7 +48,7 @@ gaps you find.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 295 pytest tests (≈7 min; optimiser tests run real FEA loops).
+- `backend/tests/`: 296 pytest tests (≈7 min; optimiser tests run real FEA loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
@@ -156,6 +156,13 @@ FEA presets per part type (`fea.suggest`), load-driven sizing optimiser (`fea.op
 `optimize` action, FEA-tab section; optional deflection limit), large-deflection warning, FEA
 runs stored per version (`fea_runs` table) and printed in the PDF, PDF superscript/disclaimer
 fixes.
+
+## Done in session 6 (2026-11-07)
+Live sizing progress: `fea.optimize(on_event=…)` emits `start` + one `eval` per FEA run (with
+phase bracket/bisect/confirm and `ok`); `CadPool.stream()` relays them from the worker process via
+a multiprocessing Manager queue; `POST /api/optimize/stream` serves NDJSON (verified unbuffered
+through the Next.js proxy). The FEA tab shows the runs and a mass-vs-safety-factor chart while the
+search runs and after it finishes.
 
 Demo video: `npm run demo-video` (Playwright records the real app on the Metal GPU —
 SwiftShader lost its WebGL context on heavy meshes) then `video/postprocess.py` (backend venv,

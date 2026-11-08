@@ -115,7 +115,13 @@ export interface FeaResult {
   timing_ms: { mesh: number; solve: number; total: number };
 }
 
-export interface OptimizeEval { value: number; valid: boolean; sf?: number; mass_g?: number; max_disp_mm?: number; quality?: string; setup?: string; unit_hint?: string }
+export interface OptimizeEval { value: number; valid: boolean; sf?: number; mass_g?: number; max_disp_mm?: number; quality?: string; setup?: string; unit_hint?: string; phase?: "bracket" | "bisect" | "confirm"; ok?: boolean }
+export interface OptimizeStart { param: string; label: string; unit: string; from: number; target_sf: number; max_deflection_mm: number | null; load_n: number; min: number; max: number }
+export type OptimizeEvent =
+  | ({ type: "start" } & OptimizeStart)
+  | ({ type: "eval" } & OptimizeEval)
+  | { type: "result"; data: OptimizeResult }
+  | { type: "error"; message: string; errors: string[] };
 export interface OptimizeResult {
   param: string; label: string; unit: string; from: number; to: number; target_sf: number; load_n: number;
   final: OptimizeEval; start: OptimizeEval; mass_change_pct: number; evaluations: OptimizeEval[]; spec: Spec; setup: string;

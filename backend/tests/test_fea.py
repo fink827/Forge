@@ -236,3 +236,25 @@ def test_optimizer_respects_a_stiffness_limit_and_warns_on_large_deflection():
     a = RuleInterpreter().interpret("lightest bracket that holds 5 kg with safety factor 2 and deflects less than 1 mm",
                                     default_spec("bracket")).action
     assert (a.action, a.max_deflection_mm) == ("optimize", 1.0)
+
+
+def test_optimizer_streams_each_fea_run_then_the_result():
+    import json as _json
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/optimize/stream",
+                           json={"spec": default_spec("bracket"), "load_n": 49.05, "target_sf": 2.0}) as res:
+            assert res.status_code == 200 and res.headers["content-type"].startswith("application/x-ndjson")
+            events = [_json.loads(line) for line in res.iter_lines() if line]
+    assert events[0]["type"] == "start" and events[0]["param"] == "thickness" and events[0]["unit"] == "mm"
+    evals = [e for e in events if e["type"] == "eval"]
+    assert events[-1]["type"] == "result"
+    r = events[-1]["data"]
+    # one live event per FEA run, in the order they ran, ending with the normal-mesh confirmation
+    assert [e["value"] for e in evals] == [e["value"] for e in r["evaluations"]]
+    assert [e["phase"] for e in evals][0] == "bracket" and evals[-1]["phase"] == "confirm"
+    assert evals[-1]["quality"] == "normal" and evals[-1]["ok"] and r["to"] == evals[-1]["value"]
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/optimize/stream",
+                           json={"spec": default_spec("bracket"), "load_n": 20000, "target_sf": 2.0}) as res:
+            last = [_json.loads(line) for line in res.iter_lines() if line][-1]
+    assert last["type"] == "error" and "stays below" in last["message"]

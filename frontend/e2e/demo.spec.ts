@@ -256,7 +256,11 @@ test("sizing from plain language: lightest bracket for 5 kg at SF 2, saved as a 
   const box = page.getByPlaceholder(/Describe a change/);
   await box.fill("Make it as light as possible while still holding 5 kg with a safety factor of 2");
   await box.press("Enter");
+  // the search streams in: runs appear (and the trade-off chart draws) before it finishes
+  await expect(page.getByTestId("opt-live")).toContainText(/[2-9] FEA runs so far/, { timeout: 120_000 });
+  await expect(page.getByTestId("opt-live").getByTestId("opt-chart")).toBeVisible();
   await expect(page.getByTestId("opt-result")).toBeVisible({ timeout: 200_000 });
+  await expect(page.getByTestId("opt-result").getByTestId("opt-chart")).toBeVisible();
   await expect(page.getByTestId("opt-result")).toContainText(/Thickness 4 → 2\.\d mm/);
   await expect(page.getByText("v2", { exact: true })).toBeVisible();
   await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 90_000 });

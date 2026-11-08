@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import multiprocessing as mp
 import os
+import queue as _queue
 import threading
+import time
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures import TimeoutError as FutTimeout
-from typing import Any
+from typing import Any, AsyncIterator
 
 from . import engine
 
@@ -20,7 +22,7 @@ class CadTimeout(Exception):
     pass
 
 
-def _job(kind: str, args: tuple) -> tuple[str, Any]:
+def _job(kind: str, args: tuple, progress: Any = None) -> tuple[str, Any]:
     try:
         if kind == "build":
             return "ok", engine.build_design(*args)
@@ -38,7 +40,7 @@ def _job(kind: str, args: tuple) -> tuple[str, Any]:
             return "ok", fea.suggest(*args)
         if kind == "optimize":
             from . import fea
-            return "ok", fea.optimize(*args)
+            return "ok", fea.optimize(*args, on_event=progress.put if progress is not None else None)
         if kind == "warm":
             import cadquery  # noqa: F401
             return "ok", True
@@ -53,6 +55,7 @@ class CadPool:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._pool: ProcessPoolExecutor | None = None
+        self._manager: Any = None  # multiprocessing Manager for progress queues (lazy)
 
     def _get(self) -> ProcessPoolExecutor:
         with self._lock:
@@ -87,6 +90,51 @@ class CadPool:
         errors, msg = payload
         raise engine.DesignError(msg or errors[0], errors)
 
+    def _queue(self) -> Any:
+        with self._lock:
+            if self._manager is None:
+                self._manager = mp.get_context("spawn").Manager()
+            return self._manager.Queue()
+
+    async def stream(self, kind: str, *args: Any, timeout: float = TIMEOUT_S) -> AsyncIterator[dict]:
+        """Like `run`, but yields the job's progress events (dicts) while it runs, then
+        `{"type": "result", "data": ...}` or `{"type": "error", "message", "errors"}`."""
+        q = self._queue()
+        fut = self._get().submit(_job, kind, args, q)
+        deadline = time.monotonic() + timeout
+
+        def drain(block: bool) -> list:
+            out = []
+            try:
+                out.append(q.get(timeout=0.25) if block else q.get_nowait())
+                while True:
+                    out.append(q.get_nowait())
+            except (_queue.Empty, EOFError, OSError):
+                pass
+            return out
+
+        while not fut.done():
+            if time.monotonic() > deadline:
+                self._reset()
+                yield {"type": "error", "message": f"CAD operation exceeded {timeout:.0f} s and was terminated.",
+                       "errors": []}
+                return
+            for ev in await asyncio.to_thread(drain, True):
+                yield ev
+        for ev in await asyncio.to_thread(drain, False):
+            yield ev
+        try:
+            status, payload = fut.result()
+        except Exception as e:  # BrokenProcessPool etc.
+            self._reset()
+            yield {"type": "error", "message": f"CAD worker crashed: {e}", "errors": []}
+            return
+        if status == "ok":
+            yield {"type": "result", "data": payload}
+        else:
+            errors, msg = payload
+            yield {"type": "error", "message": msg or errors[0], "errors": errors}
+
     async def run(self, kind: str, *args: Any, timeout: float = TIMEOUT_S) -> Any:
         return await asyncio.to_thread(self.run_sync, kind, *args, timeout=timeout)
 
@@ -97,6 +145,13 @@ class CadPool:
 
     def shutdown(self) -> None:
         self._reset()
+        with self._lock:
+            mgr, self._manager = self._manager, None
+        if mgr is not None:
+            try:
+                mgr.shutdown()
+            except Exception:
+                pass
 
 
 POOL = CadPool()

@@ -218,7 +218,8 @@ convex rounds by the direction of the surface normal relative to the cylinder ax
 **Sizing.** *"Make it as light as possible while still holding 5 kg with a safety factor of 2"*
 sizes the part's main thickness (bracket/plate thickness, housing/enclosure wall, block
 height): bracket the target, bisect to 0.1 mm with coarse FEA, confirm on the normal mesh,
-save as a new version, and post the table of runs. The default bracket goes 4.0 → 2.4 mm
+save as a new version, and post the table of runs. The runs stream into the FEA tab as they
+finish (`POST /api/optimize/stream`, NDJSON), drawn live on a mass-vs-safety-factor chart. The default bracket goes 4.0 → 2.4 mm
 (−38 % mass, 8 runs, ~30 s) — and then deflects 9 mm, which FORGE points out. Add *"…and
 deflect less than 1 mm"* and stiffness governs instead: 4.0 → 5.1 mm.
 
@@ -264,7 +265,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 295 backend tests (~7 min; the optimiser tests run real FEA loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 296 backend tests (~7 min; the optimiser tests run real FEA loops)
 ```
 
 ```bash

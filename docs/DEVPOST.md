@@ -38,7 +38,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   factors, and it checks its own equilibrium.
 - **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety
   factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
-  new version and shows every run. It also warns when a part is strong enough but too floppy, and
+  new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
   sizes for stiffness when asked ("…and deflect less than 1 mm").
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.

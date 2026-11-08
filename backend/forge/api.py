@@ -15,7 +15,7 @@ from collections import defaultdict, deque
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import ai, db
@@ -295,6 +295,21 @@ class OptimizeRequest(BaseModel):
 async def optimize(req: OptimizeRequest):
     return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param, None,
                           req.max_deflection_mm, timeout=max(TIMEOUT_S, 240))
+
+
+@app.post("/api/optimize/stream")
+async def optimize_stream(req: OptimizeRequest):
+    """Same as /api/optimize, streamed as NDJSON: a `start` event, one `eval` per FEA run as it
+    finishes, then `result` (the /api/optimize body) or `error`."""
+    spec = _validate_spec(req.spec)
+
+    async def gen():
+        async for ev in POOL.stream("optimize", spec, req.load_n, req.target_sf, req.param, None,
+                                    req.max_deflection_mm, timeout=max(TIMEOUT_S, 240)):
+            yield json.dumps(ev, default=lambda o: o.item() if hasattr(o, "item") else str(o)) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/fea")

@@ -474,7 +474,8 @@ def _size(spec: dict) -> float:
 
 
 def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | None = None,
-             direction: list[float] | str | None = None, max_deflection_mm: float | None = None) -> dict:
+             direction: list[float] | str | None = None, max_deflection_mm: float | None = None,
+             on_event=None) -> dict:
     """Lightest value of one sizing parameter that still reaches `target_sf` (99th-percentile
     von Mises vs strength) under `load_n` with the suggested supports.
 
@@ -500,6 +501,18 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
     lo_bound, hi_bound = float(prm.min or 0.5), float(prm.max or 1000)
     log: list[dict] = []
     cache: dict[float, dict | None] = {}
+    phase = "bracket"
+
+    def emit(ev: dict) -> None:
+        if on_event is not None:
+            try:
+                on_event(ev)
+            except Exception:  # noqa: BLE001 — a lost progress message must never fail the sizing
+                pass
+
+    emit({"type": "start", "param": name, "label": prm.label, "unit": prm.unit, "from": x0,
+          "target_sf": target_sf, "max_deflection_mm": max_deflection_mm, "load_n": load_n,
+          "min": lo_bound, "max": hi_bound})
 
     def variant(x: float) -> dict:
         v = json.loads(json.dumps(rd.canonical()))
@@ -515,6 +528,7 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         if not resolve(v).ok:
             cache[key] = None
             log.append({"value": x, "valid": False})
+            emit({"type": "eval", "phase": phase, "value": x, "valid": False, "quality": quality})
             return None
         g = suggest(v)
         r = run_fea(v, {"fixtures": g["fixtures"], "quality": quality,
@@ -523,8 +537,10 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         res = {"value": x, "valid": True, "sf": r["results"]["safety_factor_p99"],
                "mass_g": r["results"]["mass_g"], "max_disp_mm": r["results"]["max_displacement_mm"],
                "quality": quality, "setup": g["description"]}
+        res["ok"] = ok(res)
         cache[key] = res
         log.append(res)
+        emit({"type": "eval", "phase": phase, **{k: v for k, v in res.items() if k != "setup"}, "n": len(log)})
         return res
 
     def ok(r):  # strength and (optionally) stiffness both improve monotonically with size
@@ -554,6 +570,7 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
                           + " — the safety factor stays below target; the load needs a different design (or another material).")
     if lo is None:
         lo = lo_bound
+    phase = "bisect"
     while hi - lo > 0.1:  # bisection to 0.1 mm
         mid = (lo + hi) / 2
         if ok(evaluate(mid)):
@@ -561,6 +578,7 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         else:
             lo = mid
     best = round(hi + 0.049, 1)  # round up to a printable 0.1 mm
+    phase = "confirm"
     final = evaluate(best, "normal")
     while final is not None and not ok(final) and best < hi_bound:
         best = round(best + 0.1, 1)

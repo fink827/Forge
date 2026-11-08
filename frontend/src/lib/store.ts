@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { api, ApiError, setUserKey } from "./api";
-import type { Build, FeaLoad, FeaResult, Health, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
+import type { Build, FeaLoad, FeaResult, Health, OptimizeEval, OptimizeResult, OptimizeStart, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
 
 export type CameraPreset = "front" | "top" | "right" | "iso" | "fit";
 export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "simulate" | "manufacture";
@@ -27,7 +27,9 @@ export interface SimState {
   resultHash: string | null;
   error: string | null;
   setupText: string | null;
-  opt: null | { running: boolean; result: OptimizeResult | null; error: string | null };
+  opt: null | { running: boolean; result: OptimizeResult | null; error: string | null;
+                /** live search progress: what is being sized, and each FEA run as it finishes */
+                start: OptimizeStart | null; runs: OptimizeEval[] };
   field: "stress" | "displacement";
   deform: number; // × the auto exaggeration
   show: boolean;
@@ -212,13 +214,25 @@ export const useForge = create<State>((set, get) => ({
   optimizeFromChat: async (projectId, loadN, targetSf, maxDeflection) => {
     const b = get().build;
     if (!b) return;
-    set({ rightTab: "simulate", sim: { ...get().sim, opt: { running: true, result: null, error: null } },
+    set({ rightTab: "simulate", sim: { ...get().sim, opt: { running: true, result: null, error: null, start: null, runs: [] } },
           busy: { kind: "build", label: "Sizing with repeated FEA" } });
     let text: string;
+    const live = (p: Partial<NonNullable<SimState["opt"]>>) => {
+      const o = get().sim.opt;
+      if (o) set({ sim: { ...get().sim, opt: { ...o, ...p } } });
+    };
     try {
-      const r = await api.optimize({ spec: b.spec, load_n: loadN, target_sf: targetSf,
-                                     max_deflection_mm: maxDeflection || undefined });
-      set({ busy: null, sim: { ...get().sim, opt: { running: false, result: r, error: null } } });
+      const r = await api.optimizeStream({ spec: b.spec, load_n: loadN, target_sf: targetSf,
+                                           max_deflection_mm: maxDeflection || undefined }, (e) => {
+        if (e.type === "start") live({ start: e });
+        else if (e.type === "eval" && e.valid) {
+          const n = (get().sim.opt?.runs.length ?? 0) + 1;
+          live({ runs: [...(get().sim.opt?.runs ?? []), e] });
+          set({ busy: { kind: "build", label: `Sizing with repeated FEA · run ${n}` } });
+        }
+      });
+      live({ running: false, result: r, error: null });
+      set({ busy: null });
       const msg = `Sized for ${loadN.toFixed(0)} N at safety factor ≥ ${targetSf}${maxDeflection ? ` and ≤ ${maxDeflection} mm deflection` : ""}: ` +
         `${r.label.toLowerCase()} ${r.from} → ${r.to} ${r.unit}`;
       const committed = await get().commitSpec(r.spec, msg);
@@ -241,7 +255,8 @@ export const useForge = create<State>((set, get) => ({
         await get().runSim();
       }
     } catch (e) {
-      set({ busy: null, sim: { ...get().sim, opt: { running: false, result: null, error: errOf(e).message } } });
+      live({ running: false, result: null, error: errOf(e).message });
+      set({ busy: null });
       text = `Sizing didn't finish: ${errOf(e).message}`;
     }
     try {

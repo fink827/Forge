@@ -1,4 +1,4 @@
-import type { Build, FeaLoad, FeaResult, Health, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, FeaLoad, FeaResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -56,6 +56,38 @@ async function text(path: string, init?: RequestInit): Promise<string> {
 const post = <T>(path: string, body?: unknown, withKey = false) =>
   req<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }, withKey);
 
+/** POST that answers with NDJSON: calls `onEvent` for each line as it arrives. */
+async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method: "POST", body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", ...baseHeaders() } });
+  } catch {
+    throw new ApiError("Cannot reach the FORGE backend. Is it running on port 8000?");
+  }
+  if (!res.ok || !res.body) {
+    let b: { error?: string; errors?: string[]; detail?: unknown } = {};
+    try { b = await res.json(); } catch { /* not json */ }
+    const detail = Array.isArray(b.detail) ? b.detail.map((d: { msg?: string }) => d.msg).join("; ") : (b.detail as string | undefined);
+    throw new ApiError(b.error || detail || `Request failed (${res.status})`, b.errors || [], res.status);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += dec.decode(value, { stream: !done });
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) onEvent(JSON.parse(line) as T);
+    }
+    if (done) break;
+  }
+  if (buf.trim()) onEvent(JSON.parse(buf) as T);
+}
+
 export const api = {
   health: () => req<Health>("/health"),
   templates: () => req<TemplateDef[]>("/templates"),
@@ -66,6 +98,20 @@ export const api = {
   note: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "fea" }),
   feaSuggest: (spec: Spec) => post<{ component: string; fixtures: number[]; load_faces: number[]; direction: [number, number, number] | "normal"; description: string }>("/fea/suggest", { spec }),
   optimize: (body: { spec: Spec; load_n: number; target_sf: number; param?: string; max_deflection_mm?: number }) => post<OptimizeResult>("/optimize", body),
+  /** Streams the sizing search: `onEvent` sees each FEA run as it finishes; resolves with the result. */
+  optimizeStream: async (body: { spec: Spec; load_n: number; target_sf: number; param?: string; max_deflection_mm?: number },
+                         onEvent: (e: OptimizeEvent) => void): Promise<OptimizeResult> => {
+    let result: OptimizeResult | null = null;
+    let err: ApiError | null = null;
+    await ndjson<OptimizeEvent>("/optimize/stream", body, (e) => {
+      if (e.type === "result") result = e.data;
+      else if (e.type === "error") err = new ApiError(e.message, e.errors);
+      else onEvent(e);
+    });
+    if (err) throw err;
+    if (!result) throw new ApiError("The sizing stream ended without a result.");
+    return result;
+  },
   fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
                  project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),

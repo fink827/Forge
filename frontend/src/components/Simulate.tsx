@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useState } from "react";
 import { Anchor, ArrowDownToLine, Feather, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
 import { useForge } from "@/lib/store";
-import type { LoadDir } from "@/lib/types";
+import type { LoadDir, OptimizeEval } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
 
@@ -50,6 +50,63 @@ export function FeaLegend() {
       </div>
       {stress && <div className="mt-1 text-[9.5px] leading-snug text-slate-500">Scale saturates at the 99th percentile; peak {r.results.max_von_mises_mpa.toPrecision(3)} MPa.</div>}
     </div>
+  );
+}
+
+const PHASE: Record<string, string> = { bracket: "bracketing", bisect: "bisecting", confirm: "confirming" };
+
+/** Mass against safety factor for every FEA run of a sizing search: the trade-off curve, the
+ *  target line, and the lightest point that clears it. Drawn live as runs stream in. */
+export function OptTradeoff({ runs, target, unit, chosen }: { runs: OptimizeEval[]; target: number; unit: string; chosen?: number }) {
+  const pts = runs.filter((e) => e.valid && e.sf != null && e.mass_g != null);
+  if (pts.length < 2) return null;
+  const W = 260, H = 120, L = 30, R = 6, T = 6, B = 20;
+  const ms = pts.map((e) => e.mass_g!);
+  const m0 = Math.min(...ms), m1 = Math.max(...ms);
+  const ytop = Math.max(target * 1.25, Math.min(Math.max(...pts.map((e) => e.sf!)), target * 3));
+  const x = (m: number) => L + (m1 > m0 ? (m - m0) / (m1 - m0) : 0.5) * (W - L - R);
+  const y = (sf: number) => T + (1 - Math.min(sf, ytop) / ytop) * (H - T - B);
+  const line = [...pts].sort((a, b) => a.mass_g! - b.mass_g!).map((e) => `${x(e.mass_g!).toFixed(1)},${y(e.sf!).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label="Mass against safety factor for each FEA run" data-testid="opt-chart">
+      <line x1={L} y1={H - B} x2={W - R} y2={H - B} stroke="rgba(255,255,255,.12)" />
+      <line x1={L} y1={T} x2={L} y2={H - B} stroke="rgba(255,255,255,.12)" />
+      <line x1={L} y1={y(target)} x2={W - R} y2={y(target)} stroke="#34d399" strokeDasharray="3 3" strokeOpacity={0.6} />
+      <text x={W - R} y={y(target) - 3} textAnchor="end" fontSize={8} fill="#34d399">SF {target}</text>
+      <text x={L - 3} y={T + 6} textAnchor="end" fontSize={8} fill="#64748b">{ytop.toFixed(1)}</text>
+      <text x={L - 3} y={H - B} textAnchor="end" fontSize={8} fill="#64748b">0</text>
+      <text x={L} y={H - 6} fontSize={8} fill="#64748b">{m0.toFixed(1)} g</text>
+      <text x={W - R} y={H - 6} textAnchor="end" fontSize={8} fill="#64748b">{m1.toFixed(1)} g</text>
+      <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize={8} fill="#475569">mass → · safety factor ↑</text>
+      <polyline points={line} fill="none" stroke="rgba(148,163,184,.35)" />
+      {pts.map((e, i) => {
+        const pass = e.sf! >= target && (e.ok ?? true);
+        const win = chosen != null && e.value === chosen && e.quality === "normal";
+        return (
+          <g key={i}>
+            <title>{`${e.value} ${unit}: SF ${e.sf!.toFixed(2)}, ${e.mass_g!.toFixed(1)} g (${e.quality} mesh)`}</title>
+            {win && <circle cx={x(e.mass_g!)} cy={y(e.sf!)} r={6} fill="none" stroke="#ff6b2c" strokeWidth={1.5} />}
+            <circle cx={x(e.mass_g!)} cy={y(e.sf!)} r={e.quality === "normal" ? 3 : 2.4}
+              fill={pass ? "#34d399" : "#64748b"} fillOpacity={e.sf! > ytop ? 0.5 : 1} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function OptRuns({ runs, target, unit }: { runs: OptimizeEval[]; target: number; unit: string }) {
+  return (
+    <table className="mt-1 w-full font-mono text-[10.5px] text-slate-400">
+      <tbody>
+        {runs.filter((e) => e.valid).map((e, i) => (
+          <tr key={i} className={e.sf! >= target && (e.ok ?? true) ? "" : "text-slate-600"}>
+            <td>{e.value} {unit}</td><td className="text-right">SF {e.sf!.toFixed(2)}</td>
+            <td className="text-right">{e.mass_g!.toFixed(1)} g</td><td className="pl-2 text-[9.5px] text-slate-600">{e.quality}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -207,6 +264,17 @@ export default function SimulatePanel() {
             </button>
           </div>
           {sim.opt?.error && <div className="mt-2 text-[11px] text-red-300">{sim.opt.error}</div>}
+          {sim.opt?.running && sim.opt.start && (
+            <div className="mt-2" data-testid="opt-live">
+              <div className="text-[11px] text-slate-400">
+                Sizing {sim.opt.start.label.toLowerCase()} from {sim.opt.start.from} {sim.opt.start.unit} ·{" "}
+                {sim.opt.runs.length} FEA run{sim.opt.runs.length === 1 ? "" : "s"} so far
+                {sim.opt.runs.length > 0 && <> · {PHASE[sim.opt.runs[sim.opt.runs.length - 1].phase ?? ""] ?? ""}</>}
+              </div>
+              <OptTradeoff runs={sim.opt.runs} target={sim.opt.start.target_sf} unit={sim.opt.start.unit} />
+              <OptRuns runs={sim.opt.runs} target={sim.opt.start.target_sf} unit={sim.opt.start.unit} />
+            </div>
+          )}
           {sim.opt?.result && (
             <div className="mt-2" data-testid="opt-result">
               <div className="text-[11.5px] text-emerald-300">
@@ -214,16 +282,9 @@ export default function SimulatePanel() {
                 mass {sim.opt.result.mass_change_pct.toFixed(1)} % · SF {sim.opt.result.final.sf!.toFixed(2)} ·
                 defl. {sim.opt.result.final.max_disp_mm!.toPrecision(2)} mm
               </div>
-              <table className="mt-1 w-full font-mono text-[10.5px] text-slate-400">
-                <tbody>
-                  {sim.opt.result.evaluations.filter((e) => e.valid).map((e, i) => (
-                    <tr key={i} className={e.sf! >= sim.opt!.result!.target_sf ? "" : "text-slate-600"}>
-                      <td>{e.value} {sim.opt!.result!.unit}</td><td className="text-right">SF {e.sf!.toFixed(2)}</td>
-                      <td className="text-right">{e.mass_g!.toFixed(1)} g</td><td className="pl-2 text-[9.5px] text-slate-600">{e.quality}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <OptTradeoff runs={sim.opt.result.evaluations} target={sim.opt.result.target_sf} unit={sim.opt.result.unit}
+                chosen={sim.opt.result.to} />
+              <OptRuns runs={sim.opt.result.evaluations} target={sim.opt.result.target_sf} unit={sim.opt.result.unit} />
             </div>
           )}
         </div>

@@ -131,7 +131,8 @@ A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots a
 [docs/screenshots/](docs/screenshots/); a 3-minute captioned demo video recorded from the running
 app is [docs/demo/forge-demo.mp4](docs/demo/forge-demo.mp4). FORGE is a SLAY HACKS 2026 entry: the
 event's requirements and rules are in [docs/HACKATHON_RULES.md](docs/HACKATHON_RULES.md), and what is
-still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md).
+still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md). The 30-day plan is
+[docs/ROADMAP.md](docs/ROADMAP.md); how the team splits the work is [docs/TEAM.md](docs/TEAM.md).
 
 ## Templates (all parametric, all exportable)
 

@@ -56,23 +56,16 @@ remote; nothing pushed). Built and tested so far:
 3. Create a GitHub repo and push (only if they ask us to).
 4. Optional: hosting per `docs/DEPLOY.md` (use an x86-64 host so FEA is available).
 
-## Suggested next work (highest value first)
+## Next work
 
-1. **Polish the demo path**: walk through the guided tour and the demo video script on a fresh
-   browser and fix anything slow or rough. The optimiser takes ~30–40 s, so consider a live
-   progress list of FEA runs streamed to the UI.
-2. **FEA depth**: gravity/self-weight; multiple load cases; bolted supports as compression-only
-   rings; a mesh-convergence check button (coarse vs normal vs fine) shown in the results.
-3. **Optimiser**: more than one parameter (e.g. bracket thickness and gusset), and a
-   mass-versus-safety-factor chart from the runs.
-4. **Image or sketch to CAD** via Claude vision (only testable once the user has credits; build
-   it behind the key and keep the offline path honest).
-5. **Per-instance selection** in patterns; **fine/imperial threads**; **standard HTD groove data**
-   (if a verifiable source is found).
-6. **Hosting** dry run once the user creates accounts (FORGE_TRUSTED_PROXIES, x86-64 for FEA).
+The plan is now **[`ROADMAP.md`](ROADMAP.md)** (30-day build, until 2026-12-07), and the team split
+and git workflow are in **[`TEAM.md`](TEAM.md)**. Start with the **pre-split refactor** described
+there (Stream A, week 1, days 1–2) so a teammate can work in parallel, then the design-agent tool
+layer. Session 6 already shipped live sizing progress, self-weight loads and the mesh-convergence
+check.
 
 Known limits to keep stating honestly:
-- FEA is linear and isotropic, with a single load case, fixed supports only, and no threads.
+- FEA is linear and isotropic: one load case (face load + optional self-weight), fixed supports only, no threads.
 - Belts are drawn as their back band, without teeth; HTD grooves are an approximation.
 - Smooth-loft shells don't have uniform walls.
 - The Claude path is untested with a real key, and the Docker images have never been built.

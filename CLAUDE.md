@@ -1,0 +1,43 @@
+# FORGE — rules for Claude Code sessions
+
+FORGE turns plain-language part requests into real OpenCascade B-rep CAD, with measured analysis,
+validated FEA and verified exports. It is a SLAY HACKS 2026 entry (deadline 2026-12-07).
+
+Read first: `docs/HANDOFF.md` (architecture), `docs/TEAM.md` (who owns which files and the git
+workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges require).
+
+## Hard rules
+
+- **Never add, commit, print or use an API key.** `backend/.env` stays out of git. A public
+  deployment must stay keyless (visitors bring their own key). Don't type keys into the app UI
+  while testing.
+- **Never fake functionality.** No canned results, no mocked geometry presented as real. A
+  recorded agent run must be labelled as a recording. Every engineering number needs a
+  closed-form or physical check in the tests. State limits in the UI and docs.
+- **Never call deterministic code "AI".** Claude interprets requests and (soon) drives tools;
+  the CAD kernel, measurements, FEA and optimisers are engineering code.
+- **Stay in your stream** (`docs/TEAM.md`). Shared files get small, separate PRs.
+- Work on a branch, never directly on `main`. Don't push or open PRs unless the person you're
+  working with asks.
+
+## Running things
+
+- Backend: `cd backend && .venv/bin/python -m pip install -r requirements.txt`, then
+  `nohup bash run.sh &` (port 8000). **No auto-reload:** restart it (`pkill -f "uvicorn forge.api"`)
+  after Python changes and before e2e tests.
+- Frontend: `cd frontend && npm run dev` (port 3000). Never `next build` into `.next` while dev is
+  running; use `NEXT_DIST_DIR=.next-build npx next build`.
+- Tests: `cd backend && .venv/bin/python -m pytest -q` (~6–11 min; run in the background) and
+  `cd frontend && npm run test:e2e` (~5–7 min). Before a commit: the tests for your area, plus
+  `npx tsc --noEmit` and `npx eslint src`.
+- Don't open `.pdf` URLs in a browser preview (it triggers a save dialog); render PDFs with
+  `pypdfium2` in the venv.
+
+## Code conventions that tests enforce
+
+- A template's `build()` must record `History` steps named exactly like its `FeatureNode`s
+  (feature → face highlighting depends on it).
+- Threaded parts keep a `display_shape` (ISO 6410 simplified) plus `mesh_scale=3` and
+  `wall_exclude`: hidden-line removal on real helices takes over 10 minutes.
+- FEA tolerances in `tests/test_fea.py` are honest; never loosen them to make a test pass.
+- Pulley HTD grooves are an approximation (no verifiable ISO 13050 data); don't invent numbers.

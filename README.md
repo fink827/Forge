@@ -128,7 +128,8 @@ screws"*, *"Design a pillow block for a 608 bearing with M5 mounting slots"*, *"
 undo/redo (⌘Z), and restoring an old version from **Design History**.
 
 A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots are in
-[docs/screenshots/](docs/screenshots/).
+[docs/screenshots/](docs/screenshots/); a 3-minute captioned demo video recorded from the running
+app is [docs/demo/forge-demo.mp4](docs/demo/forge-demo.mp4).
 
 ## Templates (all parametric, all exportable)
 
@@ -269,6 +270,9 @@ cd forge/backend && .venv/bin/python -m pytest -q    # 295 backend tests (~7 min
 ```bash
 cd forge/frontend && npm run test:e2e                 # 13 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
+cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
+                                                      # docs/demo/forge-demo.mp4: real app, captioned;
+                                                      # only logged computation waits sped up 4× (labelled)
 ```
 
 The browser tests drive the real UI with a real backend and real WebGL rendering. They cover

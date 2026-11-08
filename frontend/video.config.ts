@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Records the real app (real backend + CAD kernel, headless WebGL) with on-screen captions.
 export default defineConfig({
   testDir: "./video",
-  timeout: 900_000,
+  timeout: 1_800_000,
   expect: { timeout: 180_000 },
   workers: 1,
   reporter: [["list"]],
@@ -15,7 +15,8 @@ export default defineConfig({
     viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 1,
     video: { mode: "on", size: { width: 1600, height: 900 } },
-    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] },
+    // the real GPU (Metal on macOS): SwiftShader lost its WebGL context on the heavier meshes
+    launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] },
   },
   webServer: [
     { command: "bash ../backend/run.sh", url: "http://127.0.0.1:8000/api/health", reuseExistingServer: true, timeout: 180_000,

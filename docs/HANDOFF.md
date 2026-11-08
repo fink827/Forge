@@ -157,6 +157,11 @@ FEA presets per part type (`fea.suggest`), load-driven sizing optimiser (`fea.op
 runs stored per version (`fea_runs` table) and printed in the PDF, PDF superscript/disclaimer
 fixes.
 
+Demo video: `npm run demo-video` (Playwright records the real app on the Metal GPU —
+SwiftShader lost its WebGL context on heavy meshes) then `video/postprocess.py` (backend venv,
+needs dev-only `imageio-ffmpeg`) speeds up only the logged computation waits 4× with an on-screen
+label → `docs/demo/forge-demo.mp4` (~3:20). Raw `.webm` and `waits.json` are git-ignored.
+
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key
    field ("remember" unticked), run the wheel prompt, then "Make the wheel 20% wider and add

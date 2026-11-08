@@ -258,3 +258,52 @@ def test_optimizer_streams_each_fea_run_then_the_result():
                            json={"spec": default_spec("bracket"), "load_n": 20000, "target_sf": 2.0}) as res:
             last = [_json.loads(line) for line in res.iter_lines() if line][-1]
     assert last["type"] == "error" and "stays below" in last["message"]
+
+
+def test_self_weight_cantilever_matches_beam_theory():
+    """Uniform load q = ρ·g·a·A: tip δ = qL⁴/8EI + qL²/(2κAG), σ(x) = q·s²/2 · c/I. 1000 g so the
+    numbers are not tiny (the analysis is linear, so this is the same check as at 1 g)."""
+    from forge.materials import get_material
+    m = get_material("pla")
+    s = box(100, 10, 10)
+    fix, _ = ends(s, 100)
+    r = run_fea(s, {"fixtures": fix, "loads": [], "gravity": {"g": 1000, "direction": [0, 0, -1]}})
+    A, I = 100, 10 * 10 ** 3 / 12
+    q = m["density"] * 1e-6 * 9.80665 * 1000 * A  # N/mm
+    G = m["e_mpa"] / (2 * (1 + m["nu"]))
+    tip = q * 100 ** 4 / (8 * m["e_mpa"] * I) + q * 100 ** 2 / (2 * 5 / 6 * A * G)
+    res = r["results"]
+    assert res["body_force_n"] == pytest.approx(q * 100, rel=1e-9)
+    assert res["applied_n"] == pytest.approx([0, 0, -q * 100], rel=1e-9)
+    assert res["equilibrium_error"] < 1e-8 and res["gravity_g"] == 1000
+    assert res["max_displacement_mm"] == pytest.approx(tip, rel=0.02)  # clamped end stiffens slightly
+    P, vm = dec(r["surface"]["positions"], 3), dec(r["surface"]["von_mises"], 1)[:, 0]
+    top_mid = (np.abs(P[:, 0]) < 4) & (np.abs(P[:, 2] - 10) < 1e-4)
+    assert vm[top_mid].mean() == pytest.approx(q * 50 ** 2 / 2 * 5 / I, rel=0.01)
+    assert any("own weight" in n for n in r["notes"])
+    # gravity adds to a point load (linear superposition)
+    _, end = ends(s, 100)
+    pl = {"faces": end, "force_n": 50, "direction": [0, 0, -1]}
+    a = run_fea(s, {"fixtures": fix, "loads": [pl]})["results"]["max_displacement_mm"]
+    both = run_fea(s, {"fixtures": fix, "loads": [pl], "gravity": {"g": 1000}})["results"]["max_displacement_mm"]
+    assert both == pytest.approx(a + res["max_displacement_mm"], rel=0.005)
+    with pytest.raises(DesignError):
+        run_fea(s, {"fixtures": fix, "loads": [], "gravity": {"g": 0}})
+
+
+def test_mesh_convergence_streams_three_meshes_and_settles():
+    import json as _json
+    s = box(100, 10, 10)
+    fix, tip = ends(s, 100)
+    body = {"spec": s, "fixtures": fix, "loads": [{"faces": tip, "force_n": 100, "direction": [0, 0, -1]}]}
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/fea/convergence", json=body) as res:
+            assert res.status_code == 200
+            ev = [_json.loads(line) for line in res.iter_lines() if line]
+    rows = [e for e in ev if e["type"] == "row"]
+    assert [r["quality"] for r in rows] == ["coarse", "normal", "fine"]
+    assert rows[0]["dofs"] < rows[1]["dofs"] < rows[2]["dofs"]
+    out = ev[-1]
+    assert out["type"] == "result" and out["data"]["verdict"] == "converged"
+    assert out["data"]["change_disp"] < 0.01 and out["data"]["change_stress"] < 0.05
+    assert "Normal → fine" in out["data"]["text"]

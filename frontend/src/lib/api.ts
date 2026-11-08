@@ -1,4 +1,4 @@
-import type { Build, FeaLoad, FeaResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -88,6 +88,9 @@ async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void): 
   if (buf.trim()) onEvent(JSON.parse(buf) as T);
 }
 
+type FeaBody = { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
+                gravity?: { g: number; direction?: [number, number, number] } };
+
 export const api = {
   health: () => req<Health>("/health"),
   templates: () => req<TemplateDef[]>("/templates"),
@@ -112,9 +115,21 @@ export const api = {
     if (!result) throw new ApiError("The sizing stream ended without a result.");
     return result;
   },
-  fea: (body: { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
-                 project_id?: string; version_id?: string; description?: string }) =>
+  fea: (body: FeaBody & { project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
+  /** The same analysis on coarse, normal and fine meshes; `onRow` sees each as it finishes. */
+  feaConvergence: async (body: FeaBody, onRow: (r: ConvergenceRow) => void): Promise<ConvergenceResult> => {
+    let result: ConvergenceResult | null = null;
+    let err: ApiError | null = null;
+    await ndjson<ConvergenceEvent>("/fea/convergence", body, (e) => {
+      if (e.type === "result") result = e.data;
+      else if (e.type === "error") err = new ApiError(e.message, e.errors);
+      else onRow(e);
+    });
+    if (err) throw err;
+    if (!result) throw new ApiError("The convergence stream ended without a result.");
+    return result;
+  },
   projects: () => req<ProjectSummary[]>("/projects"),
   project: (id: string) => req<Project>(`/projects/${id}`),
   createProject: (body: { name?: string; template?: string; spec?: Spec }) =>

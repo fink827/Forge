@@ -150,7 +150,11 @@ def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray) -> np.nda
 def run_fea(spec: dict, setup: dict) -> dict:
     """Run a linear-static analysis. `setup`:
     {component?: name, fixtures: [face ids], loads: [{faces: [ids], force_n: N,
-     direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine}"""
+     direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine,
+     gravity?: {g: multiple of standard gravity, direction: [x, y, z]}}
+
+    `gravity` adds the part's own weight as a body force ρ·g·a on every element (a = 1 for
+    self-weight; larger values model steady acceleration, e.g. 3 g in a vehicle)."""
     from skfem import Basis, ElementTetP2, FacetBasis, LinearForm, MeshTet, asm
 
     if not available():
@@ -169,7 +173,12 @@ def run_fea(spec: dict, setup: dict) -> dict:
     loads = setup.get("loads") or []
     if not fixtures:
         raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
-    if not loads or not any(abs(float(ld.get("force_n", 0))) > 0 for ld in loads):
+    grav = setup.get("gravity") or None
+    g_mult = float(grav.get("g", 0)) if grav else 0.0
+    if grav and not 0 <= g_mult <= 1000:
+        raise DesignError("Acceleration must be between 0 and 1000 g.")
+    has_force = any(abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces") for ld in loads)
+    if not has_force and not g_mult:
         raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
     load_faces = {int(i) for ld in loads for i in ld.get("faces") or []}
     if load_faces & set(fixtures):
@@ -260,6 +269,18 @@ def run_fea(spec: dict, setup: dict) -> dict:
             phi = asm(LinearForm(lambda v, w: v), fb)
             for i in range(3):
                 f[i::3] += dv[i] / np.linalg.norm(dv) * F / area * phi
+    weight_n = 0.0
+    if g_mult:
+        gd = np.asarray(grav.get("direction", [0, 0, -1]), dtype=float)
+        if gd.shape != (3,) or np.linalg.norm(gd) < 1e-12:
+            raise DesignError("Gravity direction must be a non-zero 3-vector.")
+        gd /= np.linalg.norm(gd)
+        # density g/cm³ → kg/mm³ (×1e-6); × 9.80665 m/s² → N/mm³
+        b = float(mat["density"]) * 1e-6 * 9.80665 * g_mult
+        phi = asm(LinearForm(lambda v, w: v), sb)  # ∫ v dV per scalar dof
+        for i in range(3):
+            f[i::3] += b * gd[i] * phi
+        weight_n = b * float(phi.sum())
     t1 = time.perf_counter()
     u = _solve(K, f, fixed, sb.doflocs)
     t_solve = time.perf_counter() - t1
@@ -340,6 +361,8 @@ def run_fea(spec: dict, setup: dict) -> dict:
             "reaction_n": react.tolist(),
             "applied_n": app.tolist(),
             "equilibrium_error": eq_err,
+            "body_force_n": weight_n,
+            "gravity_g": g_mult,
         },
         "surface": {
             "positions": _b64(P[verts].astype(np.float32)),
@@ -351,6 +374,8 @@ def run_fea(spec: dict, setup: dict) -> dict:
         "deform_scale": (0.08 * bbd / max_d) if max_d > 0 else 1.0,
         "notes": [n for n in (
             "Linear-static, small-displacement, isotropic material.",
+            (f"Includes the part's own weight ({weight_n:.3g} N" + (f" at {g_mult:g} g" if g_mult != 1 else "")
+             + ") as a body force.") if g_mult else "",
             ("FDM parts are anisotropic: strength across layers is often 50–70 % of the in-plane "
              "value — orient the print so the highest stress runs along the layers.") if fdm else "",
             ("TPU is far from linear-elastic; treat these numbers as qualitative.") if mat["id"] == "tpu" else "",
@@ -365,6 +390,46 @@ def run_fea(spec: dict, setup: dict) -> dict:
         "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(t_solve * 1000),
                       "total": round((time.perf_counter() - t0) * 1000)},
     }
+
+
+# ----------------------------------------------------------------------------- convergence
+def convergence(spec: dict, setup: dict, on_event=None) -> dict:
+    """The same analysis on the coarse, normal and fine meshes. Quadratic tets converge fast on
+    smooth stress fields, so p99 stress and deflection should settle; the *peak* stress at a sharp
+    re-entrant corner is a singularity and keeps rising with refinement — reported, not hidden."""
+    rows = []
+    for q in ("coarse", "normal", "fine"):
+        r = run_fea(spec, {**setup, "quality": q})
+        row = {"quality": q, "elements": r["mesh"]["elements"], "dofs": r["mesh"]["dofs"],
+               "size_mm": r["mesh"]["size_mm"], "p99_von_mises_mpa": r["results"]["p99_von_mises_mpa"],
+               "max_von_mises_mpa": r["results"]["max_von_mises_mpa"],
+               "max_displacement_mm": r["results"]["max_displacement_mm"],
+               "safety_factor_p99": r["results"]["safety_factor_p99"], "ms": r["timing_ms"]["total"]}
+        rows.append(row)
+        if on_event is not None:
+            try:
+                on_event({"type": "row", **row})
+            except Exception:  # noqa: BLE001
+                pass
+
+    def change(k):
+        a, b = rows[1][k], rows[2][k]
+        return abs(b - a) / max(abs(b), 1e-30)
+
+    d_stress, d_disp, d_peak = change("p99_von_mises_mpa"), change("max_displacement_mm"), change("max_von_mises_mpa")
+    worst = max(d_stress, d_disp)
+    verdict = ("converged" if worst < 0.05 else "nearly converged" if worst < 0.15 else "not converged")
+    text = (f"Normal → fine mesh: p99 stress changes {100 * d_stress:.1f} %, max deflection "
+            f"{100 * d_disp:.1f} %. ")
+    text += {"converged": "The normal mesh is good enough for these numbers.",
+             "nearly converged": "Use the fine mesh for decisions close to the limit.",
+             "not converged": "The mesh is still too coarse for this geometry — trust the fine-mesh "
+                              "result only as a lower bound on stress."}[verdict]
+    if d_peak > 0.15 and d_peak > 2 * worst:
+        text += (f" The peak stress keeps changing ({100 * d_peak:.0f} %): it sits on a sharp corner, where "
+                 "linear elasticity has no finite answer — that is why the safety factor uses the p99.")
+    return {"rows": rows, "change_stress": d_stress, "change_disp": d_disp, "change_peak": d_peak,
+            "verdict": verdict, "text": text}
 
 
 # ----------------------------------------------------------------------------- presets

@@ -202,6 +202,24 @@ test("FEA: suggested supports on a bracket, solve, stress results and legend", a
   await expect(page.getByText(/design changed since this analysis/)).toBeVisible();
 });
 
+test("FEA: self-weight as a body force, and a streamed mesh-convergence check", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByRole("button", { name: "Suggest" }).click();
+  await page.getByTestId("fea-gravity").check();
+  await page.getByRole("button", { name: "Run analysis" }).click();
+  await expect(page.getByText(/incl\. weight 0\.1\d+ N/)).toBeVisible({ timeout: 90_000 });  // ≈ 11 g of PLA
+  await expect(page.getByText(/Includes the part's own weight/)).toBeVisible();
+  const conv = page.getByTestId("fea-convergence");
+  await conv.getByRole("button", { name: "Check" }).click();
+  await expect(conv.getByRole("button", { name: /[12]\/3 meshes/ })).toBeVisible({ timeout: 60_000 });  // rows stream in
+  await expect(conv).toContainText(/Normal → fine mesh: p99 stress changes [\d.]+ %/, { timeout: 120_000 });
+  await expect(conv.locator("tbody tr")).toHaveCount(3);
+});
+
 test("plain-language load check runs FEA and answers in the chat", async ({ page }) => {
   test.setTimeout(150_000);
   await page.goto("/");

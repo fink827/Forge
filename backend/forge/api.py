@@ -266,12 +266,18 @@ class FeaLoad(BaseModel):
     direction: list[float] | str = "normal"
 
 
+class FeaGravity(BaseModel):
+    g: float = Field(default=1.0, ge=0, le=1000)  # multiple of standard gravity
+    direction: list[float] = Field(default=[0.0, 0.0, -1.0], min_length=3, max_length=3)
+
+
 class FeaRequest(BaseModel):
     spec: dict[str, Any]
     component: str | None = Field(default=None, max_length=120)
     fixtures: list[int] = Field(max_length=64)
     loads: list[FeaLoad] = Field(max_length=8)
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
+    gravity: FeaGravity | None = None
     # when given (and owned), the run's summary is stored with that version for its PDF report
     project_id: str | None = Field(default=None, max_length=40)
     version_id: str | None = Field(default=None, max_length=40)
@@ -312,13 +318,32 @@ async def optimize_stream(req: OptimizeRequest):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@app.post("/api/fea")
-async def fea(req: FeaRequest, owner: str = Depends(client_id)):
+def _fea_setup(req: FeaRequest) -> dict:
     for ld in req.loads:
         if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
             raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
-    setup = {"component": req.component, "fixtures": req.fixtures,
-             "loads": [ld.model_dump() for ld in req.loads], "quality": req.quality}
+    return {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
+            "loads": [ld.model_dump() for ld in req.loads],
+            "gravity": req.gravity.model_dump() if req.gravity and req.gravity.g > 0 else None}
+
+
+@app.post("/api/fea/convergence")
+async def fea_convergence(req: FeaRequest):
+    """The analysis on coarse, normal and fine meshes, streamed as NDJSON: one `row` per mesh,
+    then `result` ({rows, change_stress, change_disp, change_peak, verdict, text}) or `error`."""
+    spec, setup = _validate_spec(req.spec), _fea_setup(req)
+
+    async def gen():
+        async for ev in POOL.stream("fea_convergence", spec, setup, timeout=max(TIMEOUT_S, 300)):
+            yield json.dumps(ev, default=lambda o: o.item() if hasattr(o, "item") else str(o)) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/fea")
+async def fea(req: FeaRequest, owner: str = Depends(client_id)):
+    setup = _fea_setup(req)
     res = await POOL.run("fea", _validate_spec(req.spec), setup, timeout=max(TIMEOUT_S, 90))
     if req.project_id and req.version_id:
         try:
@@ -331,6 +356,7 @@ async def fea(req: FeaRequest, owner: str = Depends(client_id)):
                 "component": res["component"], "material": res["material"], "mesh": res["mesh"],
                 "results": res["results"], "notes": res["notes"], "quality": req.quality,
                 "load_n": sum(abs(ld.force_n) for ld in req.loads),
+                "gravity_g": res["results"].get("gravity_g", 0),
                 "setup": req.description or f"{len(req.fixtures)} fixed face(s), load on "
                                             f"{sum(len(ld.faces) for ld in req.loads)} face(s)"})
     return res

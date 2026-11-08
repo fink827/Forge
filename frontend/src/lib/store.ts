@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { api, ApiError, setUserKey } from "./api";
-import type { Build, FeaLoad, FeaResult, Health, OptimizeEval, OptimizeResult, OptimizeStart, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
+import type { Build, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, Health, OptimizeEval, OptimizeResult, OptimizeStart, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "./types";
 
 export type CameraPreset = "front" | "top" | "right" | "iso" | "fit";
 export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "simulate" | "manufacture";
@@ -30,15 +30,24 @@ export interface SimState {
   opt: null | { running: boolean; result: OptimizeResult | null; error: string | null;
                 /** live search progress: what is being sized, and each FEA run as it finishes */
                 start: OptimizeStart | null; runs: OptimizeEval[] };
+  /** self-weight as a body force, in multiples of g (0 = off); acts along −Z */
+  gravity: number;
+  conv: null | { running: boolean; rows: ConvergenceRow[]; result: ConvergenceResult | null; error: string | null; hash: string };
   field: "stress" | "displacement";
   deform: number; // × the auto exaggeration
   show: boolean;
 }
 const SIM0: SimState = {
   component: null, fixtures: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
-  pick: null, running: false, result: null, resultHash: null, error: null, setupText: null, opt: null,
+  pick: null, running: false, result: null, resultHash: null, error: null, setupText: null, opt: null, gravity: 0, conv: null,
   field: "stress", deform: 1, show: true,
 };
+
+function feaBody(spec: Spec, sim: SimState) {
+  const loads = sim.load.faces.length && sim.load.force_n ? [sim.load] : [];
+  return { spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads, quality: sim.quality,
+           gravity: sim.gravity > 0 ? { g: sim.gravity, direction: [0, 0, -1] as [number, number, number] } : undefined };
+}
 
 interface State {
   health: Health | null;
@@ -74,6 +83,8 @@ interface State {
   autoSim: () => Promise<void>;
   optimizeFromChat: (projectId: string, loadN: number, targetSf: number, maxDeflection?: number) => Promise<void>;
   runSim: () => Promise<void>;
+  /** the current analysis on coarse, normal and fine meshes, to show the mesh is fine enough */
+  runConvergence: () => Promise<void>;
   simulateFromChat: (projectId: string, loadN: number) => Promise<void>;
   compare: null | { versionId: string; number: number; build: Build | null; loading: boolean };
   startCompare: (versionId: string) => Promise<void>;
@@ -184,7 +195,8 @@ export const useForge = create<State>((set, get) => ({
     await wait(5000);
     if (get().tour?.caption.startsWith("Your turn")) set({ tour: null });
   },
-  setSim: (p) => set({ sim: { ...get().sim, ...p } }),
+  // a setup change that invalidates the result (result: null) also invalidates a convergence study
+  setSim: (p) => set({ sim: { ...get().sim, ...("result" in p && p.result === null ? { conv: null } : {}), ...p } }),
   toggleSimFace: (component, faceId) => {
     const sim = get().sim;
     if (!sim.pick) return;
@@ -192,9 +204,9 @@ export const useForge = create<State>((set, get) => ({
     if (component !== comp) return; // analyses run on one component at a time
     const flip = (arr: number[]) => (arr.includes(faceId) ? arr.filter((f) => f !== faceId) : [...arr, faceId]);
     if (sim.pick === "fixture") {
-      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, setupText: null } });
+      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, conv: null, setupText: null } });
     } else {
-      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null, setupText: null } });
+      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null, conv: null, setupText: null } });
     }
   },
   autoSim: async () => {
@@ -206,7 +218,7 @@ export const useForge = create<State>((set, get) => ({
       const g = await api.feaSuggest(b.spec);
       set({ sim: { ...get().sim, component: g.component, fixtures: g.fixtures,
                    load: { faces: g.load_faces, force_n: get().sim.load.force_n || 50, direction: g.direction },
-                   setupText: g.description, pick: null, result: null, error: null } });
+                   setupText: g.description, pick: null, result: null, conv: null, error: null } });
     } catch (e) {
       set({ sim: { ...get().sim, error: errOf(e).message } });
     }
@@ -301,13 +313,30 @@ export const useForge = create<State>((set, get) => ({
     set({ sim: { ...sim, running: true, error: null, pick: null } });
     try {
       const project = get().project;
-      const result = await api.fea({ spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures,
+      const result = await api.fea({ ...feaBody(build.spec, sim),
                                      project_id: project?.id, version_id: project?.head_version_id ?? undefined,
-                                     description: sim.setupText ?? undefined,
-                                     loads: [sim.load], quality: sim.quality });
+                                     description: sim.setupText ? sim.setupText + (sim.gravity ? ` Plus self-weight at ${sim.gravity} g.` : "") : undefined });
       set({ sim: { ...get().sim, running: false, result, resultHash: build.spec_hash, show: true } });
     } catch (e) {
       set({ sim: { ...get().sim, running: false, error: errOf(e).message } });
+    }
+  },
+
+  runConvergence: async () => {
+    const { build, sim } = get();
+    if (!build) return;
+    const hash = build.spec_hash;
+    const upd = (p: Partial<NonNullable<SimState["conv"]>>) => {
+      const c = get().sim.conv;
+      if (c && c.hash === hash) set({ sim: { ...get().sim, conv: { ...c, ...p } } });
+    };
+    set({ sim: { ...sim, conv: { running: true, rows: [], result: null, error: null, hash } } });
+    try {
+      const result = await api.feaConvergence(feaBody(build.spec, sim),
+        (row) => upd({ rows: [...(get().sim.conv?.rows ?? []), row] }));
+      upd({ running: false, result });
+    } catch (e) {
+      upd({ running: false, error: errOf(e).message });
     }
   },
 

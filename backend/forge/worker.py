@@ -41,6 +41,9 @@ def _job(kind: str, args: tuple, progress: Any = None) -> tuple[str, Any]:
         if kind == "optimize":
             from . import fea
             return "ok", fea.optimize(*args, on_event=progress.put if progress is not None else None)
+        if kind == "fea_convergence":
+            from . import fea
+            return "ok", fea.convergence(*args, on_event=progress.put if progress is not None else None)
         if kind == "warm":
             import cadquery  # noqa: F401
             return "ok", True

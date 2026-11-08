@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { useState } from "react";
-import { Anchor, ArrowDownToLine, Feather, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
+import { Anchor, ArrowDownToLine, Feather, Grid3x3, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
 import { useForge } from "@/lib/store";
 import type { LoadDir, OptimizeEval } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
@@ -111,7 +111,7 @@ function OptRuns({ runs, target, unit }: { runs: OptimizeEval[]; target: number;
 }
 
 export default function SimulatePanel() {
-  const { build, sim, setSim, runSim, autoSim, health, units, project, optimizeFromChat, busy } = useForge();
+  const { build, sim, setSim, runSim, runConvergence, autoSim, health, units, project, optimizeFromChat, busy } = useForge();
   const [targetSf, setTargetSf] = useState(2);
   const [maxDefl, setMaxDefl] = useState<number | "">("");
   if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
@@ -121,7 +121,8 @@ export default function SimulatePanel() {
   const comp = sim.component ?? build.components[0]?.name;
   const stale = sim.result && sim.resultHash !== build.spec_hash;
   const r = sim.result && !stale ? sim.result : null;
-  const ready = sim.fixtures.length > 0 && sim.load.faces.length > 0 && sim.load.force_n !== 0;
+  const ready = sim.fixtures.length > 0 && ((sim.load.faces.length > 0 && sim.load.force_n !== 0) || sim.gravity > 0);
+  const conv = sim.conv && sim.conv.hash === build.spec_hash ? sim.conv : null;
   const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toPrecision(d) : "∞");
 
   const PickBtn = ({ mode, icon: Icon, label, count, tone }: { mode: "fixture" | "load"; icon: typeof Anchor; label: string; count: number; tone: string }) => (
@@ -175,6 +176,21 @@ export default function SimulatePanel() {
           </select>
         </label>
       </div>
+      <div className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500" title="The part's own weight as a body force on every element. Raise it to model steady acceleration (e.g. 3 g in a vehicle).">
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" data-testid="fea-gravity" checked={sim.gravity > 0}
+            onChange={(e) => setSim({ gravity: e.target.checked ? 1 : 0, result: null })} />
+          Self-weight (−Z)
+        </label>
+        {sim.gravity > 0 && (
+          <label className="flex items-center gap-1">×
+            <input type="number" min={0.1} max={1000} step={0.5} value={sim.gravity}
+              onChange={(e) => setSim({ gravity: Math.max(0, Number(e.target.value)), result: null })}
+              className="w-14 rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11.5px] text-slate-100 ring-1 ring-white/10" />
+            g
+          </label>
+        )}
+      </div>
       <div className="mt-2 flex items-center gap-2">
         <span className="text-[10.5px] text-slate-500">Mesh</span>
         {(["coarse", "normal", "fine"] as const).map((q) => (
@@ -187,7 +203,7 @@ export default function SimulatePanel() {
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[#ff6b2c] py-2 text-[12.5px] font-semibold text-black transition hover:bg-[#ff8a50] disabled:cursor-not-allowed disabled:opacity-40">
         {sim.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving… <Elapsed /></> : <><Play size={14} />Run analysis</>}
       </button>
-      {!ready && !sim.running && <div className="mt-1.5 text-center text-[10.5px] text-slate-500">Pick at least one fixed face and one loaded face, or press Suggest.</div>}
+      {!ready && !sim.running && <div className="mt-1.5 text-center text-[10.5px] text-slate-500">Pick at least one fixed face and a loaded face (or turn on self-weight), or press Suggest.</div>}
       {sim.error && <div className="mt-2 rounded-md bg-red-500/10 p-2 text-[11.5px] text-red-200 ring-1 ring-red-500/20">{sim.error}</div>}
       {stale && <div className="mt-2 rounded-md bg-amber-500/10 p-2 text-[11.5px] text-amber-200 ring-1 ring-amber-500/20">The design changed since this analysis — run it again.</div>}
 
@@ -221,6 +237,7 @@ export default function SimulatePanel() {
               <div className="text-[10px] uppercase tracking-wider text-slate-500">Equilibrium</div>
               <div className="font-mono text-[13px] font-semibold text-emerald-300">ΣR + ΣF ≈ {r.results.equilibrium_error.toExponential(0)}</div>
               <div className="text-[10px] text-slate-500">reactions {r.results.reaction_n.map((v) => v.toFixed(1)).join(" / ")} N</div>
+              {!!r.results.gravity_g && <div className="text-[10px] text-slate-500">incl. weight {fmt(r.results.body_force_n ?? 0)} N{r.results.gravity_g !== 1 ? ` at ${r.results.gravity_g} g` : ""}</div>}
             </div>
           </div>
           <div className="mt-2 flex items-center gap-2">
@@ -238,6 +255,35 @@ export default function SimulatePanel() {
           <ul className="mt-2 space-y-1 text-[11px] leading-snug text-slate-400">
             {r.notes.map((n) => <li key={n} className="flex gap-1.5"><span className="text-slate-600">•</span>{n}</li>)}
           </ul>
+          <div className="mt-3 rounded-lg bg-white/[0.02] p-2.5 ring-1 ring-white/[0.06]" data-testid="fea-convergence">
+            <div className="flex items-center gap-2">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Mesh convergence</span>
+              <button disabled={!ready || conv?.running || sim.running} onClick={runConvergence}
+                className="ml-auto flex items-center gap-1.5 rounded-md bg-white/[0.06] px-2 py-1 text-[11px] text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-40">
+                {conv?.running ? <><Loader2 size={11} className="animate-spin" />{conv.rows.length}/3 meshes <Elapsed /></> : <><Grid3x3 size={11} />Check</>}
+              </button>
+            </div>
+            {!conv && <p className="mt-1 text-[10.5px] leading-snug text-slate-500">Re-runs this analysis on coarse, normal and fine meshes to show the answer doesn&apos;t depend on the mesh.</p>}
+            {conv && conv.rows.length > 0 && (
+              <table className="mt-1.5 w-full font-mono text-[10.5px] text-slate-400">
+                <thead><tr className="text-[9.5px] text-slate-600"><td>mesh</td><td className="text-right">dofs</td><td className="text-right">p99 MPa</td><td className="text-right">peak</td><td className="text-right">defl. mm</td></tr></thead>
+                <tbody>
+                  {conv.rows.map((x) => (
+                    <tr key={x.quality}><td>{x.quality}</td><td className="text-right">{x.dofs.toLocaleString()}</td>
+                      <td className="text-right">{fmt(x.p99_von_mises_mpa)}</td><td className="text-right">{fmt(x.max_von_mises_mpa)}</td>
+                      <td className="text-right">{fmt(x.max_displacement_mm)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {conv?.result && (
+              <p className={clsx("mt-1.5 text-[11px] leading-snug", conv.result.verdict === "converged" ? "text-emerald-300"
+                : conv.result.verdict === "nearly converged" ? "text-amber-300" : "text-red-300")}>
+                <span className="font-semibold capitalize">{conv.result.verdict}.</span> {conv.result.text}
+              </p>
+            )}
+            {conv?.error && <p className="mt-1.5 text-[11px] text-red-300">{conv.error}</p>}
+          </div>
         </div>
       )}
       {SIZABLE.includes(build.spec.template) && (

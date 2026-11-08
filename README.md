@@ -129,7 +129,9 @@ undo/redo (⌘Z), and restoring an old version from **Design History**.
 
 A Devpost write-up draft is in [docs/DEVPOST.md](docs/DEVPOST.md); screenshots are in
 [docs/screenshots/](docs/screenshots/); a 3-minute captioned demo video recorded from the running
-app is [docs/demo/forge-demo.mp4](docs/demo/forge-demo.mp4).
+app is [docs/demo/forge-demo.mp4](docs/demo/forge-demo.mp4). FORGE is a SLAY HACKS 2026 entry: the
+event's requirements and rules are in [docs/HACKATHON_RULES.md](docs/HACKATHON_RULES.md), and what is
+still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md).
 
 ## Templates (all parametric, all exportable)
 
@@ -163,7 +165,8 @@ Every check in the UI and PDF is tagged with what kind of result it is:
 * **Rule**: DFM guidelines such as hole-to-edge ligament ≥ 1·d, lid fit clearance 0.15–0.3 mm,
   gear face-width ratio and D-flat fit advice.
 
-FORGE does **not** run finite-element analysis and does **not** certify parts as safe.
+These checks are rule-of-thumb estimates; the stress analysis lives in the FEA tab (below). FORGE
+does **not** certify parts as safe.
 
 ### Feature tree → faces
 
@@ -200,11 +203,19 @@ Mises peak and 99th percentile, with safety factor against the material's yield 
 tensile strength (plastics), and an **equilibrium check**: the support reactions must balance
 the applied load (they do, to ~1e-12). Supports and loads go on B-rep faces picked in the
 viewer, or are suggested (a shelf bracket is fixed at its wall face and loaded on its shelf).
+**Self-weight** can be added as a body force ρ·g on every element, scaled by a multiple of g to
+model steady acceleration (3 g in a vehicle, say); on its own or with the face load.
+
+**Mesh convergence.** One click re-runs the analysis on the coarse, normal and fine meshes,
+streams each row into a table, and reports how much p99 stress and deflection change from normal
+to fine (converged < 5 %, nearly < 15 %). A peak stress that keeps rising sits on a sharp corner,
+where linear elasticity has no finite answer, and FORGE says so instead of hiding it.
 
 Validated in `tests/test_fea.py` against closed-form solutions: cantilever tip deflection vs.
 Timoshenko beam theory (< 1.5 %), bending stress M·c/I (< 1 %), uniform tension σ = F/A and
 δ = FL/EA, and the Peterson stress-concentration factor of a hole in a wide plate
-(Kt = 3.03, within 3 %). The notes are explicit about what it is not: linear, isotropic,
+(Kt = 3.03, within 3 %), and a cantilever under its own weight (exact total weight, bending
+stress qs²c/2I within 1 %, tip deflection qL⁴/8EI + shear within 2 %). The notes are explicit about what it is not: linear, isotropic,
 small-deflection; printed parts are weaker across layers; peaks at sharp corners are
 singular, and deflections beyond 5 % of the part's size are flagged as outside small-
 displacement theory. Normal-quality runs take 2–8 s; FEA is not offered on parts with real
@@ -265,11 +276,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 296 backend tests (~7 min; the optimiser tests run real FEA loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 298 backend tests (~7 min; the optimiser tests run real FEA loops)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 13 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 14 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;

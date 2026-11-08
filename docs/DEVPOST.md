@@ -1,9 +1,91 @@
 # FORGE — Devpost submission draft
 
-> Fill in the bracketed parts, and edit freely to make it your own voice.
+> Fill in the bracketed parts, and edit freely to make it your own voice. The event's rules are in
+> [`HACKATHON_RULES.md`](HACKATHON_RULES.md); [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md)
+> tracks what is still missing before submitting. The first eight sections below are the ones the
+> SLAY HACKS rules require; the rest follow Devpost's usual story template.
 
 **Tagline:** From an idea to an engineered object in seconds. Describe a part, get real,
 verified CAD.
+
+## 1. Project name and overview
+**FORGE — an AI engineering design studio.** Describe a mechanical part in plain language
+("a 65 mm wheel, 15 mm wide, with a 4 mm D-shaft") and FORGE builds a real, editable CAD solid
+with the OpenCascade kernel. You then refine it in conversation, check it with measured analysis
+and finite-element stress simulation, and export verified STEP/STL/3MF files and dimensioned
+drawings.
+
+## 2. Problem and solution
+**The problem.** Turning an idea for a physical part into a manufacturable file needs CAD skills
+most people don't have, and hours even for people who do. "AI 3D" generators don't solve it:
+they produce meshes that look right but can't be dimensioned, edited or manufactured, and
+nobody can say whether the part is strong enough.
+
+**Who it's for.** Makers, students, robotics teams and hardware founders who need brackets,
+enclosures, wheels, gears, pulleys and fasteners for 3D printing or machining, and engineers who
+want a fast first draft they can open in their own CAD tool (STEP).
+
+**How FORGE helps.** The AI turns intent into a structured design decision; a deterministic CAD
+kernel builds exact geometry from it; and FORGE checks the result the way an engineer would:
+measured mass and wall thickness, DFM rules, verified exports, and a finite-element answer to
+"will it hold 5 kg?". Everything stays editable: every change is a versioned, diffable edit.
+
+## 3. AI implementation
+- **Model and API:** Anthropic Claude (default `claude-opus-5-5`, configurable) through the
+  official `anthropic` Python SDK, with **strict JSON-schema structured outputs**.
+- **What the AI does:** it interprets the request (create, modify, ask a clarifying question,
+  run a load check or size the part) and chooses a part family and parameter values. It never
+  writes or runs code, and it never produces geometry directly.
+- **Guardrails:** every AI answer is validated against typed, bounded parameters and
+  cross-feature engineering constraints (e.g. gear undercut, bolt-circle fit). Violations, and
+  any CAD-kernel error, are fed back to Claude for at most two repair attempts; if it still
+  fails, the user gets the engineering reason instead of broken geometry.
+- **Context:** the current design and recent conversation are sent so edits change only what was
+  asked ("make it 20 % wider" leaves the shaft bore alone), and FORGE shows the exact diff.
+- **Offline fallback:** a rule-based natural-language parser implements the same interface, so
+  the app works without a key (this is what a keyless public deployment and the recorded video
+  use). It is labelled in the UI as the offline parser, never presented as the AI.
+- **Not AI:** the CAD kernel, measurements, FEA and the sizing optimiser are deterministic
+  engineering code. The AI decides *what* to build; physics-based code decides whether it works.
+- **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
+  fixed set of realistic requests and builds every result with the kernel.
+  [Add the eval result here once it has been run with a real key.]
+
+## 4. Responsible use, limitations and dependencies
+- **Keys and privacy:** the public deployment holds no API key. Visitors may paste their own
+  Anthropic key; it is sent per request in a header, used for that call only, and never stored
+  or logged. Projects are kept per anonymous browser workspace; no accounts or personal data.
+- **Safety:** FORGE does not certify parts. The FEA is linear-static and isotropic, with fixed
+  supports and one load case (a face load plus optional self-weight); it says so on every
+  result, flags large deflections and singular peak stresses, and notes that FDM prints are
+  weaker across layers.
+- **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
+  verifiable standard data was available); smooth-loft shells don't have uniform walls; FEA
+  isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
+  Linux-arm64 wheels).
+- **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
+  OpenCascade, gmsh, scikit-fem, pyamg, FastAPI, Next.js and React Three Fiber (licences below).
+- [State honestly whether the Claude path was exercised with a real key before submitting.]
+
+## 5. Working demo
+- Live app: [URL]. No sign-up: open it and type a request, or press "Run the 60-second guided
+  demo". It runs keyless with the offline parser; paste your own Anthropic key under
+  Settings in the sidebar to use Claude.
+- If the live link is down: the demo video below, or run it locally (README → Quick start).
+
+## 6. Screenshots
+See the image gallery list at the end of this file (`docs/screenshots/`, 17 images).
+
+## 7. Source code
+[GitHub link]. Setup instructions are in `README.md` (Quick start: backend `bash run.sh`,
+frontend `npm run dev`), architecture notes in `docs/HANDOFF.md`.
+
+## 8. Demonstration video
+[YouTube link] — 3 min 20 s, recorded live from the running app (`docs/demo/forge-demo.mp4`).
+Long computations are shown at 4× speed and labelled as such.
+
+## Team
+[Every team member's name and role. The rules require all members to be credited.]
 
 ## Inspiration
 [Your story: why you wanted text-to-CAD, what was frustrating about existing tools.]
@@ -35,7 +117,9 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   exact CAD geometry, solves a linear-static FEA with quadratic tetrahedra, colours the part by
   stress, and answers with a safety factor, deflection and the load at which it would reach the
   material's strength. It's validated against beam theory and hole stress-concentration
-  factors, and it checks its own equilibrium.
+  factors, and it checks its own equilibrium. It can add the part's own weight (or a 3 g
+  acceleration), and a one-click convergence check re-solves on three meshes to show the answer
+  doesn't depend on the mesh.
 - **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety
   factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
   new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
@@ -64,7 +148,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **FEA:** gmsh tetrahedral mesh of the B-rep, 10-node quadratic elements assembled with
   vectorised NumPy, scikit-fem bases, and an algebraic-multigrid (pyamg) preconditioned
   conjugate-gradient solve.
-- **Tests:** 295 backend tests and 13 real-browser Playwright tests. They include the full demo
+- **Tests:** 298 backend tests and 14 real-browser Playwright tests. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser
@@ -115,6 +199,15 @@ and real user accounts.
 ## Built with
 python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · pydantic · anthropic-claude · numpy · reportlab ·
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
+
+## Credits and licences
+Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
+OCP / OpenCascade (Apache-2.0 bindings; OCCT LGPL-2.1 with exception), gmsh (GPL-2.0+),
+scikit-fem (BSD-3), pyamg (MIT), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
+React, three.js, React Three Fiber, Zustand, Tailwind CSS (all MIT). The GT2 groove profile uses
+the community-measured dimensions published with droftarts' parametric pulley generator
+(credited in `backend/forge/templates/pulley.py`). ISO thread and bearing dimensions come from
+the published standards' tables.
 
 ## Image gallery
 Upload these from `docs/screenshots/` in this order. Regenerate them with `npm run screenshots` in

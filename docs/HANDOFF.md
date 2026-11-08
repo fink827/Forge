@@ -48,14 +48,14 @@ gaps you find.
   - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 296 pytest tests (≈7 min; optimiser tests run real FEA loops).
+- `backend/tests/`: 298 pytest tests (≈7 min; optimiser tests run real FEA loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store.ts`, `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 13 Playwright tests (`npm run test:e2e`).
+- `frontend/e2e/`: 14 Playwright tests (`npm run test:e2e`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
@@ -122,8 +122,8 @@ working drawer.
      as one node; there is no per-instance selection.
    - Optimiser: one sizing parameter per template, monotonic bisection (no multi-parameter or
      shape optimisation); ~30–40 s per request.
-   - FEA: single load case, uniform traction or pressure, fixed supports only (no pins,
-     contact, bolts or gravity); results aren't stored with the version or put in the PDF.
+   - FEA: single load case (a face load plus optional self-weight/acceleration along −Z),
+     uniform traction or pressure, fixed supports only (no pins, contact or bolt preload).
    - Motion is a rigid-rotation preview; belts are a back band without teeth.
 
 ## Done in session 2 (2026-11-07)
@@ -168,6 +168,11 @@ Demo video: `npm run demo-video` (Playwright records the real app on the Metal G
 SwiftShader lost its WebGL context on heavy meshes) then `video/postprocess.py` (backend venv,
 needs dev-only `imageio-ffmpeg`) speeds up only the logged computation waits 4× with an on-screen
 label → `docs/demo/forge-demo.mp4` (~3:20). Raw `.webm` and `waits.json` are git-ignored.
+
+## Done in session 6, part 2
+Self-weight/acceleration body force (`setup.gravity = {g, direction}`; validated on a cantilever
+under its own weight) and a streamed mesh-convergence study (`fea.convergence`,
+`POST /api/fea/convergence`, "Mesh convergence · Check" in the FEA tab).
 
 ## User's to-do list (only the user can do these — don't block on them)
 1. Test Claude with their own key: open localhost:3000, paste the key in the assistant key

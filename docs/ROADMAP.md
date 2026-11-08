@@ -73,46 +73,45 @@ real-world. #7 and #13 are the evidence. #11 makes it judgeable.
 - The offline parser never pretends to be the AI. Features that need Claude say so when no key
   is set, instead of degrading silently.
 
-## The API-credit constraint
+## Who does what
 
-Ideas 1, 2, 6 and 8 need Claude. Until the credits arrive:
-- Build the tool layer, the agent loop and the UI against a **scripted stub** (as `test_ai.py`
-  already does), so all the plumbing is tested without spending tokens.
-- On credit day: run `eval_claude.py`; record real agent and vision sessions as fixtures for
-  tests and labelled replays; measure cost per agent run (budget: aim for under $0.50 a run,
-  using a cheaper model for inner steps if needed).
+Two people (details and file ownership in [`TEAM.md`](TEAM.md)):
+- **Matthew (stream A: engineering, proof and submission).** No API credits needed: generative
+  design, FEA depth, part library, assemblies, the physical test, user testing, the video and
+  Devpost.
+- **Preston (stream B: AI and hosting).** Has a Claude Max plan **and API credits**, so every
+  Claude-dependent feature is his: the eval, photo/sketch → CAD, the design agent, design review,
+  requirements → verification, recorded replays, hosting.
+
+The credits problem is solved by the split: AI features are built against the scripted stub so
+CI never needs a key, and Preston runs the real-key checks, evals and recordings on his machine.
+Budget target: under $0.50 per agent run (a cheaper model for inner steps if needed).
 
 ## Calendar
 
 Feature freeze: **Thu Dec 3**. Submit by **Sun Dec 6** (one day of buffer before the Dec 7
 deadline).
 
-### Week 1 · Nov 8–14 · foundations, so two people can work in parallel
-- **Day 1–2 (Claude/you): the pre-split refactor** (see TEAM.md). Split `api.py` into routers,
-  `store.ts` into slices, `types.ts` per area, the e2e spec per area, and let templates register
-  their own offline-parser keywords, so new part families don't touch `ai.py`. Add GitHub Actions
-  CI. No behaviour changes; all tests green.
-- Teammate 1 onboarding: set up, run the tests, first part family (standoff or knob).
-- You: agent tool layer (#1): expose build/measure/FEA/optimise/DFM as typed tools; the agent
-  loop against a scripted stub; agent timeline UI.
+### Week 1 · Nov 8–14 · foundations
+- ✅ **The pre-split refactor** (done Nov 8; see TEAM.md): `api.py` into routers, `store.ts` into
+  slices, `types.ts` per area, the e2e spec per area, templates parse their own phrases, CI.
+- **Preston:** onboarding, first real-key eval (P0), then **photo/sketch → CAD** (P1,
+  [brief](briefs/preston-01-vision-to-cad.md)).
+- **Matthew:** standoff template (A1), fine/imperial threads (A2), then start generative design (A3).
 
-### Week 2 · Nov 15–21 · the AI core
-- You: design agent end to end (#1) and AI design review (#6). Credit day, whenever it lands:
-  eval, fixtures, cost measurement.
-- You: photo/sketch → CAD (#2) with the confirm-dimensions step.
-- Teammate 1: part library (#10): hinges, snap-fits, clamps, sheet metal + DXF flat pattern, fine
-  and imperial threads, ISO 286 fits.
+### Week 2 · Nov 15–21 · the AI core and generative design
+- **Preston:** finish P1; design agent part 1, the tool layer and loop (P2).
+- **Matthew:** generative design (A3); FEA depth (A4).
 
 ### Week 3 · Nov 22–28 · depth (US Thanksgiving is Nov 26, so plan for a short week)
-- You: generative design (#3), then FEA depth (#9): modal analysis and load-case envelopes.
-- Teammate 1: assemblies (#4): mates, fastener auto-selection, interference, exploded view, BOM.
-- Teammate 2 (if they've joined): hosting (#11), share links + AR (#12).
-- Start the physical test (#7) early: printing and failing parts takes calendar time.
+- **Preston:** agent timeline UI and recorded replays (P3); AI design review (P4).
+- **Matthew:** snap-fits, hinges, sheet metal + DXF, fits (A5); assemblies (A6).
+- **Matthew:** start the physical test (#7) early: printing and failing parts takes calendar time.
 
 ### Week 4 · Nov 29–Dec 3 · proof and polish
-- Requirements → verification report (#8). Voice input (#14) if there's time.
-- User testing (#13), then fix the top 5 issues it finds.
-- Physical-test results into the README, DEVPOST and video.
+- **Preston:** requirements → verification report (P5); hosting, share links and AR (P6).
+- **Matthew:** user testing (#13) and fixes; physical-test results into README/DEVPOST; voice
+  input (#14) if there's time.
 - STEP import (#5) **only if everything above is done**.
 - Thu Dec 3: feature freeze.
 

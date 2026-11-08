@@ -45,17 +45,22 @@ gaps you find.
   - `worker.py`: process pool with a hard timeout.
   - `ai.py`: Claude structured outputs with a validation-feedback repair loop, plus the
     offline `RuleInterpreter`.
-  - `api.py`: FastAPI, rate limits, per-browser workspaces, BYOK header.
+  - `api.py`: FastAPI app, rate limits, error handlers; endpoints in `routes/` (`meta`, `parts`,
+    `fea`, `export`, `chat`, `projects`; shared models/helpers and the BYOK header in `common`).
+  - `parsing.py`: shared offline-parser pieces; templates parse their own phrases via
+    `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
 - `backend/tests/`: 298 pytest tests (≈7 min; optimiser tests run real FEA loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
-  - `lib/store.ts`, `lib/api.ts`.
+  - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
+    `lib/api.ts`.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 14 Playwright tests (`npm run test:e2e`).
+- `frontend/e2e/`: 14 Playwright tests in `core`, `parts` and `fea` spec files (`npm run test:e2e`).
+- `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),

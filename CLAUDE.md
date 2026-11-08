@@ -8,9 +8,15 @@ workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges 
 
 ## Hard rules
 
-- **Never add, commit, print or use an API key.** `backend/.env` stays out of git. A public
-  deployment must stay keyless (visitors bring their own key). Don't type keys into the app UI
-  while testing.
+- **API keys never enter the repo.** Never commit, print, log or paste a key, never put one in a
+  test fixture, a doc, or GitHub Actions secrets, and never write one into a file yourself. A
+  developer may use their *own* key on their own machine: they put it in `backend/.env`
+  (gitignored) or the app's Settings themselves. Check `git status` before every commit. CI
+  and tests run without a key (scripted stub client). A public deployment must stay keyless:
+  visitors bring their own key. On Matthew's machine there is no key: don't add one.
+- **Spend real API credits deliberately.** Real-key runs (evals, recording fixtures, manual checks)
+  are fine on the key owner's machine when they ask for them; use the stub for everything else
+  and cap agent loops (iterations and tokens).
 - **Never fake functionality.** No canned results, no mocked geometry presented as real. A
   recorded agent run must be labelled as a recording. Every engineering number needs a
   closed-form or physical check in the tests. State limits in the UI and docs.

@@ -7,9 +7,12 @@ inject geometry code.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Literal
+from typing import TYPE_CHECKING, Any, Callable, Literal
 
 import cadquery as cq
+
+if TYPE_CHECKING:
+    from ..parsing import ParseContext
 
 ParamKind = Literal["float", "int", "bool", "enum"]
 
@@ -148,6 +151,16 @@ class Template:
     default_material: str = "pla"
     params: tuple[Param, ...] = ()
     example_prompt: str = ""
+
+    # ---- offline request parsing ---------------------------------------------
+    def parse_text(self, ctx: ParseContext) -> str:
+        """Hook for the offline parser: read this family's own phrases from `ctx.text` (e.g.
+        "M3 standoff 10 mm long"), set parameters with `ctx.set(...)`, remove what you used with
+        `ctx.consume(match)`, and return `ctx.text`. Runs before generic dimension matching
+        ("80 mm wide", "3 mm thick"), which already handles parameters named like `width`,
+        `length`, `height`, `thickness`, `diameter`. The default does nothing. `keywords`
+        decide when this template is picked. See forge/parsing.py."""
+        return ctx.text
 
     # ---- parameter handling -------------------------------------------------
     def param(self, name: str) -> Param:

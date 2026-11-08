@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from .materials import MATERIALS
+from .parsing import METRIC_CLEARANCE, METRIC_TAP, NUM, UNIT, ParseContext, to_mm
 from .spec import DesignSpec, resolve
 from .templates import TEMPLATES
 
@@ -377,12 +378,8 @@ class LLMInterpreter:
 NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
              "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "a dozen": 12,
              "dozen": 12, "a pair of": 2, "a couple of": 2, "a single": 1, "single": 1}
-NUM = r"(?<![a-wyz\d.])(\d+(?:\.\d+)?)"  # "80x60x30" allowed, "m3" not
-UNIT = r"\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|in(?:ch(?:es)?)?\b|\"|m\b)?"
 CREATE_WORDS = ("design", "create", "make", "generate", "build", "model", "new", "need", "want",
                 "give me", "draw", "produce")
-METRIC_CLEARANCE = {"m2": 2.4, "m2.5": 2.9, "m3": 3.4, "m4": 4.5, "m5": 5.5, "m6": 6.6, "m8": 9.0}
-METRIC_TAP = {"m2": 1.6, "m2.5": 2.05, "m3": 2.5, "m4": 3.3, "m5": 4.2, "m6": 5.0, "m8": 6.8}
 MATERIAL_WORDS = {"pla": "pla", "petg": "petg", "abs": "abs", "asa": "asa", "nylon": "nylon",
                   "pa12": "nylon", "tpu": "tpu", "rubber": None, "polycarbonate": "pc",
                   "delrin": "pom", "pom": "pom", "aluminium": "al6061", "aluminum": "al6061",
@@ -497,15 +494,7 @@ def cur_shape(updates: dict, base: dict) -> str:
     return updates.get("base_shape", base.get("base_shape", ""))
 
 
-def _to_mm(v: float, unit: str | None) -> float:
-    u = (unit or "mm").lower()
-    if u.startswith("cm") or u.startswith("centi"):
-        return v * 10
-    if u.startswith("in") or u == '"':
-        return v * 25.4
-    if u == "m":
-        return v * 1000
-    return v
+_to_mm = to_mm  # shared with templates' own parsers (forge/parsing.py)
 
 
 def _fractions(t: str) -> str:
@@ -678,6 +667,12 @@ class RuleInterpreter:
         # --- fasteners
         msize = re.search(r"\bm(2\.5|2|3|4|5|6|8)\b", t)
         mkey = f"m{msize.group(1)}" if msize else None
+
+        # --- the template's own vocabulary (Template.parse_text). New part families parse
+        # their phrases there, in their own file; the blocks below are the original families'.
+        ctx = ParseContext(text=t, set=setp, updates=updates, assumptions=assumptions,
+                           current=current, action=action, fastener=mkey)
+        t = tpl.parse_text(ctx)
 
         # --- template-specific phrases (run before generic dimension matching)
         if tid == "wheel":

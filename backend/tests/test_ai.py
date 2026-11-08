@@ -153,3 +153,26 @@ def test_rules_gear_pair():
     assert r.spec["template"] == "gear_pair"
     assert (p["pinion_teeth"], p["gear_teeth"], p["module"]) == (18, 54, 1.5)
     assert p["pinion_bore"] == 5 and p["pinion_bore_type"] == "d_shaft" and p["gear_bore"] == 8 and p["base_plate"]
+
+
+def test_templates_parse_their_own_phrases_through_the_hook(monkeypatch):
+    """New part families add vocabulary in their own file (Template.parse_text), not in ai.py."""
+    from forge.parsing import NUM, ParseContext
+    from forge.templates import TEMPLATES
+
+    seen = {}
+
+    def parse_text(self, ctx: ParseContext) -> str:
+        seen["action"] = ctx.action
+        m = ctx.find(rf"{NUM}\s*zorbs?\b")  # a made-up unit only this hook understands
+        if m:
+            ctx.set("diameter", float(m.group(1)) * 10, "1 zorb = 10 mm.")
+            ctx.set("no_such_param", 1)  # ignored: not a parameter of this template
+            ctx.consume(m)
+        return ctx.text
+
+    monkeypatch.setattr(type(TEMPLATES["wheel"]), "parse_text", parse_text)
+    res = RuleInterpreter().interpret("Make a wheel 7 zorbs across, 20 mm wide", None)
+    assert res.spec["template"] == "wheel" and seen["action"] == "create"
+    assert res.spec["params"]["diameter"] == 70 and res.spec["params"]["width"] == 20
+    assert "no_such_param" not in res.spec["params"] and "1 zorb = 10 mm." in res.action.assumptions

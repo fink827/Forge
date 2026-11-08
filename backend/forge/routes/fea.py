@@ -1,0 +1,107 @@
+"""Finite-element analysis, suggested setups, convergence studies and load-driven sizing."""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from .. import db
+from ..worker import POOL, TIMEOUT_S
+from .common import (BuildRequest, _project_or_404, _validate_spec, client_id, ndjson)
+
+log = logging.getLogger("forge.api")
+router = APIRouter()
+
+
+class FeaLoad(BaseModel):
+    faces: list[int] = Field(max_length=64)
+    force_n: float = Field(ge=-1e7, le=1e7)
+    direction: list[float] | str = "normal"
+
+
+class FeaGravity(BaseModel):
+    g: float = Field(default=1.0, ge=0, le=1000)  # multiple of standard gravity
+    direction: list[float] = Field(default=[0.0, 0.0, -1.0], min_length=3, max_length=3)
+
+
+class FeaRequest(BaseModel):
+    spec: dict[str, Any]
+    component: str | None = Field(default=None, max_length=120)
+    fixtures: list[int] = Field(max_length=64)
+    loads: list[FeaLoad] = Field(max_length=8)
+    quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
+    gravity: FeaGravity | None = None
+    # when given (and owned), the run's summary is stored with that version for its PDF report
+    project_id: str | None = Field(default=None, max_length=40)
+    version_id: str | None = Field(default=None, max_length=40)
+    description: str = Field(default="", max_length=300)
+
+
+@router.post("/api/fea/suggest")
+async def fea_suggest(req: BuildRequest):
+    return await POOL.run("fea_suggest", _validate_spec(req.spec))
+
+
+class OptimizeRequest(BaseModel):
+    spec: dict[str, Any]
+    load_n: float = Field(gt=0, le=1e6)
+    target_sf: float = Field(default=2.0, ge=1, le=20)
+    param: str | None = Field(default=None, max_length=40)
+    max_deflection_mm: float | None = Field(default=None, gt=0, le=1000)
+
+
+@router.post("/api/optimize")
+async def optimize(req: OptimizeRequest):
+    return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param, None,
+                          req.max_deflection_mm, timeout=max(TIMEOUT_S, 240))
+
+
+@router.post("/api/optimize/stream")
+async def optimize_stream(req: OptimizeRequest):
+    """Same as /api/optimize, streamed as NDJSON: a `start` event, one `eval` per FEA run as it
+    finishes, then `result` (the /api/optimize body) or `error`."""
+    spec = _validate_spec(req.spec)
+
+    return ndjson(POOL.stream("optimize", spec, req.load_n, req.target_sf, req.param, None,
+                                    req.max_deflection_mm, timeout=max(TIMEOUT_S, 240)))
+
+
+def _fea_setup(req: FeaRequest) -> dict:
+    for ld in req.loads:
+        if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
+            raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
+    return {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
+            "loads": [ld.model_dump() for ld in req.loads],
+            "gravity": req.gravity.model_dump() if req.gravity and req.gravity.g > 0 else None}
+
+
+@router.post("/api/fea/convergence")
+async def fea_convergence(req: FeaRequest):
+    """The analysis on coarse, normal and fine meshes, streamed as NDJSON: one `row` per mesh,
+    then `result` ({rows, change_stress, change_disp, change_peak, verdict, text}) or `error`."""
+    spec, setup = _validate_spec(req.spec), _fea_setup(req)
+
+    return ndjson(POOL.stream("fea_convergence", spec, setup, timeout=max(TIMEOUT_S, 300)))
+
+
+@router.post("/api/fea")
+async def fea(req: FeaRequest, owner: str = Depends(client_id)):
+    setup = _fea_setup(req)
+    res = await POOL.run("fea", _validate_spec(req.spec), setup, timeout=max(TIMEOUT_S, 90))
+    if req.project_id and req.version_id:
+        try:
+            _project_or_404(req.project_id, owner)
+        except HTTPException:
+            return res  # not this browser's project: analyse, but don't store
+        v = db.get_version(req.version_id)
+        if v and v["project_id"] == req.project_id:
+            db.add_fea_run(req.project_id, req.version_id, {
+                "component": res["component"], "material": res["material"], "mesh": res["mesh"],
+                "results": res["results"], "notes": res["notes"], "quality": req.quality,
+                "load_n": sum(abs(ld.force_n) for ld in req.loads),
+                "gravity_g": res["results"].get("gravity_g", 0),
+                "setup": req.description or f"{len(req.fixtures)} fixed face(s), load on "
+                                            f"{sum(len(ld.faces) for ld in req.loads)} face(s)"})
+    return res

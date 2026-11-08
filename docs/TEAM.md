@@ -19,7 +19,7 @@ message is enough) or sends a small PR the owner reviews.
 | Stream | Roadmap items | Owns |
 |---|---|---|
 | **A. Engineering, proof and submission** (Matthew) | Generative design (topology optimisation), FEA depth (modal, load-case envelopes, pin supports), part library (standoffs, hinges, snap-fits, clamps, knobs, sheet metal + DXF, fine/imperial threads, ISO 286 fits), assemblies, physical load test, user testing, video, screenshots, Devpost, weekly docs fold-in | `backend/forge/fea.py`, `backend/forge/templates/` (new families), `backend/forge/threads.py`, `backend/forge/assembly*.py` and `manufacturing/` (new), `backend/forge/routes/{fea,parts}.py`, `frontend/src/components/{Simulate,Parameters}.tsx` and new `Make*`/`Assembly*` components, `frontend/src/lib/store/{sim,parts}.ts`, `frontend/src/lib/types/{fea,parts}.ts`, `frontend/e2e/{fea,parts}.spec.ts`, `backend/tests/test_fea.py` and new `test_<family>.py`, `frontend/{shots,video}/`, `docs/{screenshots,demo,evidence}/`, `docs/DEVPOST.md`, `docs/SUBMISSION_CHECKLIST.md` |
-| **B. AI and hosting** (Preston) | The Claude eval (first real-key run), **photo/sketch → CAD** (first brief: [`briefs/preston-01-vision-to-cad.md`](briefs/preston-01-vision-to-cad.md)), the design agent, AI design review, requirements → verification report, recorded agent replays, hosting + share links + AR | `backend/forge/ai.py`, `backend/forge/vision.py` and `backend/forge/agent/` (new), `backend/forge/routes/{chat,vision,agent}.py`, `backend/scripts/eval_claude.py`, `docs/eval/`, `frontend/src/components/{Assistant,ApiKeySettings}.tsx` and new `Vision*`/`Agent*` components, `frontend/src/lib/store/agent.ts`, `frontend/src/lib/types/agent.ts`, `frontend/e2e/agent.spec.ts`, `backend/tests/{test_ai,test_parser_corpus,test_eval_harness}.py` and new `test_vision.py`/`test_agent.py`, `docs/DEPLOY.md`, `docker-compose.yml`, `*/Dockerfile` |
+| **B. AI and hosting** (Preston) | The Claude eval (first real-key run), **photo/sketch → CAD** and the design-agent core (first brief, written for an unattended overnight run: [`briefs/preston-01-vision-to-cad.md`](briefs/preston-01-vision-to-cad.md)), the design agent, AI design review, requirements → verification report, recorded agent replays, hosting + share links + AR | `backend/forge/ai.py`, `backend/forge/vision.py` and `backend/forge/agent/` (new), `backend/forge/routes/{chat,vision,agent}.py`, `backend/scripts/eval_claude.py`, `docs/eval/`, `frontend/src/components/{Assistant,ApiKeySettings}.tsx` and new `Vision*`/`Agent*` components, `frontend/src/lib/store/agent.ts`, `frontend/src/lib/types/agent.ts`, `frontend/e2e/agent.spec.ts`, `backend/tests/{test_ai,test_parser_corpus,test_eval_harness}.py` and new `test_vision.py`/`test_agent.py`, `docs/DEPLOY.md`, `docker-compose.yml`, `*/Dockerfile` |
 
 **Shared files** (touched rarely, by small PRs merged the same day): `backend/forge/engine.py`,
 `backend/forge/spec.py`, `backend/forge/parsing.py`, `backend/forge/templates/base.py`,
@@ -116,7 +116,8 @@ team agreement. CI still shows a red ✗ on a broken PR.
    (backend venv + `bash run.sh`, frontend `npm install && npm run dev`). Run the backend tests
    and `npm run test:e2e` once: if everything passes, the setup works.
 3. **Preston:** read `CLAUDE.md`, `docs/HANDOFF.md` (architecture), this file and `ROADMAP.md`,
-   then give Claude `docs/briefs/preston-01-vision-to-cad.md`.
+   then follow "Part 0" of `docs/briefs/preston-01-vision-to-cad.md` and start the overnight run.
+   It covers P0, P1 and P2 below.
 
 ## Task queues, with done-criteria
 

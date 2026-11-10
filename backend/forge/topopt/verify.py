@@ -291,7 +291,9 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | Non
             covered = grown and COVER_MIN <= ratio < low
             if not sel.any() or ((ratio < low or ratio > 1 + AREA_TOL) and not covered):
                 raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
-                                  f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it.")
+                                  f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it. "
+                                  "Usually the optimiser left the material under part of that face unconnected: "
+                                  "raise the mass target or use a finer resolution.")
             if covered:
                 extra_notes.append(f"New material covers {100 * (1 - ratio):.0f} % of a loaded face; the full load is "
                                    "applied to the rest of that face.")

@@ -196,10 +196,20 @@ def test_surface_samples_cover_the_face_area():
     P = np.array([[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]], float)
     I = np.array([[0, 1, 2], [0, 2, 3]])
     pts, areas, nrm = sample_faces(P, I, {7: (0, 2)}, [7], 0.25)
-    assert areas.sum() == pytest.approx(12.0) and len(pts) == 16 * 12  # one point per 0.25 mm cell
+    assert areas.sum() == pytest.approx(12.0) and 180 <= len(pts) <= 230  # about one point per 0.25 mm cell
     assert (nrm == [0, 0, 1]).all() and pts[:, 2].max() == 0
     assert pts.mean(axis=0) == pytest.approx([2, 1.5, 0], abs=0.05)
-    # a long, thin triangle gets a strip of points, not a square grid of them
-    sliver = np.array([[0, 0, 0], [30, 0, 0], [30, 0.2, 0]], float)
+    assert (pts[:, 0] > 0).all() and (pts[:, 0] < 4).all() and (pts[:, 1] > 0).all() and (pts[:, 1] < 3).all()
+    # A long, thin fan triangle (the mesher makes thousands around holes) gets a strip of points
+    # that reaches its tip. A lattice that stopped half-way left a 9 mm corner of the bracket's
+    # back face unsampled, and the reconstruction leaked through it.
+    from scipy.spatial import cKDTree
+    sliver = np.array([[0, 0, 0], [0.13, 0, 0], [0, 18, 0]], float)
     sp, sa, _ = sample_faces(sliver, np.array([[0, 1, 2]]), {0: (0, 1)}, [0], 0.25)
-    assert sa.sum() == pytest.approx(3.0) and 30 <= len(sp) <= 130
+    assert sa.sum() == pytest.approx(0.5 * 0.13 * 18) and 70 <= len(sp) <= 80
+    rng = np.random.default_rng(0)
+    a, b = rng.uniform(size=(2, 4000))
+    flip = a + b > 1
+    a[flip], b[flip] = 1 - a[flip], 1 - b[flip]
+    inside = sliver[0] + a[:, None] * (sliver[1] - sliver[0]) + b[:, None] * (sliver[2] - sliver[0])
+    assert cKDTree(sp).query(inside)[0].max() < 0.25  # no point of the triangle is far from a sample

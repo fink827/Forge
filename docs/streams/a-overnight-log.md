@@ -256,3 +256,68 @@ events), `backend/forge/routes/generative.py`, `backend/tests/test_generative_ap
   connection was dropped the worker was at 0 % CPU and the workspace's slot was free again.
 
 Timing through the API, tiny test grid (2.5k voxels, 14 iterations, coarse verification): 11 s.
+
+### 01:41 — Phase 6 done: the Generate UI and its e2e test (≈ 1 h 25 min, box 2 h)
+
+New: `frontend/src/components/Generative.tsx`, `frontend/src/lib/store/generative.ts`,
+`frontend/src/lib/types/generative.ts`, `frontend/e2e/generative.spec.ts`,
+`frontend/shots/generative.spec.ts`. Changed: `Simulate.tsx` (the supports-and-load section
+is now the shared `SupportsAndLoad` component), `Viewport.tsx` (live shape, result, ghost,
+stress map), `Workspace.tsx`, `lib/api.ts` (`generativeStream`, abortable NDJSON),
+`store/index.ts`, `store/sim.ts`, `types/common.ts` (`Health.generative`), `e2e/helpers.ts`
+(`orangePixels`), `next.config.ts` (proxy idle timeout 2 → 10 min).
+
+Checks after this phase: **backend 369 passed** (299 baseline + 70 new, 7 min 36 s),
+`tsc` 0, `eslint` 0, e2e `fea.spec.ts` 4/4 and `generative.spec.ts` 1/1 (78 s; limit 90 s).
+
+**What the UI does.** FEA tab → "Generative design": the same fixed/loaded-face picking and
+Suggest as the FEA mode (one shared set-up), a mass-target slider in grams and % of the
+original, minimum member, design space (Part / Box), resolution (Draft 8k / Fast 30k /
+High 120k voxels). Generate streams the run: phase bar, iteration counter, a live
+compliance-and-material chart with the β steps marked, and the viewport shows the shape
+forming (server-side iso-surface every 2–3 iterations) inside a ghost of the original.
+The result card shows mass before → after, the **verified** safety factor, p99 stress,
+deflection and stiffness ratio against the original under the same load, which solver
+checked it, the optimiser's own prediction next to it, original / before + after / generated
+views, the verification stress map, STL and 3MF downloads, mesh checks, and the notes (removed
+islands, lost holes). Always visible on a result: "Generated mesh, not B-rep: STL and 3MF
+only, no STEP…".
+
+**Decisions:**
+
+1. **Generate is a mode inside the FEA tab, not a seventh tab.** A seventh tab did not fit:
+   the tab row already overflows with six (the "Make" label is cut off at 1440 px in the
+   committed screenshots too — a pre-existing layout issue, see "Needs a human").
+2. **A third resolution, Draft (8k voxels)**, so there is a ~30 s preview and the e2e test
+   runs a real optimisation without mocks. Draft runs are verified on the coarse FEA mesh.
+3. Part problems use stage caps 25/20/20/40 (the solver default is 25 each) so the last
+   stage usually settles instead of stopping at its cap.
+
+**Bugs found by running the real thing (all fixed, each with a test or a check):**
+
+1. **The surface sampler left the tips of thin fan triangles unsampled.** The kernel
+   triangulates a plane with holes as fans of needle triangles (0.13 mm × 18 mm on the
+   bracket's back face); my lattice stopped half-way along each, leaving a ~9 mm corner of
+   that face without samples. The exact-surface cut then took its sign from the wrong face
+   there and material leaked 1.3 mm out of the part, which the `inside_domain` mesh check
+   caught ("failed its mesh checks… was not delivered") on the first Draft run in the
+   browser. The sampler now cuts every triangle into rows and fills each row to its own
+   width; a test checks no point of a needle triangle is farther than the spacing from a
+   sample.
+2. **Verification could take minutes or hang.** gmsh's patch parametrisation refused the
+   Draft mesh at a 40° crease angle ("Wrong topology of boundary mesh"); the fallback kept
+   all 34k reconstruction triangles as the boundary, the P2 system became huge, CG failed
+   and `run_fea`'s direct-solver fallback ran for 10+ minutes at 3 GB. Now: a ladder of
+   crease angles (40°, 60°, 80°, 25°; 60° works on that mesh), then a coarser
+   reconstruction as the boundary, then the labelled voxel check; and the verification call
+   never falls back to a direct solve above 60k unknowns (`_solve`/`_analyse_mesh` gained
+   optional `maxiter` / `direct_limit` arguments; `run_fea` passes neither, so its
+   behaviour is unchanged). Same mesh now: 15.6 s.
+3. The verification stress map rendered black: React reused the plain mesh's material when
+   the stress mesh took its place, and a compiled shader doesn't pick up vertex colours.
+   Fixed with distinct keys.
+4. The backend has no auto-reload: the first browser run returned 422 because the server
+   still had the old request model. (Restarted; nothing to fix.)
+
+Timings on this M1, default bracket, part domain, through the pipeline: Draft 33 s
+(optimise 12 s, mesh 1 s, verify 18 s). Fast and High are measured in Phase 7.

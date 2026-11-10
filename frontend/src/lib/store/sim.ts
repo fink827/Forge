@@ -82,7 +82,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
   optimizeFromChat: async (projectId, loadN, targetSf, maxDeflection) => {
     const b = get().build;
     if (!b) return;
-    set({ rightTab: "simulate", sim: { ...get().sim, opt: { running: true, result: null, error: null, start: null, runs: [] } },
+    set({ rightTab: "simulate", gen: { ...get().gen, open: false }, sim: { ...get().sim, opt: { running: true, result: null, error: null, start: null, runs: [] } },
           busy: { kind: "build", label: "Sizing with repeated FEA" } });
     let text: string;
     const live = (p: Partial<NonNullable<SimState["opt"]>>) => {
@@ -119,7 +119,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
       if (committed) {
         set({ sim: { ...get().sim, fixtures: [], load: { ...get().sim.load, faces: [], force_n: loadN } } });
         await get().autoSim();
-        set({ rightTab: "simulate" });
+        set({ rightTab: "simulate", gen: { ...get().gen, open: false } });
         await get().runSim();
       }
     } catch (e) {
@@ -138,7 +138,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     const keep = sim.fixtures.length > 0 && sim.load.faces.length > 0;
     set({ sim: { ...sim, load: { ...sim.load, force_n: loadN } } });
     if (!keep) await get().autoSim();
-    set({ sim: { ...get().sim, load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate" });
+    set({ sim: { ...get().sim, load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate", gen: { ...get().gen, open: false } });
     await get().runSim();
     const s2 = get().sim;
     let text: string;

@@ -90,7 +90,7 @@ export interface ProjectSummary {
   summary: Version["summary"]; versions: number;
 }
 export interface Health {
-  status: string; cad: string; kernel: string; cadquery: string; fea?: boolean;
+  status: string; cad: string; kernel: string; cadquery: string; fea?: boolean; generative?: boolean;
   llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules" }; templates: number;
 }
 export interface SavedComponent { id: string; name: string; spec: Spec; summary: Version["summary"]; created_at: number }

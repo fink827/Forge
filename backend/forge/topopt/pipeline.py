@@ -91,7 +91,8 @@ def simp_prediction(pp: PartProblem, opt: dict) -> dict:
 def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable[[dict], None] | None = None,
         cancel: Callable[[], bool] | None = None) -> dict:
     """Run the whole pipeline. `setup` as for `fea.run_fea`; `options` as for `problem_from_part`
-    plus `verify_quality` (coarse | normal | fine) and `snapshot_every`.
+    plus `verify_quality` (coarse | normal | fine; default normal, coarse for the draft
+    resolution) and `snapshot_every`.
 
     Returns {problem, optimisation, prediction, mesh, checks, report, mass, verification, limits,
     notes, timing_s}. Raises `DesignError` with a user-facing message when the request is ill-posed
@@ -174,7 +175,10 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
 
     notes = list(pp.notes)
     try:
-        ver = verify(pp, mesh, quality=options.get("verify_quality", "normal"))
+        # a draft gets a coarse check unless asked otherwise
+        quality = options.get("verify_quality") or ("coarse" if options.get("resolution") == "draft" else "normal")
+        ver = verify(pp, mesh, quality=quality,
+                     coarse_mesh=lambda: reconstruct(p, opt["density"], pp.holes, pp.boundary(1), upsample=1))
     except MeshingFailed as e:
         from .. import fea
 

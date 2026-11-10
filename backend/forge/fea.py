@@ -111,10 +111,13 @@ def _match_faces(shape: cq.Shape, surf: dict[int, tuple], ids: list[int]) -> dic
     return out
 
 
-def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray) -> np.ndarray:
+def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray, maxiter: int = 800,
+           direct_limit: int | None = None) -> np.ndarray:
     """Solve K u = f with u = 0 on `fixed` dofs. Smoothed-aggregation AMG (the six rigid-body
     modes as near-nullspace) preconditions conjugate gradients — seconds where a sparse direct
-    solve takes tens of seconds. Falls back to the direct solver if CG doesn't converge.
+    solve takes tens of seconds. Falls back to the direct solver if CG doesn't converge — unless
+    the system has more than `direct_limit` unknowns, where a direct solve would take minutes
+    and gigabytes: then it raises instead (None, the default, always falls back).
     Dof numbering is interleaved: dof 3·k + i is component i at location locs[:, k]."""
     from scipy.sparse.linalg import cg, spsolve
 
@@ -137,18 +140,21 @@ def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray) -> np.nda
         # energy-minimising prolongation: ~40 % fewer CG iterations than the defaults
         Ab = A.tobsr(blocksize=(3, 3))
         ml = pyamg.smoothed_aggregation_solver(Ab, B=B, max_coarse=300, smooth=("energy", {"maxiter": 2}))
-        sol, info = cg(Ab, b, rtol=1e-10, maxiter=800, M=ml.aspreconditioner())
+        sol, info = cg(Ab, b, rtol=1e-10, maxiter=maxiter, M=ml.aspreconditioner())
         if info == 0 and np.linalg.norm(A @ sol - b) <= 1e-8 * max(np.linalg.norm(b), 1e-30):
             u[free] = sol
             return u
     except Exception:
         pass
+    if direct_limit is not None and len(free) > direct_limit:
+        raise DesignError("The iterative solver did not converge on this mesh.")
     u[free] = spsolve(A.tocsc(), b)
     return u
 
 
 def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: list[dict], mat: dict,
-                  gravity: dict | None = None, size: tuple[float, float, float] | None = None) -> dict:
+                  gravity: dict | None = None, size: tuple[float, float, float] | None = None,
+                  cg_maxiter: int = 800, direct_limit: int | None = None) -> dict:
     """Linear-static P2 analysis of any tetrahedral mesh (the core of `run_fea`).
 
     X (n, 3) vertices, tets (m, 4); `fix_tris` (k, 3): boundary triangles (vertex ids) held
@@ -229,7 +235,7 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
             f[i::3] += b * gd[i] * phi
         weight_n = b * float(phi.sum())
     t1 = time.perf_counter()
-    u = _solve(K, f, fixed, sb.doflocs)
+    u = _solve(K, f, fixed, sb.doflocs, cg_maxiter, direct_limit)
     t_solve = time.perf_counter() - t1
 
     # equilibrium check: reactions at the supports must balance the applied loads

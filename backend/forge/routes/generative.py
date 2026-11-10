@@ -62,10 +62,10 @@ class GenerativeRequest(BaseModel):
     target_fraction: float | None = Field(default=None, ge=0.05, le=0.95)
     target_mass_g: float | None = Field(default=None, gt=0, le=1e7)
     min_member_mm: float = Field(default=2.0, ge=0.8, le=100)
-    resolution: Literal["fast", "high"] = "fast"
+    resolution: Literal["draft", "fast", "high"] = "fast"
     domain: Literal["part", "bbox"] = "part"
     keep_outs: list[KeepOut] = Field(default_factory=list, max_length=16)
-    verify_quality: Literal["coarse", "normal", "fine"] = "normal"
+    verify_quality: Literal["coarse", "normal", "fine"] | None = None  # default: normal (coarse for a draft)
     # explicit overrides, mainly for quick previews and tests
     voxels: int | None = Field(default=None, ge=500, le=200_000)
     max_iter: int | None = Field(default=None, ge=5, le=300)

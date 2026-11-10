@@ -66,6 +66,45 @@ gaps you find.
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
 
+## Generative design (`backend/forge/topopt/`, added 2026-11-10)
+Deterministic topology optimisation of a part: the user picks fixed and loaded faces and a mass
+target, an optimiser carves the part, the result becomes a watertight mesh, and FORGE's existing
+FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and limits.
+
+- `solver.py`: 3D SIMP on a voxel grid. H8 elements (stiffness by Gauss quadrature), density
+  filter + tanh projection with β-continuation, optimality-criteria update with adaptive
+  per-voxel move limits, passive solid/void regions, per-component supports, multiple load
+  cases, events and a cancel flag. `optimize(problem, on_event, cancel)`, `analyse(problem, ρ)`.
+- `multigrid.py`: the linear solver's preconditioner. Geometric multigrid whose coarse operators
+  are exact Galerkin products built element-wise (a coarse voxel = the sum of its eight
+  children), so a fresh hierarchy per iteration costs milliseconds. `BlockPattern` is the
+  assembly pattern (one sparse-times-dense product per assembly). CG's matvec is threaded.
+- `problem.py`: `problem_from_part(spec, setup, options)`. Ray-parity voxelisation of the
+  tessellation, faces → grid nodes (same face ids as the FEA), keep shells around supports,
+  loads and holes, keep-outs, mass target, minimum member → filter radius.
+- `reconstruct.py`: density → mesh. Reports removed islands and filled cavities, marching cubes
+  (scikit-image) at the volume-preserving level, Taubin smoothing, and exact surfaces: the
+  original part's faces (or the bounding box) and round bores are intersected back in the
+  *implicit* field before meshing. Mesh checks, STL and 3MF writers.
+- `verify.py`: gmsh tet mesh of the result (a ladder of crease angles, then a coarser surface,
+  then a labelled voxel fallback), supports and loads mapped by geometry, then
+  `fea._analyse_mesh`, the solver core that `fea.run_fea` also calls.
+- `pipeline.py`: `run(spec, setup, options, on_event, cancel)` chains the four and emits the
+  stream's events. `benchmarks.py`: cantilever and MBB test problems.
+- API: `routes/generative.py`. `POST /api/generative/stream` (NDJSON) and
+  `GET /api/generative/{job}/export.stl|3mf` (finished meshes live in the API process's memory,
+  last 16 jobs). Worker job kind `generative`; `CadPool.stream(..., cancellable=True)`.
+- UI: the FEA tab has two modes, Analyse and Generative design (`components/Generative.tsx`,
+  `lib/store/generative.ts`, `lib/types/generative.ts`). Supports and loads are shared with the
+  FEA mode (`SupportsAndLoad` in `Simulate.tsx`). The viewport draws the live shape, the
+  result, the original as a ghost and the verification stress map (`GenerativeMesh`).
+- Tests: `tests/test_topopt*.py`, `tests/test_generative_api.py`, `frontend/e2e/generative.spec.ts`.
+  Evidence: `backend/scripts/topopt_bench.py`, `backend/scripts/generative_evidence.py` →
+  `docs/evidence/generative/`.
+- Gotchas: gmsh hangs if a re-parametrised STL surface is meshed twice in one session (one
+  session per attempt); two R3F meshes that swap in one slot need distinct `key`s or the
+  second inherits the first's compiled material; scikit-image is a new dependency.
+
 ## Hard constraints from the user
 - **Never put the user's Anthropic key on a hosted deployment.** Public FORGE runs keyless.
   Visitors may paste their own key in Settings: it's sent in the `X-Anthropic-Key` header,

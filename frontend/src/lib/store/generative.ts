@@ -1,0 +1,129 @@
+// Generative design (topology optimisation) state and actions. Supports and loads are shared
+// with the FEA tab (`sim.fixtures`, `sim.load`), so a set-up made there is reused here.
+import type { StateCreator } from "zustand";
+import { ApiError, api, baseHeaders } from "../api";
+import type { GenDomain, GenIter, GenMesh, GenPhase, GenProblem, GenResolution, GenResult } from "../types";
+import type { ForgeState } from "./index";
+import { errOf } from "./util";
+
+export interface GenState {
+  /** the FEA tab shows Generate instead of Analyse */
+  open: boolean;
+  /** target mass as a percentage of the original part's mass */
+  targetPct: number;
+  minMember: number; // mm
+  resolution: GenResolution;
+  domain: GenDomain;
+  running: boolean;
+  phase: GenPhase | null;
+  /** spec hash of the design this run or result belongs to */
+  hash: string | null;
+  problem: GenProblem | null;
+  iters: GenIter[];
+  /** the design as it forms: a small iso-surface every few iterations */
+  shape: (GenMesh & { i: number }) | null;
+  result: GenResult | null;
+  error: string | null;
+  /** what the viewport shows once a result exists */
+  show: "generated" | "both" | "original";
+  stress: boolean;
+  exporting: string | null;
+  exportNote: null | { ok: boolean; text: string };
+  /** the supports, load and targets the current result was generated with (see `genKey`) */
+  resultKey: string | null;
+}
+export const GEN0: GenState = {
+  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part",
+  running: false, phase: null, hash: null, problem: null, iters: [], shape: null, result: null, error: null,
+  show: "generated", stress: false, exporting: null, exportNote: null, resultKey: null,
+};
+
+/** Everything a result depends on besides the design itself: change any of it and the result is out of date. */
+export const genKey = (sim: { fixtures: number[]; load: { faces: number[]; force_n: number; direction: unknown } },
+                       gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain">) =>
+  JSON.stringify([[...sim.fixtures].sort(), [...sim.load.faces].sort(), sim.load.force_n, sim.load.direction,
+                  gen.targetPct, gen.minMember, gen.resolution, gen.domain]);
+
+/** True while the viewport belongs to generative design (FEA tab, Generate mode). */
+export const genActive = (s: { rightTab: string; gen: GenState }) => s.rightTab === "simulate" && s.gen.open;
+
+export interface GenSlice {
+  gen: GenState;
+  setGen: (p: Partial<GenState>) => void;
+  runGenerative: () => Promise<void>;
+  cancelGenerative: () => void;
+  downloadGenerative: (fmt: "stl" | "3mf") => Promise<void>;
+}
+
+let abort: AbortController | null = null;
+
+export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, get) => ({
+  gen: GEN0,
+  setGen: (p) => set({ gen: { ...get().gen, ...p } }),
+
+  runGenerative: async () => {
+    const { build, sim, gen } = get();
+    if (!build || gen.running) return;
+    const hash = build.spec_hash;
+    const upd = (p: Partial<GenState>) => {
+      if (get().gen.hash === hash) set({ gen: { ...get().gen, ...p } });
+    };
+    const key = genKey(sim, gen);
+    abort = new AbortController();
+    const mine = abort;
+    set({ sim: { ...sim, pick: null },
+          gen: { ...gen, running: true, phase: "voxelise", hash, problem: null, iters: [], shape: null, result: null,
+                 error: null, stress: false, exportNote: null } });
+    try {
+      const loads = sim.load.faces.length && sim.load.force_n ? [sim.load] : [];
+      const result = await api.generativeStream({
+        spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads,
+        target_fraction: gen.targetPct / 100, min_member_mm: gen.minMember, resolution: gen.resolution, domain: gen.domain,
+      }, (e) => {
+        if (e.type === "phase") upd({ phase: e.phase });
+        else if (e.type === "voxelise") upd({ problem: e });
+        else if (e.type === "iter") upd({ iters: [...get().gen.iters, e] });
+        else if (e.type === "shape") upd({ shape: e });
+      }, mine.signal);
+      upd({ running: false, phase: null, result, show: "generated", resultKey: key });
+    } catch (e) {
+      // a cancelled run is not an error; anything else is shown
+      const msg = mine.signal.aborted ? null : e instanceof ApiError || e instanceof Error ? errOf(e).message : String(e);
+      upd({ running: false, phase: null, error: msg, shape: mine.signal.aborted ? null : get().gen.shape });
+    } finally {
+      if (abort === mine) abort = null;
+    }
+  },
+
+  cancelGenerative: () => {
+    abort?.abort();
+  },
+
+  downloadGenerative: async (fmt) => {
+    const r = get().gen.result;
+    if (!r) return;
+    const upd = (p: Partial<GenState>) => set({ gen: { ...get().gen, ...p } });
+    upd({ exporting: fmt, exportNote: null });
+    try {
+      const res = await fetch(api.generativeExportUrl(r.job, fmt), { headers: baseHeaders() });
+      if (!res.ok) {
+        let b: { error?: string; detail?: string } = {};
+        try { b = await res.json(); } catch { /* not json */ }
+        throw new Error(b.error || b.detail || `Export failed (${res.status})`);
+      }
+      let rep: { triangles?: number; watertight?: boolean; ok?: boolean } = {};
+      try { rep = JSON.parse(res.headers.get("X-Forge-Verification") || "{}"); } catch { /* header missing */ }
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `generative.${fmt}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      upd({ exporting: null, exportNote: { ok: !!rep.ok, text:
+        `${name} · ${(blob.size / 1e6).toFixed(2)} MB · re-read after writing: ${rep.triangles?.toLocaleString() ?? "?"} triangles, ` +
+        `${rep.watertight ? "watertight" : "NOT watertight"}. Triangle mesh, not B-rep.` } });
+    } catch (e) {
+      upd({ exporting: null, exportNote: { ok: false, text: errOf(e).message } });
+    }
+  },
+});

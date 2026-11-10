@@ -110,6 +110,76 @@ function FeaResultMesh() {
   );
 }
 
+/** A base64 triangle mesh (float32 positions, uint32 indices) as a geometry, disposed when replaced. */
+function useMeshGeometry(m: { positions: string; indices: string } | null | undefined) {
+  const geometry = useMemo(() => {
+    if (!m) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(decodeF32(m.positions), 3));
+    g.setIndex(new THREE.BufferAttribute(decodeU32(m.indices), 1));
+    g.computeVertexNormals();
+    return g;
+  }, [m]);
+  useEffect(() => () => { geometry?.dispose(); }, [geometry]);
+  return geometry;
+}
+
+/** Generative design: the shape as it forms during a run, then the finished mesh — plain, or
+ *  coloured by the verification FEA's von Mises stress (saturating at the 99th percentile). */
+function GenerativeMesh() {
+  const gen = useForge((s) => s.gen);
+  const r = gen.result;
+  const plain = useMeshGeometry(r ? r.mesh : gen.shape);
+  const surface = r?.verification.surface;
+  const stress = useMemo(() => {
+    if (!r || !surface) return null;
+    const P = decodeF32(surface.positions), vm = decodeF32(surface.von_mises);
+    const col = new Float32Array(P.length);
+    const smax = Math.max(r.verification.results.p99_von_mises_mpa, 1e-12);
+    for (let i = 0; i < vm.length; i++) {
+      const [cr, cg, cb] = turbo(vm[i] / smax);
+      col[3 * i] = cr; col[3 * i + 1] = cg; col[3 * i + 2] = cb;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(decodeU32(surface.indices), 1));
+    g.computeVertexNormals();
+    return g;
+  }, [r, surface]);
+  useEffect(() => () => { stress?.dispose(); }, [stress]);
+  if (r && gen.stress && stress) {
+    return (
+      // own key: React must not recycle the plain mesh's material (a compiled shader program
+      // doesn't pick up vertex colours afterwards, and the part renders black)
+      <mesh key="stress" geometry={stress} raycast={() => null}>
+        <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
+      </mesh>
+    );
+  }
+  if (!plain) return null;
+  return (
+    <mesh key="plain" geometry={plain} raycast={() => null} castShadow receiveShadow>
+      <meshStandardMaterial color="#ff7a3d" metalness={0.05} roughness={0.55} envMapIntensity={0.55}
+                            side={r ? THREE.FrontSide : THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
+/** The original part as a faint ghost behind a generative run or result. */
+function OriginalGhost({ geo }: { geo: Geo }) {
+  return (
+    <group>
+      <mesh geometry={geo.geometry} raycast={() => null} renderOrder={3}>
+        <meshBasicMaterial color="#94a3b8" transparent opacity={0.1} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <lineSegments geometry={geo.edges} raycast={() => null} renderOrder={3}>
+        <lineBasicMaterial color="#94a3b8" transparent opacity={0.45} />
+      </lineSegments>
+    </group>
+  );
+}
+
 function SimMarkers({ geo }: { geo: Geo }) {
   const sim = useForge((s) => s.sim);
   const build = useForge((s) => s.build);
@@ -399,11 +469,17 @@ function CameraRig() {
 }
 
 function Scene() {
-  const { build, view, tool, select, sim, rightTab } = useForge();
+  const { build, view, tool, select, sim, rightTab, gen } = useForge();
   const geos = useGeometries(build?.components);
-  const showResult = !!(sim.result && sim.show && sim.resultHash === build?.spec_hash);
   const simComp = sim.component ?? build?.components[0]?.name;
-  const showSetup = rightTab === "simulate" && !showResult;
+  // Generate tab: a run in progress or a result for this design takes over the optimised component
+  const genTab = rightTab === "simulate" && gen.open;
+  const genOn = genTab && gen.hash === build?.spec_hash && (gen.running || !!gen.result);
+  const genGhost = genOn && (gen.running || gen.show === "both");
+  const genHide = genOn && !gen.running && gen.show === "generated";
+  const genMesh = genOn && (gen.running || gen.show !== "original");
+  const showResult = !!(sim.result && sim.show && sim.resultHash === build?.spec_hash) && !genTab;
+  const showSetup = rightTab === "simulate" && (genTab ? !genOn : !showResult);
   const { gl } = useThree();
   useEffect(() => { gl.localClippingEnabled = true; }, [gl]);
   const bb = build?.analysis.totals.bbox;
@@ -427,12 +503,14 @@ function Scene() {
         <Lightformer intensity={0.6} color="#ffd7b5" position={[-10, 5, 2]} rotation={[0, -Math.PI / 2, 0]} scale={[20, 2, 1]} />
       </Environment>
       <group onPointerMissed={() => tool === "select" && select(null)}>
-        {geos.map((g, i) => (showResult && g.name === sim.result!.component) ? null
+        {geos.map((g, i) => (showResult && g.name === sim.result!.component) || (genHide && g.name === simComp) ? null
+          : genGhost && g.name === simComp ? <OriginalGhost key={`gen-ghost-${g.name}`} geo={g} />
           : <Spin key={`${build?.spec_hash}-${g.name}`} kin={build?.kinematics?.find((k) => k.component === g.name)}>
               <Part geo={g} index={i} />
             </Spin>)}
         {showSetup && geos.filter((g) => g.name === simComp).map((g) => <SimMarkers key={`sim-${g.name}`} geo={g} />)}
         {showResult && <FeaResultMesh />}
+        {genMesh && <GenerativeMesh />}
       </group>
       <Ghost />
       <Measure />

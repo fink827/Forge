@@ -4,18 +4,22 @@
 import { create } from "zustand";
 import { createAgentSlice, type AgentSlice } from "./agent";
 import { createCoreSlice, type CoreSlice } from "./core";
+import { createGenSlice, type GenSlice } from "./generative";
 import { createPartsSlice, type PartsSlice } from "./parts";
 import { createSimSlice, type SimSlice } from "./sim";
 
-export type ForgeState = CoreSlice & SimSlice & AgentSlice & PartsSlice;
+export type ForgeState = CoreSlice & SimSlice & AgentSlice & PartsSlice & GenSlice;
 
 export const useForge = create<ForgeState>()((...a) => ({
   ...createCoreSlice(...a),
   ...createSimSlice(...a),
   ...createAgentSlice(...a),
   ...createPartsSlice(...a),
+  ...createGenSlice(...a),
 }));
 
 export { fmtArea, fmtLen, fmtVol } from "./core";
 export type { CameraPreset, MeasurePoint, RightTab, Selection, SidebarSection, Tool, ViewSettings } from "./core";
 export type { SimState } from "./sim";
+export { genActive, genKey } from "./generative";
+export type { GenState } from "./generative";

@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -57,12 +57,13 @@ const post = <T>(path: string, body?: unknown, withKey = false) =>
   req<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) }, withKey);
 
 /** POST that answers with NDJSON: calls `onEvent` for each line as it arrives. */
-async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void): Promise<void> {
+async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void, signal?: AbortSignal): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method: "POST", body: JSON.stringify(body),
+    res = await fetch(`/api${path}`, { method: "POST", body: JSON.stringify(body), signal,
       headers: { "Content-Type": "application/json", ...baseHeaders() } });
-  } catch {
+  } catch (e) {
+    if (signal?.aborted) throw e;
     throw new ApiError("Cannot reach the FORGE backend. Is it running on port 8000?");
   }
   if (!res.ok || !res.body) {
@@ -130,6 +131,21 @@ export const api = {
     if (!result) throw new ApiError("The convergence stream ended without a result.");
     return result;
   },
+  /** Streams a generative-design run: `onEvent` sees phases, iterations and live shapes; resolves
+   *  with the verified result. Aborting `signal` cancels the run on the server. */
+  generativeStream: async (body: GenRequest, onEvent: (e: GenEvent) => void, signal?: AbortSignal): Promise<GenResult> => {
+    let result: GenResult | null = null;
+    let err: ApiError | null = null;
+    await ndjson<GenEvent>("/generative/stream", body, (e) => {
+      if (e.type === "result") result = e.data;
+      else if (e.type === "error") err = new ApiError(e.message, e.errors);
+      else onEvent(e);
+    }, signal);
+    if (err) throw err;
+    if (!result) throw new ApiError("The generative stream ended without a result.");
+    return result;
+  },
+  generativeExportUrl: (job: string, fmt: "stl" | "3mf") => `/api/generative/${job}/export.${fmt}`,
   projects: () => req<ProjectSummary[]>("/projects"),
   project: (id: string) => req<Project>(`/projects/${id}`),
   createProject: (body: { name?: string; template?: string; spec?: Spec }) =>

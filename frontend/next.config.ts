@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API}/api/:path*` }];
   },
-  experimental: { proxyTimeout: 120_000 },
+  // idle time allowed on a proxied request; a fine verification mesh can be silent for minutes
+  experimental: { proxyTimeout: 600_000 },
 };
 
 export default nextConfig;

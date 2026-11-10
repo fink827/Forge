@@ -43,13 +43,13 @@ AREA_TOL = 0.10
 COVER_MIN = 0.5  # bounding-box domain: at least half of a loaded face must stay exposed
 
 
-def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True):
+def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True, angle: float = 40.0):
     """Tetrahedralise the closed surface (P, I) with target element size `size`.
 
-    `remesh=True`: gmsh splits the triangulation into patches at sharp creases, parametrises
-    them and re-meshes the surface at the target size (so the tetrahedra don't inherit the
-    marching-cubes triangles). `remesh=False` keeps the given triangles as the boundary.
-    Returns (vertices, tets, boundary triangles)."""
+    `remesh=True`: gmsh splits the triangulation into patches at creases sharper than `angle`
+    degrees, parametrises them and re-meshes the surface at the target size (so the tetrahedra
+    don't inherit the marching-cubes triangles). `remesh=False` keeps the given triangles as
+    the boundary. Returns (vertices, tets, boundary triangles)."""
     import gmsh
 
     with tempfile.TemporaryDirectory() as td:
@@ -62,7 +62,7 @@ def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True):
             gmsh.model.add("generated")
             gmsh.merge(path)
             if remesh:
-                gmsh.model.mesh.classifySurfaces(math.radians(40), True, True, math.pi)
+                gmsh.model.mesh.classifySurfaces(math.radians(angle), True, True, math.pi)
                 gmsh.model.mesh.createGeometry()
             else:
                 gmsh.model.mesh.createTopology()
@@ -176,9 +176,12 @@ def verify_voxels(pp: PartProblem, clean: np.ndarray, case: int = 0) -> dict:
     }
 
 
-def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, original: dict | None = None) -> dict:
+def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, original: dict | None = None,
+           coarse_mesh=None) -> dict:
     """Analyse the reconstructed mesh (`reconstruct()` output) under the problem's supports and
-    loads with the P2-tet FEA, next to the original part under the same load."""
+    loads with the P2-tet FEA, next to the original part under the same load. `coarse_mesh`: a
+    function returning a coarser reconstruction of the same design, used as the tet mesh's
+    boundary if gmsh can't re-mesh the fine one."""
     t0 = time.perf_counter()
     P, I = mesh["P"], mesh["I"]
     mat = pp.material
@@ -195,12 +198,29 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
     h = max(h, math.sqrt(surf_area / (0.866 * 0.7 * budget)))
     wall = mesh["checks"].get("wall_p05_mm") or h
     h = max(min(h, 1.2 * wall, float(size.max()) / 6), 0.35 * pp.h)  # about one element across a typical member
-    best, err = None, None
-    for remesh in (True, False):  # second try: keep the reconstruction's own triangles as the boundary
+    # gmsh's patch parametrisation depends on where the creases fall and refuses some patch
+    # topologies, so a few crease angles are tried (measured on a draft bracket: 40° fails,
+    # 60° and 80° work). Last resort: keep a coarser reconstruction's own triangles as the
+    # boundary. If nothing fits the budget the caller falls back to the voxel check.
+    attempts: list[tuple[bool, float]] = [(True, 40.0), (True, 60.0), (True, 80.0), (True, 25.0)]
+    if coarse_mesh is not None:
+        attempts.append((False, 0.0))
+    best, err, used_angle = None, None, None
+    for remesh, angle in attempts:
         hh = h
+        src_P, src_I = P, I
+        if not remesh:
+            try:
+                cm = coarse_mesh()
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+                continue
+            if not cm["checks"]["ok"] or cm["triangles"] > 5 * budget:
+                continue
+            src_P, src_I = cm["P"], cm["I"]
         for _ in range(4 if remesh else 1):
             try:
-                X, tets, btri = tet_mesh(P, I, hh, remesh=remesh)
+                X, tets, btri = tet_mesh(src_P, src_I, hh, remesh=remesh, angle=angle)
             except DesignError:
                 raise
             except Exception as e:  # noqa: BLE001 — gmsh reports failures as plain exceptions
@@ -208,12 +228,13 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
                 break
             if best is None or len(X) < len(best[0]):
                 best = (X, tets, btri, hh, remesh)
+                used_angle = angle if remesh else None
             if len(X) <= budget * 1.25:
                 break
-            hh *= max(1.15, (len(X) / budget) ** (1 / 3))  # vertex count ∝ size⁻³
-        if best is not None:
+            hh *= max(1.15, (len(X) / budget) ** 0.5)  # thin shapes are mostly surface: count ∝ size⁻²
+        if best is not None and len(best[0]) <= budget * 2:
             break
-    if best is None or len(best[0]) > budget * 8:
+    if best is None or len(best[0]) > budget * 3:
         raise MeshingFailed("The generated surface could not be tet-meshed for verification"
                             + (f" ({err})" if err else "") + ".")
     X, tets, btri, hh, remeshed = best
@@ -245,7 +266,13 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
         mesh_loads.append({"tri": btri[sel], "force_n": float(ld["force_n"]),
                            "direction": ld.get("direction", [0, 0, -1])})
     fix_orig = float(pp.samples["fixtures"]["areas"].sum())
-    a = fea._analyse_mesh(X, tets, btri[fix], mesh_loads, mat, None, tuple(float(v) for v in size))
+    try:  # more CG iterations than run_fea's default, but never a direct solve of a system this size
+        a = fea._analyse_mesh(X, tets, btri[fix], mesh_loads, mat, None, tuple(float(v) for v in size),
+                              cg_maxiter=2500, direct_limit=60_000)
+    except DesignError as e:
+        if "did not converge" in str(e):
+            raise MeshingFailed(f"The verification mesh was too poor for the solver ({len(tets)} tetrahedra).") from e
+        raise
 
     mass = a["volume_mm3"] * mat["density"] / 1000
     res = {"volume_mm3": a["volume_mm3"], "mass_g": mass, **a["results"]}
@@ -257,7 +284,7 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
         "method": "p2-tet",
         "label": "independent FEA: gmsh tetrahedra, 10-node quadratic elements",
         "material": a["material"],
-        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed},
+        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed, "crease_angle_deg": used_angle},
         "results": res,
         "surface": a["surface"],
         "deform_scale": a["deform_scale"],

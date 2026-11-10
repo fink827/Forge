@@ -13,7 +13,8 @@ import Assistant, { PromptBox } from "./Assistant";
 import Parameters from "./Parameters";
 import { AnalysisPanel, FeatureTree, ManufacturePanel } from "./Panels";
 import { TemplateIcon } from "./TemplateIcon";
-import SimulatePanel, { FeaLegend } from "./Simulate";
+import { FeaLegend } from "./Simulate";
+import { GenLegend, StructuralTab } from "./Generative";
 
 const Viewport = dynamic(() => import("./Viewport"), { ssr: false });
 
@@ -154,7 +155,7 @@ export default function Workspace() {
             {s.build ? (
               <>
                 <div className="absolute inset-0"><Viewport /></div>
-                <div className="pointer-events-none absolute inset-0"><ViewportHud /><ComparePanel /><FeaLegend /></div>
+                <div className="pointer-events-none absolute inset-0"><ViewportHud /><ComparePanel /><FeaLegend /><GenLegend /></div>
               </>
             ) : <EmptyState />}
             <div className="pointer-events-none absolute inset-0"><TourCaption /></div>
@@ -193,7 +194,7 @@ export default function Workspace() {
               {s.rightTab === "parameters" && <Parameters />}
               {s.rightTab === "features" && <FeatureTree />}
               {s.rightTab === "analysis" && <AnalysisPanel />}
-              {s.rightTab === "simulate" && <SimulatePanel />}
+              {s.rightTab === "simulate" && <StructuralTab />}
               {s.rightTab === "manufacture" && <ManufacturePanel />}
             </div>
           </aside>

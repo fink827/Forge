@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 import { Anchor, ArrowDownToLine, Feather, Grid3x3, Loader2, MousePointerClick, Play, Sparkles, X } from "lucide-react";
-import { useForge } from "@/lib/store";
+import { genActive, useForge } from "@/lib/store";
 import type { LoadDir, OptimizeEval } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
@@ -33,8 +33,9 @@ function Gradient() {
 /** Colour legend overlaid on the viewport while FEA results are shown. */
 export function FeaLegend() {
   const { sim, build } = useForge();
+  const inGenerate = useForge(genActive);
   const r = sim.result;
-  if (!r || !sim.show || sim.resultHash !== build?.spec_hash) return null;
+  if (!r || !sim.show || sim.resultHash !== build?.spec_hash || inGenerate) return null;
   const stress = sim.field === "stress";
   const max = stress ? r.results.p99_von_mises_mpa : r.results.max_displacement_mm;
   const unit = stress ? "MPa" : "mm";
@@ -110,21 +111,10 @@ function OptRuns({ runs, target, unit }: { runs: OptimizeEval[]; target: number;
   );
 }
 
-export default function SimulatePanel() {
-  const { build, sim, setSim, runSim, runConvergence, autoSim, health, units, project, optimizeFromChat, busy } = useForge();
-  const [targetSf, setTargetSf] = useState(2);
-  const [maxDefl, setMaxDefl] = useState<number | "">("");
-  if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
-  if (health && health.fea === false) {
-    return <div className="p-4 text-[12px] text-slate-400">FEA isn&apos;t available on this server (the gmsh mesher isn&apos;t installed for its platform).</div>;
-  }
-  const comp = sim.component ?? build.components[0]?.name;
-  const stale = sim.result && sim.resultHash !== build.spec_hash;
-  const r = sim.result && !stale ? sim.result : null;
-  const ready = sim.fixtures.length > 0 && ((sim.load.faces.length > 0 && sim.load.force_n !== 0) || sim.gravity > 0);
-  const conv = sim.conv && sim.conv.hash === build.spec_hash ? sim.conv : null;
-  const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toPrecision(d) : "∞");
-
+/** Step 1 of both the FEA and the Generate tab: which faces are fixed, which carry the load,
+ *  how much and in which direction. One shared set-up (`sim.fixtures`, `sim.load`). */
+export function SupportsAndLoad() {
+  const { sim, setSim, autoSim } = useForge();
   const PickBtn = ({ mode, icon: Icon, label, count, tone }: { mode: "fixture" | "load"; icon: typeof Anchor; label: string; count: number; tone: string }) => (
     <button onClick={() => setSim({ pick: sim.pick === mode ? null : mode })}
       className={clsx("flex flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] ring-1 transition",
@@ -136,13 +126,7 @@ export default function SimulatePanel() {
   );
 
   return (
-    <div className="h-full overflow-y-auto px-3 py-3 text-[12px]">
-      <p className="mb-3 text-[11.5px] leading-snug text-slate-400">
-        Linear-static finite-element analysis on the exact CAD geometry: gmsh tetrahedral mesh, 10-node quadratic elements,
-        validated against beam theory and hole stress-concentration factors.
-        {build.components.length > 1 && <> Analysing <span className="text-slate-200">{comp}</span>.</>}
-      </p>
-
+    <>
       <div className="mb-1.5 flex items-center justify-between">
         <h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">1 · Supports and load</h4>
         <button onClick={autoSim} className="flex items-center gap-1 text-[11px] text-[#ff8a50] hover:text-[#ffb17a]"><Sparkles size={12} />Suggest</button>
@@ -176,6 +160,34 @@ export default function SimulatePanel() {
           </select>
         </label>
       </div>
+    </>
+  );
+}
+
+export default function SimulatePanel() {
+  const { build, sim, setSim, runSim, runConvergence, health, units, project, optimizeFromChat, busy } = useForge();
+  const [targetSf, setTargetSf] = useState(2);
+  const [maxDefl, setMaxDefl] = useState<number | "">("");
+  if (!build) return <div className="p-4 text-[12px] text-slate-500">No design yet.</div>;
+  if (health && health.fea === false) {
+    return <div className="p-4 text-[12px] text-slate-400">FEA isn&apos;t available on this server (the gmsh mesher isn&apos;t installed for its platform).</div>;
+  }
+  const comp = sim.component ?? build.components[0]?.name;
+  const stale = sim.result && sim.resultHash !== build.spec_hash;
+  const r = sim.result && !stale ? sim.result : null;
+  const ready = sim.fixtures.length > 0 && ((sim.load.faces.length > 0 && sim.load.force_n !== 0) || sim.gravity > 0);
+  const conv = sim.conv && sim.conv.hash === build.spec_hash ? sim.conv : null;
+  const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toPrecision(d) : "∞");
+
+  return (
+    <div className="h-full overflow-y-auto px-3 py-3 text-[12px]">
+      <p className="mb-3 text-[11.5px] leading-snug text-slate-400">
+        Linear-static finite-element analysis on the exact CAD geometry: gmsh tetrahedral mesh, 10-node quadratic elements,
+        validated against beam theory and hole stress-concentration factors.
+        {build.components.length > 1 && <> Analysing <span className="text-slate-200">{comp}</span>.</>}
+      </p>
+
+      <SupportsAndLoad />
       <div className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500" title="The part's own weight as a body force on every element. Raise it to model steady acceleration (e.g. 3 g in a vehicle).">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" data-testid="fea-gravity" checked={sim.gravity > 0}

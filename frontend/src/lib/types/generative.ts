@@ -1,0 +1,77 @@
+// Generative design (topology optimisation) types: the request, the live stream and the result.
+import type { FeaLoad, FeaResult } from "./fea";
+import type { Spec } from "./common";
+
+export type GenResolution = "draft" | "fast" | "high";
+export type GenDomain = "part" | "bbox";
+export type GenPhase = "voxelise" | "optimise" | "reconstruct" | "verify";
+
+export interface GenRequest {
+  spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[];
+  target_fraction?: number; target_mass_g?: number; min_member_mm: number;
+  resolution: GenResolution; domain: GenDomain; verify_quality?: "coarse" | "normal" | "fine";
+}
+
+/** A triangle mesh as base64 buffers (float32 positions, uint32 indices). */
+export interface GenMesh { positions: string; indices: string; vertex_count: number; triangle_count: number }
+
+export interface GenProblem {
+  shape: number[]; voxel_mm: number; origin: number[]; voxels: number; part_voxels: number; volume_error_pct: number;
+  volume_fraction: number; target_mass_g: number; original_mass_g: number; keep_fraction: number;
+  filter_radius_mm: number; fixed_nodes: number; load_cases: number; holes: number; notes: string[]; domain: GenDomain;
+}
+export interface GenIter { i: number; compliance: number; volume_fraction: number; change: number; beta: number; seconds: number }
+
+export interface GenChecks {
+  watertight: boolean; oriented: boolean; shells: number; volume_mm3: number; positive_volume: boolean;
+  voxel_volume_mm3: number; volume_error_pct: number; volume_ok: boolean; inside_domain: boolean;
+  min_wall_mm: number | null; wall_p05_mm: number | null; wall_median_mm: number | null;
+  exact_holes: number; exact_boundary: "part" | "box" | "none"; ok: boolean;
+}
+export interface GenReport {
+  islands: { count: number; volume_mm3: number; largest_mm3: number; with_support: number; with_load: number };
+  cavities: { count: number; filled_mm3: number };
+  holes: { total: number; kept: number; lost: number[] };
+  voxel_volume_mm3: number; optimised_volume_mm3: number;
+}
+export interface GenStressResults {
+  volume_mm3: number; mass_g: number; max_von_mises_mpa: number; p99_von_mises_mpa: number;
+  max_displacement_mm: number; safety_factor: number; safety_factor_p99: number;
+  equilibrium_error?: number; reaction_n?: number[]; applied_n?: number[];
+}
+export interface GenVerification {
+  /** "p2-tet": FORGE's separate quadratic-tetrahedron FEA. "voxel": the optimiser's own element type (weaker evidence). */
+  method: "p2-tet" | "voxel"; label: string;
+  mesh: { vertices?: number; elements: number; dofs: number; element: string; size_mm: number };
+  results: GenStressResults;
+  surface?: FeaResult["surface"];
+  material?: FeaResult["material"];
+  notes: string[];
+  original: Omit<GenStressResults, "equilibrium_error" | "reaction_n" | "applied_n">;
+  comparison: { mass_saved_pct: number; stiffness_ratio: number | null; deflection_ratio: number | null; stress_ratio_p99: number | null };
+  mapping?: { load_area_ratio: number | null; fixed_area_ratio: number | null };
+  timing_ms?: { mesh: number; solve: number; total: number };
+}
+export interface GenResult {
+  job: string; problem: GenProblem; component: string;
+  material: { id: string; name: string; density: number };
+  optimisation: { iterations: number; converged: boolean; compliance: number; volume_fraction: number; gray_level: number;
+                  history: GenIter[]; elements: number; dofs: number; solver: string; beta: number; change: number };
+  prediction: { max_displacement_mm: number[]; compliance_nmm: number[] };
+  mesh: GenMesh; bbox: { min: number[]; max: number[] };
+  checks: GenChecks; report: GenReport;
+  mass: { original_g: number; target_g: number; generated_g: number; saved_pct: number };
+  verification: GenVerification;
+  limits: string[]; notes: string[]; timing_s: Record<string, number>;
+}
+
+export type GenEvent =
+  | { type: "phase"; phase: GenPhase }
+  | ({ type: "voxelise" } & GenProblem)
+  | { type: "start"; elements: number; dofs: number; max_iter: number; solver: string }
+  | ({ type: "iter" } & GenIter)
+  | ({ type: "shape"; i: number; final: boolean } & GenMesh)
+  | { type: "reconstruct"; checks: GenChecks; report: GenReport; triangles: number }
+  | { type: "verify"; method: string }
+  | { type: "result"; data: GenResult }
+  | { type: "error"; message: string; errors: string[] };

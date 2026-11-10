@@ -36,7 +36,7 @@ from ..engine import DesignError, build_components, fast_diag, tessellate
 from ..materials import get_material
 from .solver import HEX, LoadCase, Problem, node_coords, node_id
 
-BUDGETS = {"fast": 30_000, "high": 120_000}
+BUDGETS = {"draft": 8_000, "fast": 30_000, "high": 120_000}  # voxels in the design domain
 NOZZLE_MM = 0.4
 MIN_MEMBER_MM = 2 * NOZZLE_MM
 KEEP_MIN_MM = 2.0
@@ -150,10 +150,12 @@ def _grid(bb_min: np.ndarray, bb_max: np.ndarray, h: float) -> tuple[int, int, i
 # ----------------------------------------------------------------------------- surface sampling
 def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int, int]], ids, spacing: float,
                  max_div: int = 400):
-    """Points spread over the given B-rep faces, at most `spacing` apart: a lattice on every
-    tessellation triangle, with as many divisions along each of its two shorter edges as that
-    edge needs (the mesher's long, thin triangles get a strip of points, not a square grid).
-    Returns (points, areas, outward normals); each triangle's areas sum to its own area."""
+    """Points spread over the given B-rep faces, at most `spacing` apart. Every tessellation
+    triangle is cut into rows parallel to one of its two shorter edges, and each row gets as many
+    points as its own width needs — so the mesher's long, thin fan triangles are covered from
+    base to tip by a strip of points (a square lattice would either waste thousands of points on
+    them or leave their tips empty). Returns (points, areas, outward normals); the areas of a
+    triangle's points sum to its area."""
     pts, areas, nrm = [], [], []
     for fid in ids:
         if fid not in face_ranges:
@@ -168,15 +170,17 @@ def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int,
             # start from the corner opposite the longest edge, so e1 and e2 are the shorter two
             k = int(np.argmax([np.linalg.norm(v[2] - v[1]), np.linalg.norm(v[0] - v[2]), np.linalg.norm(v[1] - v[0])]))
             v0, e1, e2 = v[k], v[(k + 1) % 3] - v[k], v[(k + 2) % 3] - v[k]
-            nu = int(min(max_div, max(1, math.ceil(np.linalg.norm(e1) / spacing))))
+            l1 = float(np.linalg.norm(e1))
             nv = int(min(max_div, max(1, math.ceil(np.linalg.norm(e2) / spacing))))
-            a, b = np.meshgrid((np.arange(nu) + 0.5) / nu, (np.arange(nv) + 0.5) / nv, indexing="ij")
-            keep = a + b < 1.0
-            if not keep.any():  # a single cell: the centroid
-                a, b, keep = np.array([[1 / 3]]), np.array([[1 / 3]]), np.array([[True]])
-            u, w = a[keep], b[keep]
-            pts.append(v0 + u[:, None] * e1 + w[:, None] * e2)
-            areas.append(np.full(len(u), a2 / 2 / len(u)))
+            t = (np.arange(nv) + 0.5) / nv  # row positions along e2
+            width = 1.0 - t  # the triangle's extent along e1 in that row
+            n = np.minimum(max_div, np.maximum(1, np.ceil(width * l1 / spacing))).astype(np.int64)
+            row = np.repeat(np.arange(nv), n)
+            i = np.arange(int(n.sum())) - np.repeat(np.cumsum(n) - n, n)
+            u = (i + 0.5) / n[row] * width[row]
+            w = width[row] / n[row]  # each row's strip area is shared by its points
+            pts.append(v0 + u[:, None] * e1 + t[row][:, None] * e2)
+            areas.append(w * (a2 / 2 / w.sum()))
             nrm.append(np.tile(cr / a2, (len(u), 1)))
     if not pts:
         return np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))
@@ -233,7 +237,7 @@ def _cases(setup: dict) -> list[dict]:
 
 def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> PartProblem:
     """Build the optimisation problem. `setup` is the FEA setup ({component?, fixtures, loads});
-    `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: fast|high,
+    `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: draft|fast|high,
     voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?}."""
     from scipy.spatial import cKDTree
 
@@ -441,6 +445,10 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     prob = Problem(shape=gshape, h=float(h), E=E, nu=nu, fixed=fixed, loads=load_cases, volfrac=float(volfrac),
                    rmin=float(rmin), origin=origin, domain=domain, solid=solid_g, void=void_g,
                    meta={"domain": domain_kind})
+    # a longer last stage than the solver's default: most runs then settle (max change < 0.01)
+    # instead of stopping at the cap
+    prob.stage_iters = (25, 20, 20, 40)
+    prob.max_iter = 105
     if options.get("max_iter"):
         prob.max_iter = int(options["max_iter"])
     if mat["id"] == "tpu":

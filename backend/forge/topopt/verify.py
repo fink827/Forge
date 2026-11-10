@@ -274,10 +274,15 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
         load_area += a_new
         orig_area += a_old
         ratio = a_new / a_old
+        # Marching cubes bevels the outline of every face by about half a cell, which matters on
+        # a narrow face meshed on coarse cells (a 5 mm wide rim on 0.7 mm cells loses 12 %): the
+        # tolerance allows for that bevel on top of the 10 %.
+        bevel = smp.get("perimeter", 0.0) * 0.5 * float(mesh["checks"].get("cell_mm", 0.0)) / a_old
+        low = 1 - AREA_TOL - bevel
         # In the bounding-box domain new material may grow out of a loaded face and cover part of
         # it; the same total force then acts on what is left of the face, and the result says so.
-        covered = grown and COVER_MIN <= ratio < 1 - AREA_TOL
-        if not sel.any() or (abs(ratio - 1) > AREA_TOL and not covered):
+        covered = grown and COVER_MIN <= ratio < low
+        if not sel.any() or ((ratio < low or ratio > 1 + AREA_TOL) and not covered):
             raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
                               f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it.")
         if covered:

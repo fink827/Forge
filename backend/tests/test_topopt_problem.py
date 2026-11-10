@@ -213,3 +213,48 @@ def test_surface_samples_cover_the_face_area():
     a[flip], b[flip] = 1 - a[flip], 1 - b[flip]
     inside = sliver[0] + a[:, None] * (sliver[1] - sliver[0]) + b[:, None] * (sliver[2] - sliver[0])
     assert cKDTree(sp).query(inside)[0].max() < 0.25  # no point of the triangle is far from a sample
+
+
+def test_only_open_ended_bores_count_as_holes():
+    """A blind recess has a concave cylindrical wall too, but it is not a bolt hole: treating it as
+    one cut the hub out of the default wheel and put a 55 mm clearance column through it."""
+    s = default_spec("custom")
+    s["params"].update(base_shape="box", length=60, width=40, height=12)
+    s["features"] = [{"op": "hole", "diameter": 6, "x": -18, "y": 0},  # through
+                     {"op": "hole", "diameter": 20, "x": 12, "y": 0, "depth": 5},  # a blind recess
+                     {"op": "hole", "diameter": 6, "x": 12, "y": 0}]  # a through bore in the recess's floor
+    s["material"] = "pla"
+    _, (c, *_) = build_components(s)
+    fix = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x + 30) < 1e-6]
+    tip = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x - 30) < 1e-6]
+    setup = {"fixtures": fix, "loads": [{"faces": tip, "force_n": 20, "direction": [0, 0, -1]}]}
+    pp = problem_from_part(s, setup, {"voxels": 8000, "domain": "bbox", "target": {"mass_fraction": 0.7}})
+    assert sorted(round(h["radius"], 3) for h in pp.holes) == [3.0, 3.0]  # the Ø20 recess is not among them
+    # so no bolt-clearance column (2 × 10 mm) is carved around the recess
+    p = pp.problem
+    g = np.stack(np.meshgrid(*[np.arange(n) for n in p.shape], indexing="ij"), axis=-1)
+    C = (g + 0.5) * p.h + np.array(p.origin)
+    ring = (np.hypot(C[..., 0] - 12, C[..., 1]) > 12) & (np.hypot(C[..., 0] - 12, C[..., 1]) < 18) & (C[..., 2] < 6)
+    assert ring.sum() > 50 and not p.void[ring].any()
+    # the default wheel: a D-bore through a dished hub
+    w = default_spec("wheel")
+    from forge.fea import suggest
+    g2 = suggest(w)
+    wp = problem_from_part(w, {"fixtures": g2["fixtures"], "loads": [{"faces": g2["load_faces"], "force_n": 50, "direction": g2["direction"]}]},
+                           {"voxels": 6000})
+    assert [round(h["radius"], 2) for h in wp.holes] == [2.05] and not wp.holes[0]["full"]
+
+
+def test_refusals_say_what_target_would_work():
+    s = default_spec("mounting_plate")
+    from forge.fea import suggest
+    g = suggest(s)
+    setup = {"fixtures": g["fixtures"], "loads": [{"faces": g["load_faces"], "force_n": 50, "direction": g["direction"]}]}
+    with pytest.raises(DesignError) as e:
+        problem_from_part(s, setup, {"resolution": "draft", "target": {"mass_fraction": 0.6}})
+    msg = str(e.value)
+    assert "below what must stay" in msg and "Raise the target above" in msg and "finer resolution" in msg
+    pct = int(msg.split("Raise the target above ")[1].split(" %")[0])
+    assert 60 < pct < 95
+    pp = problem_from_part(s, setup, {"resolution": "draft", "target": {"mass_fraction": min(0.95, (pct + 2) / 100)}})
+    assert pp.problem.volfrac > 0  # the suggested target is accepted

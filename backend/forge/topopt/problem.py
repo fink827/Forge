@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..engine import DesignError, build_components, fast_diag, tessellate
+from ..engine import DesignError, build_components, fast_diag, tessellate, wall_thickness
 from ..materials import get_material
 from .solver import HEX, LoadCase, Problem, node_coords, node_id
 
@@ -212,7 +212,52 @@ def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int,
     return np.concatenate(pts), np.concatenate(areas), np.concatenate(nrm)
 
 
+def face_perimeter(P: np.ndarray, I: np.ndarray, face_ranges: dict, ids) -> float:
+    """Total outline length of the given faces: tessellation edges used by exactly one triangle
+    of their face."""
+    total = 0.0
+    for fid in ids:
+        if fid not in face_ranges:
+            continue
+        start, count = face_ranges[fid]
+        tri = I[start:start + count].astype(np.int64)
+        e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+        uniq, counts = np.unique(e, axis=0, return_counts=True)
+        b = uniq[counts == 1]
+        total += float(np.linalg.norm(P[b[:, 0]].astype(float) - P[b[:, 1]].astype(float), axis=1).sum())
+    return total
+
+
 # ----------------------------------------------------------------------------- the problem
+def _open_bore(shape, f: dict, face_ranges: dict, P: np.ndarray, I: np.ndarray) -> bool:
+    """True if the space just inside the cylinder face's wall is empty beyond both of its ends —
+    a through bore, not the wall of a blind recess. The test points sit next to the wall (not on
+    the axis: a recess around a through bore has an empty axis too), a tenth of the radius in
+    from the face's own rim vertices and a little past each end."""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_OUT
+
+    if f["id"] not in face_ranges:
+        return False
+    start, count = face_ranges[f["id"]]
+    V = P[np.unique(I[start:start + count])].astype(float)
+    d = V - f["origin"]
+    s_ax = d @ f["axis"]
+    radial = d - s_ax[:, None] * f["axis"]
+    lo, hi = float(s_ax.min()), float(s_ax.max())
+    eps = max(0.05, 0.02 * (hi - lo))
+    for end, step in ((lo, -eps), (hi, eps)):
+        rim = np.flatnonzero(np.abs(s_ax - end) < 1e-3 * max(1.0, hi - lo))
+        if not len(rim):
+            return False
+        for k in rim[np.linspace(0, len(rim) - 1, min(8, len(rim))).astype(int)]:
+            q = V[k] - 0.1 * radial[k] + f["axis"] * step
+            if BRepClass3d_SolidClassifier(shape.wrapped, gp_Pnt(float(q[0]), float(q[1]), float(q[2])), 1e-6).State() != TopAbs_OUT:
+                return False
+    return True
+
+
 def _target_volume(options: dict, original_mass_g: float, density: float) -> tuple[float, float]:
     """(target volume mm³, target mass g) from options['target']."""
     tgt = options.get("target") or {"mass_fraction": 0.5}
@@ -386,7 +431,8 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
             if not len(pts):
                 raise DesignError("A loaded face has no surface.")
             lpts_all.append(pts)
-            load_samples[-1].append({"points": pts, "areas": areas, "normals": nrm})
+            load_samples[-1].append({"points": pts, "areas": areas, "normals": nrm,
+                                     "perimeter": face_perimeter(P, I, face_ranges, ids)})
             force = float(ld["force_n"])
             direction = ld.get("direction", [0, 0, -1])
             if isinstance(direction, str):
@@ -408,9 +454,13 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
 
     # ---- holes: keep a ring of material, keep the bore (and bolt clearance) empty
     info = _faces_info(shape)
-    # concave cylinders spanning at least half a turn: bores and the round ends of slots (a 90°
-    # inside fillet is concave too, but nothing passes through it)
-    holes = [f for f in info if f.get("hole") and f.get("span", 2 * math.pi) >= math.pi - 1e-6]
+    # Holes: concave cylinders spanning at least half a turn (bores, the round ends of slots; a
+    # 90° inside fillet is concave too, but nothing passes through it) that are *open at both
+    # ends*. The wall of a recess or a pocket is a concave cylinder as well, but its axis runs
+    # into material at the floor: treating it as a bore put a 55 mm bolt-clearance column through
+    # a wheel and cut its hub away.
+    holes = [f for f in info if f.get("hole") and f.get("span", 2 * math.pi) >= math.pi - 1e-6
+             and _open_bore(shape, f, face_ranges, P, I)]
     hpts, _, _ = sample_faces(P, I, face_ranges, [f["id"] for f in holes], spacing)
     hole_list = []
     for f in holes:  # each bore with its extent along the axis, for the exact re-cut after meshing
@@ -454,16 +504,25 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     lo = (keep.sum() + 0.03 * free) / n_dom
     hi = (keep.sum() + 0.97 * free) / n_dom
     if volfrac <= lo:
+        need = lo * n_dom * h ** 3 * density / 1000 / original_mass
         raise DesignError(
             f"The mass target ({target_mass:.1f} g) is below what must stay: the shells around the supports, "
-            f"loaded faces and holes already weigh {keep.sum() * h ** 3 * density / 1000:.1f} g. Raise the "
-            "target or pick smaller load faces.")
+            f"loaded faces and holes already weigh {keep.sum() * h ** 3 * density / 1000:.1f} g at this resolution. "
+            f"Raise the target above {math.ceil(100 * need + 1):.0f} % of the original, pick smaller load faces, "
+            "or use a finer resolution (the shells are at least 1.5 voxels thick).")
     if volfrac >= hi:
-        raise DesignError("The mass target is as heavy as the whole design domain — lower it.")
+        most = hi * n_dom * h ** 3 * density / 1000 / original_mass
+        raise DesignError(f"The mass target is as heavy as everything the design space can hold "
+                          f"(about {100 * most:.0f} % of the original) — lower it.")
     if keep_frac > 0.6 * volfrac:
         notes.append(f"{100 * keep_frac / volfrac:.0f} % of the target mass is locked in the shells around supports, "
                      "loaded faces and holes, which leaves the optimiser little freedom. Smaller load faces help.")
 
+    # voxels close to the part's own wall thickness can't describe a design inside those walls
+    wt = wall_thickness(P, I, samples=200)
+    if wt is not None and h > 0.4 * wt["p05"]:
+        notes.append(f"The voxels ({h:.2f} mm) are coarse for this part's walls (about {wt['p05']:.1f} mm): only "
+                     f"{wt['p05'] / h:.1f} voxels fit across them. Use a higher resolution for a meaningful result.")
     rmin = max(min_member, 1.5 * h)
     if rmin > min_member + 1e-9:
         notes.append(f"Minimum member raised to {rmin:.2f} mm (1.5 voxels) — the grid can't resolve less.")

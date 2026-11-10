@@ -101,6 +101,9 @@ EDIT = [
     ("wheel", "get rid of the tire groove", {"tire_groove": False}),
     ("spur_gear", "add 10 more teeth", {"teeth": 34}),
     ("spur_gear", "two fewer teeth", {"teeth": 22}),
+    ("spur_gear", "Add 25% more teeth", {"teeth": 30}),
+    ("spur_gear", "25 percent fewer teeth", {"teeth": 18}),
+    ("spur_gear", "10% more teeth", {"teeth": 26}),  # 26.4, rounded; the reply says so
     ("enclosure", "add a 6 mm cable hole", {"cable_hole_diameter": 6}),
     ("enclosure", "make it 20 mm taller", {"height": 55}),
     ("timing_pulley", "use an HTD 3M belt", {"profile": "htd3m"}),

@@ -1327,6 +1327,20 @@ class RuleInterpreter:
                     new = cur * (1 + sign * amt / 100) if m.group(3) in ("%", "percent") else cur + sign * amt
                     setp(target, round(new, 3))
 
+        # --- "25% more teeth", "10 percent fewer vent slots": a share of a count, rounded to a whole number
+        for m in re.finditer(rf"{NUM}\s*(?:%|percent)\s+(more|extra|additional|fewer|less)\s+([a-z ]{{3,30}})", t):
+            sign = -1 if m.group(2) in ("fewer", "less") else 1
+            noun = m.group(3)
+            for p in tpl.params:
+                if p.kind == "int" and any(  # overrides an absolute count read from "50 percent fewer teeth"
+                        re.match(rf"{re.escape(a)}\b", noun) for a in (p.name.replace("_", " "), *p.aliases)):
+                    cur = int(base[p.name])
+                    exact = cur * (1 + sign * float(m.group(1)) / 100)
+                    new = int(round(exact))
+                    setp(p.name, new, None if abs(exact - new) < 1e-9 else
+                         f"{cur} {'+' if sign > 0 else '−'} {float(m.group(1)):g} % = {exact:g}, rounded to {new}.")
+                    break
+
         # --- "add 10 more teeth", "2 fewer vent slots"
         words = "|".join(map(re.escape, sorted(NUM_WORDS, key=len, reverse=True)))
         for m in re.finditer(rf"(?<![\d.])(\d+|{words})\s+(more|extra|additional|fewer|less)\s+([a-z ]{{3,30}})", t):

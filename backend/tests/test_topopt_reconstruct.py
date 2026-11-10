@@ -1,0 +1,168 @@
+"""Density field → printable mesh (forge/topopt/reconstruct.py): clean-up that reports what it
+removes, a closed single-shell surface with the right volume, exact bores, and exports that
+read back identical."""
+import os
+import tempfile
+
+import numpy as np
+import pytest
+
+from forge.engine import DesignError, build_components, is_watertight, mesh_signed_volume, read_stl
+from forge.spec import default_spec
+from forge.topopt import optimize
+from forge.topopt.benchmarks import cantilever
+from forge.topopt.problem import problem_from_part
+from forge.topopt.reconstruct import (clean_density, mesh_payload, mesh_topology, read_threemf, reconstruct, stl_bytes,
+                                      taubin, threemf_bytes)
+
+
+@pytest.fixture(scope="module")
+def optimised():
+    p = cantilever(28, 6, 14, h=1.5, E=3500.0, nu=0.36, force=20.0, volfrac=0.4, rmin=3.0, max_iter=45)
+    r = optimize(p)
+    return p, r, reconstruct(p, r["density"])
+
+
+def test_reconstructed_mesh_passes_every_check(optimised):
+    p, r, m = optimised
+    c = m["checks"]
+    assert c["watertight"] and c["oriented"] and c["shells"] == 1 and c["positive_volume"]
+    assert is_watertight(m["I"])  # the engine's own test agrees
+    assert c["volume_ok"] and abs(c["volume_error_pct"]) < 3.0
+    assert c["volume_mm3"] == pytest.approx(mesh_signed_volume(m["P"], m["I"]))
+    # the volume it must match is the cleaned voxel volume, i.e. the optimised design's
+    assert c["voxel_volume_mm3"] == pytest.approx(r["density"].sum() * p.h ** 3, rel=0.02)
+    assert c["inside_domain"]
+    lo, hi = np.array(p.origin) - p.h, np.array(p.origin) + (np.array(p.shape) + 1) * p.h
+    assert (m["P"].min(axis=0) >= lo).all() and (m["P"].max(axis=0) <= hi).all()
+    assert c["min_wall_mm"] is not None and 0.3 < c["min_wall_mm"] <= c["wall_median_mm"]
+    assert c["ok"] and m["triangles"] == len(m["I"]) > 1000
+    pay = mesh_payload(m["P"], m["I"])
+    assert pay["vertex_count"] == len(m["P"]) and len(pay["positions"]) > 100
+
+
+def test_stl_and_3mf_exports_read_back_identical(optimised):
+    _, _, m = optimised
+    vol = mesh_signed_volume(m["P"], m["I"])
+    stl = stl_bytes(m["P"], m["I"])
+    assert b"not B-rep" in stl[:80] and len(stl) == 84 + 50 * len(m["I"])
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "g.stl")
+        with open(path, "wb") as fh:
+            fh.write(stl)
+        P, I = read_stl(path)
+    assert len(I) == len(m["I"]) and is_watertight(I)
+    assert mesh_signed_volume(P, I) == pytest.approx(vol, rel=1e-4)  # float32 coordinates
+    V, T = read_threemf(threemf_bytes(m["P"], m["I"]))
+    assert (T == m["I"]).all() and np.abs(V - m["P"]).max() < 1e-4
+    assert mesh_signed_volume(V, T) == pytest.approx(vol, rel=1e-5)
+
+
+def _bar(extra=None):
+    """A solid bar from the clamped face to the load, in a 20×6×8 cantilever grid."""
+    p = cantilever(20, 6, 8, h=1.0, volfrac=0.5, rmin=1.5)
+    rho = np.zeros(p.shape)
+    rho[:, 1:5, 0:4] = 1.0
+    if extra is not None:
+        extra(rho)
+    return p, rho
+
+
+def test_islands_are_removed_and_reported():
+    def blob(rho):
+        rho[8:11, 2:4, 6:8] = 0.9  # floats above the bar, touching nothing
+
+    p, rho = _bar(blob)
+    clean, rep = clean_density(p, rho)
+    assert rep["islands"]["count"] == 1
+    assert rep["islands"]["volume_mm3"] == pytest.approx(0.9 * 3 * 2 * 2)
+    assert rep["islands"]["with_support"] == 0 and rep["islands"]["with_load"] == 0
+    assert clean[8:11, 2:4, 6:8].max() == 0 and (clean[:, 1:5, 0:4] == 1).all()
+    assert rep["voxel_volume_mm3"] == pytest.approx(20 * 4 * 4) and rep["optimised_volume_mm3"] > rep["voxel_volume_mm3"]
+    m = reconstruct(p, rho)
+    assert m["checks"]["ok"] and m["checks"]["shells"] == 1 and m["report"]["islands"]["count"] == 1
+    assert m["P"][:, 2].max() < 5.5  # nothing left up where the blob was
+
+
+def test_an_island_on_a_support_is_still_an_island():
+    def stub(rho):
+        rho[0:2, 1:5, 6:8] = 1.0  # attached to the clamped face but not to the load
+
+    p, rho = _bar(stub)
+    _, rep = clean_density(p, rho)
+    assert rep["islands"]["count"] == 1 and rep["islands"]["with_support"] == 1 and rep["islands"]["with_load"] == 0
+
+
+def test_enclosed_voids_are_filled_and_reported():
+    def hollow(rho):
+        rho[9:11, 2:4, 1:3] = 0.0  # a sealed pocket inside the bar
+
+    p, rho = _bar(hollow)
+    clean, rep = clean_density(p, rho)
+    assert rep["cavities"]["count"] == 1 and rep["cavities"]["filled_mm3"] == pytest.approx(8.0)
+    assert (clean[9:11, 2:4, 1:3] == 1).all()
+    assert reconstruct(p, rho)["checks"]["shells"] == 1
+
+
+def test_a_design_that_does_not_reach_the_load_is_refused():
+    p = cantilever(20, 6, 8, h=1.0, volfrac=0.5, rmin=1.5)
+    rho = np.zeros(p.shape)
+    rho[:10, 1:5, 0:4] = 1.0  # stops half-way
+    with pytest.raises(DesignError, match="doesn't connect"):
+        reconstruct(p, rho)
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")  # scikit-image internals on NumPy 2.5
+def test_taubin_smoothing_keeps_the_volume():
+    from skimage.measure import marching_cubes
+
+    g = np.stack(np.meshgrid(*[np.arange(40)] * 3, indexing="ij"), axis=-1) - 19.5
+    P, I, _, _ = marching_cubes((np.linalg.norm(g, axis=-1) < 15).astype(float), 0.5)
+    if mesh_signed_volume(P, I) < 0:
+        I = I[:, ::-1]
+    S = taubin(P, I, 8)
+    v0, v1 = mesh_signed_volume(P, I), mesh_signed_volume(S, I)
+    assert v1 == pytest.approx(v0, rel=0.01)  # Laplacian smoothing alone would shrink it by several %
+    rough = lambda X: np.abs(np.linalg.norm(X - 19.5, axis=1) - 15).std()  # noqa: E731
+    assert rough(S) < 0.75 * rough(P)  # and the staircase is smoothed (measured: 0.66)
+    assert mesh_topology(I, len(P))["shells"] == 1
+
+
+def test_bores_are_recut_exactly_and_a_solid_part_keeps_its_volume():
+    """Reconstructing the untouched (fully solid) part must give the part back: volume within
+    1 % of the exact B-rep, and its hole a true cylinder — not a voxel staircase."""
+    s = default_spec("custom")
+    s["params"].update(base_shape="box", length=40, width=24, height=6)
+    s["features"] = [{"op": "hole", "diameter": 8}]
+    s["material"] = "pla"
+    _, (c, *_) = build_components(s)
+    fix = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x + 20) < 1e-6]
+    tip = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x - 20) < 1e-6]
+    pp = problem_from_part(s, {"fixtures": fix, "loads": [{"faces": tip, "force_n": 10, "direction": [0, 0, -1]}]},
+                           {"voxels": 9000, "target": {"mass_fraction": 0.5}})
+    assert len(pp.holes) == 1 and pp.holes[0]["full"] and pp.holes[0]["radius"] == pytest.approx(4.0)
+    assert pp.holes[0]["extent"][1] - pp.holes[0]["extent"][0] == pytest.approx(6.0, abs=1e-6)
+    solid = pp.inside.astype(float)
+    m = reconstruct(pp.problem, solid, pp.holes)
+    assert m["checks"]["ok"] and m["checks"]["exact_holes"] == 1 and m["checks"]["hole_vertices"] > 50
+    assert m["checks"]["volume_mm3"] == pytest.approx(c.shape.Volume(), rel=0.01)
+    P = m["P"]
+    radial = np.hypot(P[:, 0], P[:, 1])  # the hole runs along z through the origin
+    wall = (radial < 4.0 + 0.3 * pp.h) & (P[:, 2] > 1.0) & (P[:, 2] < 5.0)
+    assert wall.sum() > 50
+    assert np.abs(radial[wall] - 4.0).max() < 0.02  # mm; the voxels are 0.9 mm
+    assert radial.min() > 4.0 - 0.05  # nothing intrudes into the bore anywhere
+    # without the re-cut the same wall wanders by a good fraction of a voxel
+    rough = reconstruct(pp.problem, solid)["P"]
+    rr = np.hypot(rough[:, 0], rough[:, 1])
+    rw = (rr < 4.0 + 0.6 * pp.h) & (rough[:, 2] > 1.0) & (rough[:, 2] < 5.0)
+    assert np.abs(rr[rw] - 4.0).max() > 5 * np.abs(radial[wall] - 4.0).max()
+    assert m["report"]["holes"] == {"total": 1, "kept": 1, "lost": []}
+    # a design that drops the material around the hole: the hole is reported as lost, not re-cut
+    g = np.stack(np.meshgrid(*[np.arange(n) for n in pp.problem.shape], indexing="ij"), axis=-1)
+    C = (g + 0.5) * pp.h + np.array(pp.problem.origin)
+    rails = solid.copy()
+    rails[np.hypot(C[..., 0], C[..., 1]) < 7.5] = 0.0
+    m2 = reconstruct(pp.problem, rails, pp.holes)
+    assert m2["checks"]["ok"] and m2["checks"]["exact_holes"] == 0
+    assert m2["report"]["holes"] == {"total": 1, "kept": 0, "lost": [pp.holes[0]["id"]]}

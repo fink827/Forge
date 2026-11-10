@@ -357,6 +357,15 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     # inside fillet is concave too, but nothing passes through it)
     holes = [f for f in info if f.get("hole") and f.get("span", 2 * math.pi) >= math.pi - 1e-6]
     hpts, _, _ = sample_faces(P, I, face_ranges, [f["id"] for f in holes], spacing)
+    hole_list = []
+    for f in holes:  # each bore with its extent along the axis, for the exact re-cut after meshing
+        if f["id"] not in face_ranges:
+            continue
+        start, count = face_ranges[f["id"]]
+        sax = (P[np.unique(I[start:start + count])].astype(float) - f["origin"]) @ f["axis"]
+        hole_list.append({"id": f["id"], "origin": f["origin"].tolist(), "axis": f["axis"].tolist(),
+                          "radius": float(f["radius"]), "extent": [float(sax.min()), float(sax.max())],
+                          "full": bool(f.get("span", 0) >= 2 * math.pi - 1e-6)})
 
     # ---- keep regions: a shell behind supports, loads and holes
     keep_mm = max(KEEP_VOXELS * h, float(options.get("keep_mm", KEEP_MIN_MM)))
@@ -417,6 +426,5 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
         domain_volume_mm3=float(n_dom * h ** 3), target_mass_g=float(target_mass), original_mass_g=float(original_mass),
         keep_fraction=keep_frac, filter_radius_mm=float(rmin),
         samples={"fixtures": fpts, "loads": lpts},
-        holes=[{"id": f["id"], "origin": f["origin"].tolist(), "axis": f["axis"].tolist(), "radius": float(f["radius"])}
-               for f in holes],
+        holes=hole_list,
         notes=notes)

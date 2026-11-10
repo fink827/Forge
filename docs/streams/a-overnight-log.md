@@ -17,7 +17,7 @@ Brief: `docs/briefs/matthew-01-generative-design.md`. Branch: `matthew/generativ
 - Note: the request named `docs/briefs/…` relative to `Slay Hacks/`; the brief lives in
   `forge/docs/briefs/` and the session was started one directory up. Worked from `forge/`.
 
-### 22:35 — Phase 0 done: baseline (the floor for the night)
+### ≈ 22:30 — Phase 0 done: baseline (the floor for the night)
 
 | Check | Result |
 |---|---|
@@ -29,7 +29,7 @@ Brief: `docs/briefs/matthew-01-generative-design.md`. Branch: `matthew/generativ
 Read: HANDOFF, `fea.py`, `worker.py`, `routes/fea.py`, `routes/common.py`, `Simulate.tsx`,
 `store/sim.ts`, `lib/api.ts`, `e2e/fea.spec.ts`.
 
-### 22:58 — Phase 1 done: the 3D SIMP solver (≈ 55 min, inside the 2.5 h box)
+### 22:55 — Phase 1 done: the 3D SIMP solver (commit `fbaad3f`; ≈ 50 min, box 2.5 h)
 
 New: `backend/forge/topopt/{__init__,solver,multigrid,benchmarks}.py`,
 `backend/tests/test_topopt.py` (15 tests, 18 s), `backend/scripts/topopt_bench.py`,
@@ -85,7 +85,7 @@ property of 3D compliance designs). The 12k picture is the narrower case.
 **Known limits found:** fully integrated H8 elements are 2–5 % too stiff in bending at 4–8
 voxels through a member, more for 1–2 voxel members — the reason Phase 4 exists.
 
-### 23:25 — Phase 2 done: a FORGE part becomes a design problem (≈ 25 min, box 1.5 h)
+### 23:07 — Phase 2 done: a FORGE part becomes a design problem (commit `928d8b6`; ≈ 12 min, box 1.5 h)
 
 New: `backend/forge/topopt/problem.py` (`problem_from_part`), `backend/tests/test_topopt_problem.py`
 (20 tests, 9 s). `fea._faces_info` gained two extra keys per cylinder (`origin`, `span`);
@@ -130,3 +130,34 @@ mass):**
 - *Bounding-box domain* (42k voxels, 100 iterations, 106 s): two tie struts grow from the upper
   bolt down to the shelf — compliance 2.18 N·mm against 33.8 for the part domain at the same
   mass (15× stiffer). This is the organic shape the feature is about.
+
+### 23:18 — Phase 3 done: density field → printable mesh (≈ 11 min, box 1.5 h) — stretch landed
+
+New: `backend/forge/topopt/reconstruct.py`, `backend/tests/test_topopt_reconstruct.py` (8 tests,
+8 s). `requirements.txt`: `scikit-image==0.26.0` (wheels checked with `pip download` for
+Python 3.12 on manylinux_2_28 x86-64 and aarch64 and macOS arm64, and installed here for 3.14).
+
+- Clean-up on voxels: keeps the pieces connected to **both** a support and a load (face
+  connectivity); islands are removed and reported (count, volume, whether they touched a
+  support or a load); enclosed voids are filled and reported.
+- Pad → 2× upsample → Gaussian blur → marching cubes → largest shell → Taubin (8 passes).
+- Checks returned with every mesh and tested: watertight + consistently oriented, one shell,
+  positive volume, volume within 3 % of the cleaned voxel volume, inside domain + 1 voxel,
+  ray-cast minimum wall. STL and 3MF writers; both read back identical in the tests.
+- **Stretch landed: bolt holes are re-cut exactly**, without a mesh boolean. The bore is filled,
+  the field blurred, and the exact cylinder removed from the *implicit* field (min with a
+  linear ramp in the distance from the axis, which marching cubes interpolates exactly);
+  vertices on the wall are then snapped to the radius. Test: on an Ø8 hole with 0.9 mm
+  voxels the wall is within 0.02 mm of the true cylinder (the plain voxel reconstruction
+  wanders > 5× more), and reconstructing an untouched solid part returns its B-rep volume
+  within 1 %. So the UI wording is "round bores are exact; other surfaces ± half a voxel".
+- Holes whose surrounding material the optimiser dropped are reported as `holes.lost`.
+
+**Bug found and fixed on the way:** bisecting the iso level by *counting cells* above it gave a
++19.7 % volume error on a plain bar (a blurred flat face has no sample near 0.5, so the count
+doesn't move while the surface does). The level is now bisected on the mesh volume itself;
+the same bar is within 0.2 %.
+
+Measured on the default bracket (60 % mass): part domain → 72k triangles, volume −0.57 %,
+min wall 1.01 mm, 1 island (the unconnected upper bolt ring, 155 mm³) and 1 of 4 holes lost,
+2.1 s; bbox domain → 33k triangles, volume +0.03 %, min wall 1.06 mm, 4 exact holes, 1.1 s.

@@ -379,3 +379,57 @@ The optimiser's own prediction of the deflection vs the independent FEA: −11.9
 
 Still to do from Phase 7: the UI screenshots (`frontend/shots/generative.spec.ts`); they wait
 for the machine to be free so the evidence timings stay honest.
+
+### 03:55 — Stretch list and a robustness sweep (≈ 1 h; commits `b312259` … `898fc3c`)
+
+All of Phases 0–8 were committed first. Then, in the brief's order:
+
+| # | Stretch | Status |
+|---|---|---|
+| 1 | FDM overhang constraint | **Done.** `topopt/amfilter.py` (Langelaar's AM filter) inside the optimisation, six print directions, UI option "Print without supports". |
+| 2 | Symmetry planes | **Done.** Half the part is optimised when the request is mirror-symmetric; otherwise refused with the reason. |
+| 3 | Stress-aware result check | **Done** (report only): target met or not, share of the surface above strength, hotspot marker, what to change. |
+| 4 | Load-case envelope in the UI | **Done** in a simple form: up to three extra cases on the same loaded faces; each verified; the governing one marked. |
+| 5 | MMA instead of OC | **Not done** (lowest value; the time went into the sweep below). |
+
+**Stretch 1 numbers** (`docs/evidence/generative/README.md`, "Designed for the printer"; the
+bounding-box bracket printed with its wall face on the bed, layers along +x, high resolution):
+
+| | No print rule | With the overhang rule |
+|---|---|---|
+| Solid voxels with nothing below them (kept regions excluded) | 87 of 10,559 | **0 of 10,482** |
+| Mesh area facing down within 40° of horizontal, off the bed | 180 mm² (3.5 %) | 113 mm² (2.2 %) |
+| Verified max deflection / stiffness vs original | 0.0545 mm / × 22.3 | 0.0573 mm / × 21.2 |
+| Verified safety factor (p99) | 21.73 | 21.54 |
+
+So the brief's "no generated face exceeds the overhang angle" holds **on the voxels**, exactly;
+on the smoothed mesh a small area (2.2 %) still faces down more steeply, most of it on the kept
+shells, which are exempt from the rule (79 kept voxels have nothing below them in both runs).
+That is stated in the UI note, the evidence README and `a.md`. The "no print rule" run
+reproduced the hero run to every digit, which also shows the pipeline is deterministic.
+Test: on an optimised cantilever, 102 of 824 solid voxels are unsupported without the rule and
+0 with it; the filter's gradient matches finite differences (< 1e-5).
+
+**Stretch 2 numbers:** solid beam, half model vs full model: compliance and deflection equal to
+0.2 %. Optimised beam (9k voxels): optimiser 9.9 s vs 21.1 s, mass 10.72 g both, verified
+deflection 0.0823 vs 0.0817 mm.
+
+**Robustness sweep (not in the brief; it found three real bugs).** A draft generative run on
+the default spec of all 12 templates, both design spaces, with the suggested supports:
+14 runs finished and verified, 10 were refused with a clear reason (8 × "the mass target is
+below what the keep shells weigh at this resolution", 2 × real threads), 0 crashed or hung.
+Fixed on the way:
+
+1. **A blind recess was taken for a bolt hole.** The default wheel's dished hub has a concave
+   cylindrical wall; it got a 55 mm "bolt clearance" column and its hub was cut away (caught
+   by the volume check: −12.8 %). Holes are now bores that are open past both ends, tested
+   next to the wall (the axis of a recess around a through bore is empty too).
+2. **Narrow loaded faces failed the 10 % area check at draft resolution** because marching cubes
+   bevels a face's outline by half a cell. The check now allows for that bevel.
+3. Refusals now say which mass target would work ("Raise the target above 71 % …"), and a note
+   warns when the voxels are coarse for the part's walls.
+
+Known and left: on thin-walled parts at coarse resolution (the enclosure) the optimiser can
+disconnect part of a loaded face, and verification then refuses the result with that reason.
+A box standing on its base comes out as a closed shell whose internal void is filled, so its
+mass ends above the target (reported in the result).

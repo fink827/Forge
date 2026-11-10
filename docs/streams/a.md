@@ -28,7 +28,7 @@ and it needs no API key.
    - *Part*: material is only removed from the part as it is.
    - *Box*: material may also grow anywhere in the part's bounding box. Bolt holes stay
      clear, with room for a bolt head. This is where the organic shapes come from.
-   - *Draft* 8k voxels, *Fast* 30k, *High* 120k (about ½ min, 1–2 min and 3–5 min on an M1).
+   - *Draft* 8k voxels (the default), *Fast* 30k, *High* 120k: about ½ min, 1½ min and 3–5 min on an M1.
    - *Add a load case* (optional, up to three more): another force on the same faces that the
      part must also carry on its own, for example a sideways knock. The optimiser designs for
      all cases together; each is verified and the result lists them, marking the one that governs.

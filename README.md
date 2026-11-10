@@ -278,11 +278,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 384 backend tests (~9 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 391 backend tests (~10 min; the optimiser tests run real FEA and topology-optimisation loops)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 15 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 16 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;
@@ -298,9 +298,9 @@ its measured wall, the pulley and bearing housing (including hardware in the in-
 thumbnails that follow the head version, a threaded bolt from plain language (thread
 feature highlight, ISO 6410 drawing note), FEA from the tab and from a chat question (results,
 legend, equilibrium, invalidation on edit), sizing from a chat request (new version, run
-table), a belt drive's motion at the right ratio, the whole guided demo, and a generative-design
-run (live iterations, a verified result, the generated shape read back from WebGL pixels, and a
-real STL download).
+table), a belt drive's motion at the right ratio, the whole guided demo, and two generative-design
+runs (live iterations, a verified result, the generated shape read back from WebGL pixels, a real
+STL download; mirror symmetry, a second load case and the refusal of an asymmetric request).
 
 The suite covers:
 

@@ -51,7 +51,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 384 pytest tests (≈9 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 391 pytest tests (≈10 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -59,7 +59,7 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 15 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 16 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).
@@ -90,7 +90,13 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   then a labelled voxel fallback), supports and loads mapped by geometry, then
   `fea._analyse_mesh`, the solver core that `fea.run_fea` also calls.
 - `pipeline.py`: `run(spec, setup, options, on_event, cancel)` chains the four and emits the
-  stream's events. `benchmarks.py`: cantilever and MBB test problems.
+  stream's events; `stress_check` reads the verification (report only). `benchmarks.py`:
+  cantilever and MBB test problems.
+- Options beyond the basics: `amfilter.py` (print direction: Langelaar's overhang filter inside
+  the optimisation), mirror symmetry (`problem.half_problem`: half the part is solved), several
+  load cases (`setup.load_cases`; each verified, the worst is the headline).
+- `_gmsh_worker.py`: gmsh runs in a child process with a time limit (it can hang on some
+  surfaces and can't be interrupted in-process).
 - API: `routes/generative.py`. `POST /api/generative/stream` (NDJSON) and
   `GET /api/generative/{job}/export.stl|3mf` (finished meshes live in the API process's memory,
   last 16 jobs). Worker job kind `generative`; `CadPool.stream(..., cancellable=True)`.
@@ -98,11 +104,13 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   `lib/store/generative.ts`, `lib/types/generative.ts`). Supports and loads are shared with the
   FEA mode (`SupportsAndLoad` in `Simulate.tsx`). The viewport draws the live shape, the
   result, the original as a ghost and the verification stress map (`GenerativeMesh`).
-- Tests: `tests/test_topopt*.py`, `tests/test_generative_api.py`, `frontend/e2e/generative.spec.ts`.
+- Tests: `tests/test_topopt*.py` (solver, problem, reconstruct, verify, overhang, symmetry),
+  `tests/test_generative_api.py`, `frontend/e2e/generative.spec.ts`.
   Evidence: `backend/scripts/topopt_bench.py`, `backend/scripts/generative_evidence.py` →
   `docs/evidence/generative/`.
-- Gotchas: gmsh hangs if a re-parametrised STL surface is meshed twice in one session (one
-  session per attempt); two R3F meshes that swap in one slot need distinct `key`s or the
+- Gotchas: gmsh hangs if a re-parametrised STL surface is meshed twice in one session, and its
+  surface classification never returns on some meshes (a plate with nine holes) — hence the
+  child process, one attempt per session, and the coarse-cell fallback in `verify.py`; two R3F meshes that swap in one slot need distinct `key`s or the
   second inherits the first's compiled material; scikit-image is a new dependency.
 
 ## Hard constraints from the user

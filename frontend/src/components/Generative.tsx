@@ -7,13 +7,14 @@ import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
 import SimulatePanel, { SupportsAndLoad } from "./Simulate";
 
-// Whole-run times (optimise + mesh + verify) measured on an Apple M1, see docs/evidence/generative:
-// draft 33 s (bracket, part); fast 71 s (plate) and about 90 s for the bracket growing into its box;
-// high 176 s (bracket, part) to 316 s (plate). Growing into the box takes longer than carving the
-// part. They scale with the part and the machine: rough guides only.
+// Whole-run times (optimise + mesh + verify) measured on an idle Apple M1 with the default
+// bracket: draft 33 s; fast 81 s carving the part and 92 s growing into the box (71 s for the
+// plate); high 176 s to 316 s (docs/evidence/generative). They scale with the part and the
+// machine: rough guides only. Draft is the default because it is the one that answers in under
+// a minute.
 const RES: { id: GenResolution; label: string; voxels: string; time: string }[] = [
   { id: "draft", label: "Draft", voxels: "8k voxels", time: "≈ ½ min" },
-  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1–2 min" },
+  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1½ min" },
   { id: "high", label: "High", voxels: "120k voxels", time: "≈ 3–5 min" },
 ];
 const CASE_DIRS: { label: string; v: LoadDir }[] = [

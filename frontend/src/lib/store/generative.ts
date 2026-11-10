@@ -39,7 +39,7 @@ export interface GenState {
   resultKey: string | null;
 }
 export const GEN0: GenState = {
-  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part", printDir: null, symmetry: null, extraCases: [],
+  open: false, targetPct: 60, minMember: 2, resolution: "draft", domain: "part", printDir: null, symmetry: null, extraCases: [],
   running: false, phase: null, hash: null, problem: null, iters: [], shape: null, result: null, error: null,
   show: "generated", stress: false, exporting: null, exportNote: null, resultKey: null,
 };

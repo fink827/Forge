@@ -70,7 +70,28 @@ over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/ex
 | Verified mass | mesh volume × density, exactly |
 | Run time on an Apple M1 (`docs/evidence/generative/benchmarks.json`) | optimiser alone: 12k voxels 22 s, 64k voxels 129 s |
 
-<!-- HERO-NUMBERS -->
+#### Hero demos (high resolution, fine verification mesh; `docs/evidence/generative/`)
+
+All numbers are from `docs/evidence/generative/results.json` (written by
+`backend/scripts/generative_evidence.py`, commit `1311bce`). "Verified" means the
+independent P2-tet FEA of the generated mesh, next to the same FEA of the original part.
+
+| Demo | Mass | Verified safety factor (p99) | Verified max deflection | Stiffness | Run |
+|---|---|---|---|---|---|
+| L-bracket, 5 kg on the shelf, bounding box | 11.08 → 6.65 g (−40.0 %) | 5.34 → 21.73 | 1.215 → 0.05453 mm | × 22.3 | 98,838 voxels, 260 s |
+| Same, material removed from the part only | 11.08 → 6.42 g (−42.0 %) | 5.34 → 3.77 | 1.215 → 1.405 mm | × 0.864 | 71,680 voxels, 176 s |
+| L-bracket, 5 kg on the tip, bounding box | 11.08 → 6.65 g (−39.9 %) | 2.93 → 15.20 | 2.551 → 0.0808 mm | × 31.6 | 98,838 voxels, 256 s |
+| NEMA 17 motor-mount plate | 26.73 → 13.36 g (−50.0 %) | 144.40 → 114.59 | 0.003317 → 0.004503 mm | × 0.737 | 127,764 voxels, 316 s |
+
+- MBB beam (solver validation, 96,000 voxels): 100 iterations in 154 s; compliance
+  0.061 × the same material spread uniformly.
+- The optimiser's own prediction of the deflection against the independent FEA: -11.9 % (bracket, box),
+  -2.2 % (bracket, part), -9.6 % (tip load), -0.3 % (plate).
+- The honest cases are in the table too: removing material from the bracket *as it is* saves 42 % of the
+  mass but costs strength (safety factor 5.34 → 3.77) and stiffness (× 0.86); the big
+  gains come from letting the shape grow into the bounding box. The plate trades 50 % of its mass for
+  26 % of its stiffness.
+- A physical test is planned, not done: `docs/evidence/generative/print-test-plan.md`.
 
 ## Known limits
 

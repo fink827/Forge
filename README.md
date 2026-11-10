@@ -28,6 +28,7 @@ CadQuery/OpenCascade.
                                                    ├─ analysis (mass props, ray-cast walls, overhangs)
                                                    ├─ HLR drawings (front/top/right/iso, dimensioned)
                                                    ├─ FEA: gmsh tets → P2 elements → AMG-CG solve
+                                                   ├─ generative design: voxel SIMP → marching cubes → gmsh tets → the same FEA
                                                    └─ STEP / STL / 3MF export → re-import & verify
 ```
 
@@ -277,11 +278,11 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 298 backend tests (~7 min; the optimiser tests run real FEA loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 384 backend tests (~9 min; the optimiser tests run real FEA and topology-optimisation loops)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 14 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 15 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;
@@ -297,7 +298,9 @@ its measured wall, the pulley and bearing housing (including hardware in the in-
 thumbnails that follow the head version, a threaded bolt from plain language (thread
 feature highlight, ISO 6410 drawing note), FEA from the tab and from a chat question (results,
 legend, equilibrium, invalidation on edit), sizing from a chat request (new version, run
-table), a belt drive's motion at the right ratio, and the whole guided demo.
+table), a belt drive's motion at the right ratio, the whole guided demo, and a generative-design
+run (live iterations, a verified result, the generated shape read back from WebGL pixels, and a
+real STL download).
 
 The suite covers:
 
@@ -340,6 +343,11 @@ The suite covers:
   question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
   assemblies; dimensioned drawings; a guided 60-second demo.
 - Load-driven sizing (strength and optional stiffness), physical FEA presets, FEA in the PDF.
+- **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
+  target; a 3D topology optimiser carves the part while you watch, the result becomes a
+  watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the
+  default bracket: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7 (`docs/evidence/generative/`). A deterministic
+  optimiser, not AI; details and limits in `docs/streams/a.md`.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.
 - Direct parameter editing (mm/in display), material selection, feature tree.

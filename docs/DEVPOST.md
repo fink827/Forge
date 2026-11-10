@@ -59,6 +59,11 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   supports and one load case (a face load plus optional self-weight); it says so on every
   result, flags large deflections and singular peak stresses, and notes that FDM prints are
   weaker across layers.
+- <!-- draft from overnight run; verify numbers -->
+  **Generative design limits:** it maximises stiffness for a mass target and does not constrain
+  stress, so the verified safety factor is reported and can go down; supports are ideal; the
+  output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
+  orientation is only considered when a print direction is set. No physical test has been done yet.
 - **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
   verifiable standard data was available); smooth-loft shells don't have uniform walls; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
@@ -124,6 +129,16 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
   new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
   sizes for stiffness when asked ("…and deflect less than 1 mm").
+- <!-- draft from overnight run; verify numbers -->
+  **Generative design, checked by a second solver.** Pick the faces that are bolted down and the
+  faces that carry the load, set a mass target and press Generate. A 3D topology optimiser
+  carves the part into the stiffest shape that fits the target, and you watch the material
+  dissolve iteration by iteration. FORGE turns the result into a watertight, printable mesh and
+  then re-meshes it and runs its separate, validated FEA on it, next to the original part
+  under the same load. On the default L-bracket holding 5 kg: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7.
+  When only removing material from the existing shape, the same request saves 42 % of the mass
+  but the safety factor drops from 5.3 to 3.8, and FORGE says so. This is a
+  deterministic optimiser and solver; there is no AI in it.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
 - A one-click **guided demo** drives the real app end to end in under a minute.
@@ -148,7 +163,15 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **FEA:** gmsh tetrahedral mesh of the B-rep, 10-node quadratic elements assembled with
   vectorised NumPy, scikit-fem bases, and an algebraic-multigrid (pyamg) preconditioned
   conjugate-gradient solve.
-- **Tests:** 298 backend tests and 14 real-browser Playwright tests. They include the full demo
+- <!-- draft from overnight run; verify numbers -->
+  **Generative design:** density-based topology optimisation (SIMP) on a voxel grid, written
+  for this project: 8-node hexahedra, density filter, Heaviside projection, optimality-criteria
+  update, and conjugate gradients preconditioned by a geometric multigrid whose coarse
+  operators are rebuilt exactly for every density field (96,000 voxels in 154 s on a laptop).
+  Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
+  original part and bolt holes are cut back exactly in the implicit field, with no mesh
+  booleans. gmsh re-meshes the result for the verification FEA.
+- **Tests:** 384 backend tests and 15 real-browser Playwright tests <!-- draft from overnight run; verify numbers -->. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser
@@ -180,6 +203,18 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - Strength isn't enough: the first optimised bracket passed its safety factor but deflected
   9 mm. FORGE now flags large deflections and can size for stiffness, which makes the same
   bracket thicker rather than thinner — an honest result we kept in the demo.
+- <!-- draft from overnight run; verify numbers -->
+  Topology optimisation in seconds: the textbook solver (algebraic multigrid) took 147 s for
+  12,000 voxels because its set-up had to be redone every iteration. A geometric multigrid that
+  builds each coarse matrix from its eight child voxels took the same problem to 22 s with an
+  identical answer.
+- <!-- draft from overnight run; verify numbers -->
+  An optimiser can't be trusted to grade itself. Every generated part is re-meshed and checked
+  by the FEA that was validated before this feature existed; the two agree within
+  12 % on deflection across the demos, and the result shows both numbers.
+- <!-- draft from overnight run; verify numbers -->
+  The mesher (gmsh) never returned on a plate with nine holes and can't be interrupted, so it
+  now runs in a child process with a time limit, with a second route to a verification mesh.
 - [Your own challenges]
 
 ## Accomplishments that we're proud of
@@ -197,13 +232,13 @@ lofts, multiple FEA load cases and bolted/contact supports, kinematic joints bey
 and real user accounts.
 
 ## Built with
-python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · pydantic · anthropic-claude · numpy · reportlab ·
+python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · scikit-image · pydantic · anthropic-claude · numpy · reportlab ·
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
 
 ## Credits and licences
 Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
 OCP / OpenCascade (Apache-2.0 bindings; OCCT LGPL-2.1 with exception), gmsh (GPL-2.0+),
-scikit-fem (BSD-3), pyamg (MIT), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
+scikit-fem (BSD-3), pyamg (MIT), scikit-image (BSD-3), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
 React, three.js, React Three Fiber, Zustand, Tailwind CSS (all MIT). The GT2 groove profile uses
 the community-measured dimensions published with droftarts' parametric pulley generator
 (credited in `backend/forge/templates/pulley.py`). ISO thread and bearing dimensions come from
@@ -229,6 +264,9 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
 16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
 17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.4 mm, −38 % mass), with every FEA run listed.
+18. <!-- draft from overnight run; verify numbers --> `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
+19. <!-- draft from overnight run; verify numbers --> `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
+20. <!-- draft from overnight run; verify numbers --> `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
 
 ## Try it
 - Code: [GitHub link]

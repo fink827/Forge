@@ -51,7 +51,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 298 pytest tests (≈7 min; optimiser tests run real FEA loops).
+- `backend/tests/`: 384 pytest tests (≈9 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -59,7 +59,7 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 14 Playwright tests in `core`, `parts` and `fea` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 15 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).

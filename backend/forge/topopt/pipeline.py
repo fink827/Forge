@@ -35,7 +35,8 @@ LIMITS = [
     "The result is a triangle mesh, not B-rep: STL and 3MF only, no STEP, and it can't be edited by parameters.",
     "Surfaces shared with the original part and its round bores are exact; new free-form surfaces follow the "
     "voxels to about half a voxel.",
-    "Print orientation, supports and layer direction are not considered. FDM parts are weaker across layers.",
+    "Print orientation is only considered if you set a print direction (the 45° overhang rule on the voxel "
+    "grid; kept regions are exempt). Layer direction is never modelled: FDM parts are weaker across layers.",
     "Supports are ideal (fully fixed faces): a bolt hole the load doesn't need may be dropped, and is then reported.",
 ]
 
@@ -176,15 +177,18 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     times["optimise"] = time.perf_counter() - t
     check()
 
+    # How well the result obeys the print rule, counted on the voxels. `overhang_report` measures
+    # a direction without enforcing it (for with/without comparisons).
     overhang = None
-    if p.overhang:  # how well the result obeys the print rule, counted on the voxels
+    print_dir = p.overhang or options.get("overhang_report")
+    if print_dir:
         from . import amfilter
 
         solid_v = opt["density"] > 0.5
         kept = p.solid if p.solid is not None else np.zeros(p.shape, bool)
-        overhang = {"direction": p.overhang, "solid_voxels": int(solid_v.sum()),
-                    "unsupported_voxels": int(amfilter.unsupported(solid_v, p.overhang, exempt=kept).sum()),
-                    "unsupported_kept_voxels": int((amfilter.unsupported(solid_v, p.overhang) & kept).sum())}
+        overhang = {"direction": print_dir, "enforced": bool(p.overhang), "solid_voxels": int(solid_v.sum()),
+                    "unsupported_voxels": int(amfilter.unsupported(solid_v, print_dir, exempt=kept).sum()),
+                    "unsupported_kept_voxels": int((amfilter.unsupported(solid_v, print_dir) & kept).sum())}
 
     # ---- 3. density field → mesh
     emit({"type": "phase", "phase": "reconstruct"})
@@ -234,7 +238,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
           "seconds": round(times["verify"], 2)})
 
     if overhang is not None:
-        overhang.update(mesh_overhang(mesh["P"], mesh["I"], p.overhang))
+        overhang.update(mesh_overhang(mesh["P"], mesh["I"], print_dir))
+    if overhang is not None and overhang["enforced"]:
         if overhang["unsupported_voxels"] == 0:
             notes.append(f"Designed to print along {p.overhang} without supports: every solid voxel of the optimised "
                          "design rests on material in the layer below (the 45° rule on the voxel grid).")

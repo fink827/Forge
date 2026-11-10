@@ -149,11 +149,23 @@ def demo_plate():
     return s, setup, {"target": {"mass_fraction": 0.5}, "domain": "part", "min_member_mm": 2.0}, desc
 
 
+def demo_print(enforce: bool):
+    """The bounding-box bracket again, printed with its wall face on the bed (layers stack along +x):
+    once with the overhang rule in the optimisation, once only measured against it."""
+    s, setup, options, desc = demo_bracket("bbox")
+    options = {**options, **({"overhang": "+x"} if enforce else {"overhang_report": "+x"})}
+    desc += (" Print direction +x (the wall face on the bed): "
+             + ("the 45° overhang rule is part of the optimisation." if enforce else "measured only, not enforced."))
+    return s, setup, options, desc
+
+
 PART_DEMOS = {
     "bracket_box": ("L-bracket, free to grow in its bounding box", lambda: demo_bracket("bbox"), (22, -58)),
     "bracket_part": ("L-bracket, material removed from the part only", lambda: demo_bracket("part"), (22, -58)),
     "bracket_tip": ("L-bracket, load on the tip, bounding box", lambda: demo_bracket("bbox", "tip"), (22, -58)),
     "plate": ("NEMA 17 motor-mount plate", demo_plate, (52, -64)),
+    "print_free": ("L-bracket in its bounding box, no print rule (overhangs measured along +x)", lambda: demo_print(False), (22, -58)),
+    "print_ready": ("L-bracket in its bounding box, designed to print along +x without supports", lambda: demo_print(True), (22, -58)),
 }
 
 
@@ -186,8 +198,10 @@ def run_part(name: str, resolution: str, verify_quality: str) -> dict:
             fh.write(stl_bytes(P, I, f"FORGE generative mesh (not B-rep): {spec['name']}"))
     out = {k: r[k] for k in ("problem", "material", "optimisation", "prediction", "checks", "report", "mass", "notes", "timing_s")}
     out["verification"] = {k: v[k] for k in v if k != "surface"}
+    out["overhang"] = r.get("overhang")
     out.update(title=title, description=desc, spec=spec, setup=setup,
-               options={k: options[k] for k in ("target", "domain", "min_member_mm", "resolution", "verify_quality")},
+               options={k: options[k] for k in ("target", "domain", "min_member_mm", "resolution", "verify_quality",
+                                                 "overhang", "overhang_report") if k in options},
                triangles=r["mesh"]["triangle_count"], wall_seconds=round(seconds, 1),
                files=[f"{name}.png", f"{name}.3mf"] + ([f"{name}.stl"] if name.startswith("bracket") else []))
     return out
@@ -288,6 +302,29 @@ def readme(doc: dict) -> str:
               f"= {r['timing_s']['total']:.0f} s."]
         L += [f"- Note: {n}" for n in r["notes"] + [n for n in v["notes"] if "covers" in n]]
         L += ["", "Files: " + ", ".join(f"`{f}`" for f in r["files"]), ""]
+    if "print_free" in runs and "print_ready" in runs:
+        a, b = runs["print_free"], runs["print_ready"]
+        oa, ob = a["overhang"], b["overhang"]
+        va, vb = a["verification"], b["verification"]
+        L += ["## Designed for the printer: the overhang rule", "",
+              "The same bracket and load as above (bounding-box design space, 60 % mass), printed with its wall face on "
+              "the bed so the layers stack along +x. Left: no print rule, overhangs only measured. Right: the 45° overhang "
+              "rule (Langelaar's additive-manufacturing filter) is part of the optimisation, so every voxel has to rest on "
+              "material in the layer below. The material kept around supports, loads and holes is exempt from the rule.", "",
+              "| No print rule | With the overhang rule |", "|---|---|",
+              "| ![no print rule](print_free.png) | ![with the overhang rule](print_ready.png) |", "",
+              "| | No print rule | With the overhang rule |", "|---|---|---|",
+              f"| Solid voxels with nothing below them (kept regions excluded) | {oa['unsupported_voxels']:,} of {oa['solid_voxels']:,} | **{ob['unsupported_voxels']:,} of {ob['solid_voxels']:,}** |",
+              f"| Kept (exempt) voxels with nothing below them | {oa['unsupported_kept_voxels']:,} | {ob['unsupported_kept_voxels']:,} |",
+              f"| Mesh area facing down within {ob['limit_deg']:.0f}° of horizontal, off the bed | {oa['overhang_area_mm2']:.0f} mm² ({100 * oa['overhang_area_mm2'] / oa['surface_area_mm2']:.1f} % of the surface) | **{ob['overhang_area_mm2']:.0f} mm² ({100 * ob['overhang_area_mm2'] / ob['surface_area_mm2']:.1f} %)** |",
+              f"| Bed contact | {oa['plate_contact_mm2']:.0f} mm² | {ob['plate_contact_mm2']:.0f} mm² |",
+              f"| Mass | {a['mass']['generated_g']:.2f} g | {b['mass']['generated_g']:.2f} g |",
+              f"| Verified max deflection | {va['results']['max_displacement_mm']:.4g} mm | {vb['results']['max_displacement_mm']:.4g} mm |",
+              f"| Verified safety factor (p99) | {va['results']['safety_factor_p99']:.2f} | {vb['results']['safety_factor_p99']:.2f} |",
+              f"| Stiffness vs the original part | × {va['comparison']['stiffness_ratio']:.3g} | × {vb['comparison']['stiffness_ratio']:.3g} |",
+              f"| Optimiser run | {a['timing_s']['optimise']:.0f} s | {b['timing_s']['optimise']:.0f} s |", "",
+              "The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported "
+              "surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.", ""]
     mc = doc["machine"]
     L += ["## Solver benchmarks", "",
           "`benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: "
@@ -411,7 +448,7 @@ def main() -> None:
     if args.docs_only:
         write_docs(doc)
         return
-    for name in args.only or ["mbb", *PART_DEMOS]:
+    for name in args.only or ["mbb", "bracket_box", "bracket_part", "bracket_tip", "plate"]:
         t = time.perf_counter()
         doc["runs"][name] = run_mbb(args.resolution) if name == "mbb" else run_part(name, args.resolution, args.verify)
         print(f"{name}: done in {time.perf_counter() - t:.0f} s", flush=True)

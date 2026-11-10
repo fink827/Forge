@@ -7,7 +7,7 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
 the one above it, so merging the last one brings everything, and merging them in this order
-is always a fast-forward. The first eight were pushed on 2026-11-10; the last two have not been.
+is always a fast-forward. All ten were pushed to GitHub on 2026-11-10.
 
 | Order | Branch | Task | What it adds |
 |---|---|---|---|

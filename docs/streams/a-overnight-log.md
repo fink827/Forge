@@ -321,3 +321,61 @@ only, no STEP…".
 
 Timings on this M1, default bracket, part domain, through the pipeline: Draft 33 s
 (optimise 12 s, mesh 1 s, verify 18 s). Fast and High are measured in Phase 7.
+
+### 02:56 — Phases 7 and 8 done: hero demos, evidence, docs (≈ 1 h 25 min together; boxes 1.5 h + 45 min)
+
+Commits `35bb954`, `1311bce`, `0120f10` (evidence), `1b70106` (docs).
+
+New: `backend/scripts/generative_evidence.py` → `docs/evidence/generative/` (`results.json`,
+`README.md`, `print-test-plan.md`, a PNG and a 3MF per demo, STL for the brackets),
+`backend/forge/topopt/_gmsh_worker.py`, `backend/forge/topopt/amfilter.py` (stretch 1, see below).
+
+**Hero numbers** (high resolution, fine verification mesh, commit `1311bce`; all from
+`results.json`, "verified" = the independent P2-tet FEA):
+
+| Demo | Mass | Verified SF (p99) | Verified deflection | Stiffness | Voxels, total time |
+|---|---|---|---|---|---|
+| MBB beam (validation) | 30 % volume | — | — | compliance 0.061 × uniform | 96,000; 154 s |
+| L-bracket, 5 kg on the shelf, **bounding box** | 11.08 → 6.65 g (−40.0 %) | 5.34 → **21.73** | 1.215 → 0.0545 mm | **× 22.3** | 98,838; 260 s |
+| Same, removing from the part only | 11.08 → 6.42 g (−42.0 %) | 5.34 → 3.77 | 1.215 → 1.405 mm | × 0.86 | 71,680; 176 s |
+| L-bracket, 5 kg on the tip, bounding box | 11.08 → 6.65 g (−39.9 %) | 2.93 → 15.20 | 2.551 → 0.0808 mm | × 31.6 | 98,838; 256 s |
+| NEMA 17 plate, 60 N side load + motor weight | 26.73 → 13.36 g (−50.0 %) | 144.4 → 114.6 | 0.00332 → 0.00450 mm | × 0.74 | 127,764; 316 s |
+
+The optimiser's own prediction of the deflection vs the independent FEA: −11.9 %, −2.2 %,
+−9.6 %, −0.3 % (the same order as the part rows).
+
+**Decisions:**
+
+1. **"5 kg at the tip"** (brief) is ambiguous for this bracket. The hero is the one-click
+   set-up a user gets from Suggest (5 kg on the whole shelf); a second demo applies the load to
+   the shelf's end face, the literal tip. Both are in the evidence.
+2. **Both design spaces are shown, including the unflattering one.** Carving the bracket as it
+   is saves 42 % but lowers the safety factor (5.34 → 3.77) and loses one bolt hole; growing
+   into the bounding box is 22× stiffer. That contrast is the honest story.
+3. The print-test plan's prediction table is computed by the evidence script from
+   `results.json`, not typed. It leaves the measured columns blank.
+4. Phase 8: draft paragraphs in `DEVPOST.md` are each marked
+   `<!-- draft from overnight run; verify numbers -->`. `SUBMISSION_CHECKLIST.md` still says
+   "298 backend + 14 browser tests" — not touched (see "Needs a human").
+
+**Bugs found by the demos (all fixed, with tests):**
+
+1. **gmsh never returned on the plate** (surface classification for re-parametrisation, nine
+   holes) and can't be interrupted in-process — even `SIGTERM` didn't stop it; a stuck run sat
+   at 100 % CPU for 25 minutes until `kill -9`. gmsh now runs in a child process
+   (`_gmsh_worker.py`) with a 25 s limit per attempt. If re-meshing fails or times out, the
+   same design is meshed on coarser cells (marching cubes with the same exact surfaces) and
+   those triangles bound the tet mesh; the result names which route was used.
+2. **Face mapping picked up neighbours.** A fillet next to the 104 mm² tip face added 11 % to
+   its mapped area, so verification refused the tip demo. Each boundary triangle is now
+   assigned to its *nearest* original face, using fine samples whose spacing no longer depends
+   on the voxel size. The evidence was re-run from scratch after each mapping change (three
+   full runs); the numbers above are from the last, on a clean tree.
+3. The MBB mirror symmetry at 96k voxels is 1.6e-3 with the iterative solver (the 1e-3 gate
+   is tested at a smaller size, where it is 2.2e-5). Reported as measured.
+
+**Timings on this M1 (whole run through the pipeline):** Draft 33 s; Fast about 70 s (plate
+71 s); High 176–316 s. The UI labels say "≈ ½ min / ≈ 1 min / ≈ 3–5 min".
+
+Still to do from Phase 7: the UI screenshots (`frontend/shots/generative.spec.ts`); they wait
+for the machine to be free so the evidence timings stay honest.

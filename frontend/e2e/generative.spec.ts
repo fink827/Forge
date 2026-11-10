@@ -65,3 +65,36 @@ test("generative design: optimise a bracket live, verified result, STL download"
   expect(bytes.readUInt32LE(80) * 50 + 84).toBe(bytes.length);  // binary STL: header + 50 bytes per triangle
   await expect(page.getByTestId("gen-export-note")).toContainText(/watertight\. Triangle mesh, not B-rep/);
 });
+
+test("generative design: mirror symmetry and a second load case; an asymmetric request is refused", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByTestId("fea-mode-generate").click();
+  const panel = page.getByTestId("gen-panel");
+  await panel.getByRole("button", { name: "Suggest" }).click();
+  await page.getByTestId("gen-res-draft").click();
+  await page.getByTestId("gen-symmetry").selectOption("y");  // the bracket is symmetric across its width
+  await page.getByTestId("gen-add-case").click();  // default: half the force, sideways (+Y)
+
+  // a sideways load is not a mirror image of itself across that plane: refused, with the reason
+  await page.getByTestId("gen-run").click();
+  await expect(page.getByTestId("gen-error")).toContainText("the load is not symmetric", { timeout: 30_000 });
+
+  // a pull along −X is symmetric: the run solves half the part and verifies both load cases
+  await page.getByLabel("Load case 2 direction").selectOption({ label: "−X" });
+  await page.getByTestId("gen-run").click();
+  await expect(page.getByTestId("gen-live")).toContainText("solving half (mirror across Y)", { timeout: 30_000 });
+  await expect(page.getByTestId("gen-result")).toBeVisible({ timeout: 120_000 });
+  const rows = page.getByTestId("gen-case-table").locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("50 N −Z (down)");
+  await expect(rows.nth(1)).toContainText("25 N −X");
+  await expect(page.getByTestId("gen-case-table").getByText("governs")).toHaveCount(1);
+  await expect(page.getByTestId("gen-checks")).toContainText("watertight · 1 shell");
+  // changing the set-up marks the result as out of date
+  await page.getByTestId("gen-print-dir").selectOption("+x");
+  await expect(page.getByTestId("gen-outdated")).toBeVisible();
+});

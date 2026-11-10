@@ -53,6 +53,14 @@ class KeepOut(BaseModel):
     radius: float | None = Field(default=None, gt=0, le=1e4)
 
 
+class ExtraCase(BaseModel):
+    """Another load the same part must also carry, on its own (not at the same time as the
+    first): the optimiser minimises the sum of the cases' compliances, and each is verified."""
+    force_n: float = Field(ge=-1e7, le=1e7)
+    direction: list[float] | str = "normal"
+    faces: list[int] | None = Field(default=None, max_length=64)  # default: the first load's faces
+
+
 class GenerativeRequest(BaseModel):
     spec: dict[str, Any]
     component: str | None = Field(default=None, max_length=120)
@@ -70,6 +78,7 @@ class GenerativeRequest(BaseModel):
     overhang: Literal["+x", "-x", "+y", "-y", "+z", "-z"] | None = None
     # mirror symmetry about the part's x, y or z mid-plane: only half is optimised
     symmetry: Literal["x", "y", "z"] | None = None
+    extra_cases: list[ExtraCase] = Field(default_factory=list, max_length=3)
     # explicit overrides, mainly for quick previews and tests
     voxels: int | None = Field(default=None, ge=500, le=200_000)
     max_iter: int | None = Field(default=None, ge=5, le=300)
@@ -128,6 +137,19 @@ def _setup(req: GenerativeRequest) -> tuple[dict, dict]:
                 (ko.type == "cylinder" and (ko.p0 is None or ko.p1 is None or ko.radius is None)):
             raise HTTPException(422, "A keep-out box needs min and max; a cylinder needs p0, p1 and radius.")
     setup = {"component": req.component, "fixtures": req.fixtures, "loads": [ld.model_dump() for ld in live]}
+    if req.extra_cases:
+        main_faces = sorted({f for ld in live for f in ld.faces})
+        cases = [{"loads": setup["loads"], "weight": 1.0}]
+        for ec in req.extra_cases:
+            if (ec.direction != "normal") if isinstance(ec.direction, str) else len(ec.direction) != 3:
+                raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
+            faces = ec.faces or main_faces
+            if ec.force_n == 0 or not faces:
+                raise DesignError("Every extra load case needs a force.")
+            if set(faces) & set(req.fixtures):
+                raise DesignError("A face can't be both fixed and loaded.")
+            cases.append({"loads": [{"faces": faces, "force_n": ec.force_n, "direction": ec.direction}], "weight": 1.0})
+        setup["load_cases"] = cases
     target = {"mass_g": req.target_mass_g} if req.target_mass_g is not None else \
         {"mass_fraction": req.target_fraction if req.target_fraction is not None else 0.5}
     options = {"target": target, "min_member_mm": req.min_member_mm, "resolution": req.resolution,

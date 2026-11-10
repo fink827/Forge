@@ -276,7 +276,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     try:
         # a draft gets a coarse check unless asked otherwise
         quality = options.get("verify_quality") or ("coarse" if options.get("resolution") == "draft" else "normal")
-        ver = verify(pp, mesh, quality=quality,
+        ver = verify(pp, mesh, quality=quality, case=None,  # every load case; the worst one is the headline
                      coarse_mesh=lambda k: reconstruct(p, opt["density"], pp.holes, pp.boundary(1), upsample=1,
                                                        coarsen=k, wall_samples=50))
     except MeshingFailed as e:
@@ -294,6 +294,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
                              "deflection_ratio": r["max_displacement_mm"] / o["max_displacement_mm"],
                              "stress_ratio_p99": r["p99_von_mises_mpa"] / o["p99_von_mises_mpa"]}
         ver["fallback_reason"] = str(e)
+        if len(cases) > 1:
+            ver["notes"].append(f"Only the first of the {len(cases)} load cases was checked this way.")
     times["verify"] = time.perf_counter() - t
     ver["stress_check"], stress_notes = stress_check(ver, pp.filter_radius_mm)
     notes += stress_notes

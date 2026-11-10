@@ -1,8 +1,8 @@
 "use client";
 import clsx from "clsx";
-import { Activity, AlertTriangle, Box, CheckCircle2, Download, Hexagon, Loader2, ShieldCheck, Square, Wand2 } from "lucide-react";
+import { Activity, AlertTriangle, Box, CheckCircle2, Download, Hexagon, Loader2, Plus, ShieldCheck, Square, Wand2, X } from "lucide-react";
 import { genActive, genKey, useForge } from "@/lib/store";
-import type { GenIter, GenPhase, GenPrintDir, GenResolution } from "@/lib/types";
+import type { GenIter, GenPhase, GenPrintDir, GenResolution, LoadDir } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
 import SimulatePanel, { SupportsAndLoad } from "./Simulate";
@@ -16,6 +16,12 @@ const RES: { id: GenResolution; label: string; voxels: string; time: string }[] 
   { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1–2 min" },
   { id: "high", label: "High", voxels: "120k voxels", time: "≈ 3–5 min" },
 ];
+const CASE_DIRS: { label: string; v: LoadDir }[] = [
+  { label: "push into face", v: "normal" }, { label: "−Z (down)", v: [0, 0, -1] }, { label: "+Z (up)", v: [0, 0, 1] },
+  { label: "+X", v: [1, 0, 0] }, { label: "−X", v: [-1, 0, 0] }, { label: "+Y", v: [0, 1, 0] }, { label: "−Y", v: [0, -1, 0] },
+];
+const dirKey = (d: LoadDir) => (d === "normal" ? "normal" : d.join(","));
+const dirLabel = (d: LoadDir) => CASE_DIRS.find((c) => dirKey(c.v) === dirKey(d))?.label ?? dirKey(d);
 const PRINT_DIRS: { v: GenPrintDir; label: string }[] = [
   { v: "+z", label: "building up +Z" }, { v: "-z", label: "building along −Z" },
   { v: "+x", label: "building along +X" }, { v: "-x", label: "building along −X" },
@@ -157,6 +163,33 @@ export default function GenerativePanel() {
 
       <SupportsAndLoad />
 
+      <div className="mt-2" data-testid="gen-cases">
+        {gen.extraCases.map((c, k) => (
+          <div key={k} className="mt-1 flex items-center gap-1.5 text-[10.5px] text-slate-500">
+            <span className="w-16 shrink-0">Also, alone:</span>
+            <input type="number" value={c.force_n} min={0} step={10} disabled={running} aria-label={`Load case ${k + 2} force in newtons`}
+              onChange={(e) => setGen({ extraCases: gen.extraCases.map((x, i) => (i === k ? { ...x, force_n: Number(e.target.value) } : x)) })}
+              className="w-16 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[11.5px] text-slate-100 ring-1 ring-white/10 focus:outline-none" />
+            <span>N</span>
+            <select value={dirKey(c.direction)} disabled={running} aria-label={`Load case ${k + 2} direction`}
+              onChange={(e) => setGen({ extraCases: gen.extraCases.map((x, i) => (i === k ? { ...x, direction: CASE_DIRS.find((d) => dirKey(d.v) === e.target.value)!.v } : x)) })}
+              className="flex-1 rounded-md bg-white/[0.04] px-1.5 py-1 text-[11.5px] text-slate-100 ring-1 ring-white/10 focus:outline-none">
+              {CASE_DIRS.map((d) => <option key={dirKey(d.v)} value={dirKey(d.v)}>{d.label}</option>)}
+            </select>
+            <button disabled={running} onClick={() => setGen({ extraCases: gen.extraCases.filter((_, i) => i !== k) })}
+              aria-label={`Remove load case ${k + 2}`} className="text-slate-500 hover:text-slate-200"><X size={12} /></button>
+          </div>
+        ))}
+        {gen.extraCases.length < 3 && (
+          <button disabled={running} data-testid="gen-add-case"
+            onClick={() => setGen({ extraCases: [...gen.extraCases, { force_n: Math.max(1, Math.round(sim.load.force_n / 2)), direction: [0, 1, 0] }] })}
+            title="A second load on the same faces that the part must also carry, on its own (for example a sideways knock). The optimiser designs for all cases together and each is verified."
+            className="mt-1 flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 disabled:opacity-40">
+            <Plus size={11} />Add a load case
+          </button>
+        )}
+      </div>
+
       <h4 className="mb-1.5 mt-4 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">2 · Target</h4>
       <label className="block text-[10.5px] text-slate-500">
         <div className="flex items-baseline justify-between">
@@ -289,6 +322,24 @@ export default function GenerativePanel() {
               tone={(v.comparison.stiffness_ratio ?? 0) >= 1 ? "text-emerald-300" : "text-slate-100"} testid="gen-stiffness"
               sub="same load, max deflection" />
           </div>
+          {v.cases && v.cases.length > 1 && (
+            <table className="mt-1.5 w-full font-mono text-[10.5px] text-slate-400" data-testid="gen-case-table">
+              <thead><tr className="text-[9.5px] text-slate-600"><td>load case</td><td className="text-right">SF</td><td className="text-right">was</td><td className="text-right">defl. mm</td><td className="text-right">was</td></tr></thead>
+              <tbody>
+                {v.cases.map((c) => {
+                  const what = c.case === 0 ? `${sim.load.force_n} N ${dirLabel(sim.load.direction)}`
+                    : gen.extraCases[c.case - 1] ? `${gen.extraCases[c.case - 1].force_n} N ${dirLabel(gen.extraCases[c.case - 1].direction)}` : `case ${c.case + 1}`;
+                  return (
+                    <tr key={c.case} className={c.case === v.worst_case ? "text-slate-100" : ""}>
+                      <td>{what}{c.case === v.worst_case ? " · governs" : ""}</td>
+                      <td className="text-right">{fmt(c.results.safety_factor_p99)}</td><td className="text-right text-slate-600">{fmt(c.original.safety_factor_p99)}</td>
+                      <td className="text-right">{fmt(c.results.max_displacement_mm)}</td><td className="text-right text-slate-600">{fmt(c.original.max_displacement_mm)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
           <div className={clsx("mt-1.5 flex gap-1.5 rounded-md px-2 py-1.5 text-[11px] leading-snug ring-1",
             v.method === "p2-tet" ? "bg-emerald-500/10 text-emerald-200 ring-emerald-500/20" : "bg-amber-500/10 text-amber-200 ring-amber-500/20")} data-testid="gen-verified">
             {v.method === "p2-tet" ? <ShieldCheck size={13} className="mt-0.5 shrink-0" /> : <AlertTriangle size={13} className="mt-0.5 shrink-0" />}

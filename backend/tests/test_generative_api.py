@@ -239,3 +239,24 @@ def test_stress_check_reads_the_verification_and_only_reports():
     assert "Predicted to fail" in notes[0] and fail["surface_over_strength_pct"] == 100.0 and fail["peak_over_strength"] == 1.8
     conc, notes = pipeline.stress_check(ver(10.0, 120.0, [5, 100, 120, 8]), 2.0)  # strong overall, one hot triangle
     assert conc["ok"] and any("stress concentration" in n for n in notes)
+
+
+def test_several_load_cases_are_optimised_together_and_each_is_verified():
+    """Stretch 4: the beam must carry 30 N downwards and, separately, 12 N sideways."""
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/generative/stream", headers=HEADERS,
+                           json=body(extra_cases=[{"force_n": 12, "direction": [0, 1, 0]}], max_iter=20)) as res:
+            events = [json.loads(line) for line in res.iter_lines() if line]
+        bad = client.post("/api/generative/stream", headers=HEADERS, json=body(extra_cases=[{"force_n": 0}]))
+    assert events[-1]["type"] == "result", events[-1]
+    r = events[-1]["data"]
+    assert r["problem"]["load_cases"] == 2 and len(r["prediction"]["max_displacement_mm"]) == 2
+    v = r["verification"]
+    assert len(v["cases"]) == 2 and v["worst_case"] in (0, 1)
+    down, side = v["cases"]
+    assert down["results"]["applied_n"] == pytest.approx([0, 0, -30], abs=1e-6)
+    assert side["results"]["applied_n"] == pytest.approx([0, 12, 0], abs=1e-6)
+    assert side["original"]["max_displacement_mm"] != down["original"]["max_displacement_mm"]  # each has its own baseline
+    worst = v["cases"][v["worst_case"]]["results"]
+    assert v["results"]["safety_factor_p99"] == worst["safety_factor_p99"] == min(c["results"]["safety_factor_p99"] for c in v["cases"])
+    assert bad.status_code == 422 and "needs a force" in bad.json()["error"]

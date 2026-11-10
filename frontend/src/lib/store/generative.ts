@@ -2,7 +2,7 @@
 // with the FEA tab (`sim.fixtures`, `sim.load`), so a set-up made there is reused here.
 import type { StateCreator } from "zustand";
 import { ApiError, api, baseHeaders } from "../api";
-import type { GenDomain, GenIter, GenMesh, GenPhase, GenPrintDir, GenProblem, GenResolution, GenResult } from "../types";
+import type { GenDomain, GenIter, GenMesh, GenPhase, GenPrintDir, GenProblem, GenResolution, GenResult, LoadDir } from "../types";
 import type { ForgeState } from "./index";
 import { errOf } from "./util";
 
@@ -18,6 +18,8 @@ export interface GenState {
   printDir: GenPrintDir | null;
   /** mirror plane (through the part's centre, normal along this axis), or null */
   symmetry: "x" | "y" | "z" | null;
+  /** further load cases on the same loaded faces: the part must carry each of them on its own */
+  extraCases: { force_n: number; direction: LoadDir }[];
   running: boolean;
   phase: GenPhase | null;
   /** spec hash of the design this run or result belongs to */
@@ -37,16 +39,16 @@ export interface GenState {
   resultKey: string | null;
 }
 export const GEN0: GenState = {
-  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part", printDir: null, symmetry: null,
+  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part", printDir: null, symmetry: null, extraCases: [],
   running: false, phase: null, hash: null, problem: null, iters: [], shape: null, result: null, error: null,
   show: "generated", stress: false, exporting: null, exportNote: null, resultKey: null,
 };
 
 /** Everything a result depends on besides the design itself: change any of it and the result is out of date. */
 export const genKey = (sim: { fixtures: number[]; load: { faces: number[]; force_n: number; direction: unknown } },
-                       gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain" | "printDir" | "symmetry">) =>
+                       gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain" | "printDir" | "symmetry" | "extraCases">) =>
   JSON.stringify([[...sim.fixtures].sort(), [...sim.load.faces].sort(), sim.load.force_n, sim.load.direction,
-                  gen.targetPct, gen.minMember, gen.resolution, gen.domain, gen.printDir, gen.symmetry]);
+                  gen.targetPct, gen.minMember, gen.resolution, gen.domain, gen.printDir, gen.symmetry, gen.extraCases]);
 
 /** True while the viewport belongs to generative design (FEA tab, Generate mode). */
 export const genActive = (s: { rightTab: string; gen: GenState }) => s.rightTab === "simulate" && s.gen.open;
@@ -84,6 +86,7 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
         spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads,
         target_fraction: gen.targetPct / 100, min_member_mm: gen.minMember, resolution: gen.resolution, domain: gen.domain,
         overhang: gen.printDir ?? undefined, symmetry: gen.symmetry ?? undefined,
+        extra_cases: gen.extraCases.filter((c) => c.force_n !== 0).length ? gen.extraCases.filter((c) => c.force_n !== 0) : undefined,
       }, (e) => {
         if (e.type === "phase") upd({ phase: e.phase });
         else if (e.type === "voxelise") upd({ problem: e });

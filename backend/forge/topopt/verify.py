@@ -176,18 +176,20 @@ def verify_voxels(pp: PartProblem, clean: np.ndarray, case: int = 0) -> dict:
     }
 
 
-def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, original: dict | None = None,
+def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | None = 0, original: dict | None = None,
            coarse_mesh=None) -> dict:
     """Analyse the reconstructed mesh (`reconstruct()` output) under the problem's supports and
     loads with the P2-tet FEA, next to the original part under the same load. `coarse_mesh(k)`: a
     function returning a reconstruction of the same design on cells k voxels wide, used as the
-    tet mesh's boundary if gmsh can't re-mesh the fine one."""
+    tet mesh's boundary if gmsh can't re-mesh the fine one. `case=None` analyses every load case on
+    the same mesh: the headline results are then the worst case's (lowest safety factor) and
+    `cases` lists them all."""
     t0 = time.perf_counter()
     P, I = mesh["P"], mesh["I"]
     mat = pp.material
     setup = pp.setup
     cases = setup.get("load_cases") or [{"loads": setup.get("loads") or []}]
-    loads = [ld for ld in cases[case]["loads"] if abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces")]
+    case_ids = list(range(len(cases))) if case is None else [case]
     vol = float(mesh["checks"]["volume_mm3"])
     size = np.asarray(mesh["bbox"]["max"]) - np.asarray(mesh["bbox"]["min"])
 
@@ -264,74 +266,91 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
     fix = map_faces(X, btri, own, tol, others)
     if not fix.any():
         raise DesignError("None of the fixed faces is left on the generated shape — nothing to hold it by.")
-    mesh_loads, load_area, orig_area = [], 0.0, 0.0
     grown = pp.problem.meta.get("domain") == "bbox"
-    extra_notes: list[str] = []
-    for ld, smp in zip(loads, pp.samples["loads"][case]):
-        own, others = pp.face_samples(ld["faces"])
-        sel = map_faces(X, btri, own, tol, others) & ~fix
-        a_new, a_old = float(area[sel].sum()), float(smp["areas"].sum())
-        load_area += a_new
-        orig_area += a_old
-        ratio = a_new / a_old
-        # Marching cubes bevels the outline of every face by about half a cell, which matters on
-        # a narrow face meshed on coarse cells (a 5 mm wide rim on 0.7 mm cells loses 12 %): the
-        # tolerance allows for that bevel on top of the 10 %.
-        bevel = smp.get("perimeter", 0.0) * 0.5 * float(mesh["checks"].get("cell_mm", 0.0)) / a_old
-        low = 1 - AREA_TOL - bevel
-        # In the bounding-box domain new material may grow out of a loaded face and cover part of
-        # it; the same total force then acts on what is left of the face, and the result says so.
-        covered = grown and COVER_MIN <= ratio < low
-        if not sel.any() or ((ratio < low or ratio > 1 + AREA_TOL) and not covered):
-            raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
-                              f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it.")
-        if covered:
-            extra_notes.append(f"New material covers {100 * (1 - ratio):.0f} % of a loaded face; the full load is "
-                               "applied to the rest of that face.")
-        mesh_loads.append({"tri": btri[sel], "force_n": float(ld["force_n"]),
-                           "direction": ld.get("direction", [0, 0, -1])})
     fix_orig = float(pp.samples["fixtures"]["areas"].sum())
-    try:  # more CG iterations than run_fea's default, but never a direct solve of a system this size
-        a = fea._analyse_mesh(X, tets, btri[fix], mesh_loads, mat, None, tuple(float(v) for v in size),
-                              cg_maxiter=2500, direct_limit=60_000)
-    except DesignError as e:
-        if "did not converge" in str(e):
-            raise MeshingFailed(f"The verification mesh was too poor for the solver ({len(tets)} tetrahedra).") from e
-        raise
 
-    mass = a["volume_mm3"] * mat["density"] / 1000
-    res = {"volume_mm3": a["volume_mm3"], "mass_g": mass, **a["results"]}
-    if original is None:
-        original = fea.run_fea(pp.spec, {"component": pp.component, "fixtures": setup.get("fixtures"), "loads": loads,
-                                         "quality": "normal"})
-    o = original["results"]
-    out = {
-        "method": "p2-tet",
-        "label": "independent FEA: gmsh tetrahedra, 10-node quadratic elements",
-        "material": a["material"],
-        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed, "crease_angle_deg": used_angle,
-                 "boundary": source},
-        "results": res,
-        "surface": a["surface"],
-        "deform_scale": a["deform_scale"],
-        "notes": a["notes"] + extra_notes,
-        "mapping": {"load_area_mm2": load_area, "load_area_original_mm2": orig_area,
-                    "load_area_ratio": load_area / orig_area if orig_area else None,
-                    "fixed_area_mm2": float(area[fix].sum()), "fixed_area_original_mm2": fix_orig,
-                    "fixed_area_ratio": float(area[fix].sum()) / fix_orig if fix_orig else None,
-                    "tolerance_mm": tol},
-        "original": {"mass_g": o["mass_g"], "volume_mm3": o["volume_mm3"], "max_von_mises_mpa": o["max_von_mises_mpa"],
-                     "p99_von_mises_mpa": o["p99_von_mises_mpa"], "max_displacement_mm": o["max_displacement_mm"],
-                     "safety_factor": o["safety_factor"], "safety_factor_p99": o["safety_factor_p99"],
-                     "mesh": original["mesh"]},
-        "comparison": {
-            "mass_saved_pct": 100 * (1 - mass / o["mass_g"]),
-            "stiffness_ratio": o["max_displacement_mm"] / res["max_displacement_mm"] if res["max_displacement_mm"] > 0 else None,
-            "deflection_ratio": res["max_displacement_mm"] / o["max_displacement_mm"] if o["max_displacement_mm"] > 0 else None,
-            "stress_ratio_p99": res["p99_von_mises_mpa"] / o["p99_von_mises_mpa"] if o["p99_von_mises_mpa"] > 0 else None,
-        },
-        "mesh_volume_vs_surface_pct": 100 * (a["volume_mm3"] / vol - 1),
-        "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(a["solve_s"] * 1000),
-                      "total": round((time.perf_counter() - t0) * 1000)},
-    }
+    def one(k: int) -> dict:
+        """Map case k's loads onto the mesh, analyse it, and analyse the original part under it."""
+        loads_k = [ld for ld in cases[k]["loads"] if abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces")]
+        mesh_loads, load_area, orig_area = [], 0.0, 0.0
+        extra_notes: list[str] = []
+        for ld, smp in zip(loads_k, pp.samples["loads"][k]):
+            own, others = pp.face_samples(ld["faces"])
+            sel = map_faces(X, btri, own, tol, others) & ~fix
+            a_new, a_old = float(area[sel].sum()), float(smp["areas"].sum())
+            load_area += a_new
+            orig_area += a_old
+            ratio = a_new / a_old
+            # Marching cubes bevels the outline of every face by about half a cell, which matters on
+            # a narrow face meshed on coarse cells (a 5 mm wide rim on 0.7 mm cells loses 12 %): the
+            # tolerance allows for that bevel on top of the 10 %.
+            bevel = smp.get("perimeter", 0.0) * 0.5 * float(mesh["checks"].get("cell_mm", 0.0)) / a_old
+            low = 1 - AREA_TOL - bevel
+            # In the bounding-box domain new material may grow out of a loaded face and cover part of
+            # it; the same total force then acts on what is left of the face, and the result says so.
+            covered = grown and COVER_MIN <= ratio < low
+            if not sel.any() or ((ratio < low or ratio > 1 + AREA_TOL) and not covered):
+                raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
+                                  f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it.")
+            if covered:
+                extra_notes.append(f"New material covers {100 * (1 - ratio):.0f} % of a loaded face; the full load is "
+                                   "applied to the rest of that face.")
+            mesh_loads.append({"tri": btri[sel], "force_n": float(ld["force_n"]),
+                               "direction": ld.get("direction", [0, 0, -1])})
+        try:  # more CG iterations than run_fea's default, but never a direct solve of a system this size
+            a = fea._analyse_mesh(X, tets, btri[fix], mesh_loads, mat, None, tuple(float(v) for v in size),
+                                  cg_maxiter=2500, direct_limit=60_000)
+        except DesignError as e:
+            if "did not converge" in str(e):
+                raise MeshingFailed(f"The verification mesh was too poor for the solver ({len(tets)} tetrahedra).") from e
+            raise
+
+        mass = a["volume_mm3"] * mat["density"] / 1000
+        res = {"volume_mm3": a["volume_mm3"], "mass_g": mass, **a["results"]}
+        orig_k = original if (original is not None and len(case_ids) == 1) else None
+        if orig_k is None:
+            orig_k = fea.run_fea(pp.spec, {"component": pp.component, "fixtures": setup.get("fixtures"), "loads": loads_k,
+                                             "quality": "normal"})
+        o = orig_k["results"]
+        out = {
+            "method": "p2-tet",
+            "label": "independent FEA: gmsh tetrahedra, 10-node quadratic elements",
+            "material": a["material"],
+            "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed, "crease_angle_deg": used_angle,
+                     "boundary": source},
+            "results": res,
+            "surface": a["surface"],
+            "deform_scale": a["deform_scale"],
+            "notes": a["notes"] + extra_notes,
+            "mapping": {"load_area_mm2": load_area, "load_area_original_mm2": orig_area,
+                        "load_area_ratio": load_area / orig_area if orig_area else None,
+                        "fixed_area_mm2": float(area[fix].sum()), "fixed_area_original_mm2": fix_orig,
+                        "fixed_area_ratio": float(area[fix].sum()) / fix_orig if fix_orig else None,
+                        "tolerance_mm": tol},
+            "original": {"mass_g": o["mass_g"], "volume_mm3": o["volume_mm3"], "max_von_mises_mpa": o["max_von_mises_mpa"],
+                         "p99_von_mises_mpa": o["p99_von_mises_mpa"], "max_displacement_mm": o["max_displacement_mm"],
+                         "safety_factor": o["safety_factor"], "safety_factor_p99": o["safety_factor_p99"],
+                         "mesh": orig_k["mesh"]},
+            "comparison": {
+                "mass_saved_pct": 100 * (1 - mass / o["mass_g"]),
+                "stiffness_ratio": o["max_displacement_mm"] / res["max_displacement_mm"] if res["max_displacement_mm"] > 0 else None,
+                "deflection_ratio": res["max_displacement_mm"] / o["max_displacement_mm"] if o["max_displacement_mm"] > 0 else None,
+                "stress_ratio_p99": res["p99_von_mises_mpa"] / o["p99_von_mises_mpa"] if o["p99_von_mises_mpa"] > 0 else None,
+            },
+            "mesh_volume_vs_surface_pct": 100 * (a["volume_mm3"] / vol - 1),
+            "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(a["solve_s"] * 1000),
+                          "total": round((time.perf_counter() - t0) * 1000)},
+        }
+        return out
+
+    results = [one(k) for k in case_ids]
+    worst = int(np.argmin([r["results"]["safety_factor_p99"] for r in results]))
+    out = dict(results[worst])
+    out["timing_ms"] = {"mesh": round(t_mesh * 1000), "solve": sum(r["timing_ms"]["solve"] for r in results),
+                        "total": round((time.perf_counter() - t0) * 1000)}
+    if len(results) > 1:  # the headline numbers are the worst case's; every case is listed
+        out["worst_case"] = case_ids[worst]
+        out["cases"] = [{"case": k, **{key: r[key] for key in ("results", "original", "comparison", "mapping")}}
+                        for k, r in zip(case_ids, results)]
+        out["notes"] = list(dict.fromkeys(n for r in results for n in r["notes"]))
     return out

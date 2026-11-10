@@ -15,6 +15,8 @@ export interface GenRequest {
   overhang?: GenPrintDir;
   /** mirror symmetry about the part's x, y or z mid-plane: only half is optimised */
   symmetry?: "x" | "y" | "z";
+  /** further loads the part must also carry, one at a time, on the first load's faces */
+  extra_cases?: { force_n: number; direction: FeaLoad["direction"] }[];
 }
 
 /** A triangle mesh as base64 buffers (float32 positions, uint32 indices). */
@@ -60,6 +62,9 @@ export interface GenVerification {
   stress_check?: { target_sf: number; safety_factor_p99: number; ok: boolean; strength_mpa: number; peak_over_strength: number | null;
                    hotspot: { position: [number, number, number]; von_mises_mpa: number } | null; surface_over_strength_pct: number | null };
   timing_ms?: { mesh: number; solve: number; total: number };
+  /** with several load cases: every case's numbers; the fields above are the worst case's */
+  worst_case?: number;
+  cases?: { case: number; results: GenStressResults; original: GenVerification["original"]; comparison: GenVerification["comparison"] }[];
 }
 export interface GenResult {
   job: string; problem: GenProblem; component: string;

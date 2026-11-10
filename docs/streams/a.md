@@ -29,6 +29,9 @@ and it needs no API key.
    - *Box*: material may also grow anywhere in the part's bounding box. Bolt holes stay
      clear, with room for a bolt head. This is where the organic shapes come from.
    - *Draft* 8k voxels, *Fast* 30k, *High* 120k (about ½ min, 1–2 min and 3–5 min on an M1).
+   - *Add a load case* (optional, up to three more): another force on the same faces that the
+     part must also carry on its own, for example a sideways knock. The optimiser designs for
+     all cases together; each is verified and the result lists them, marking the one that governs.
    - *Mirror symmetry* (optional): if the part, its supports and its load are mirror images
      across a mid-plane, only half is optimised (about twice as fast, exactly symmetric result).
      An asymmetric request is refused with the reason.
@@ -112,6 +115,9 @@ Generative design:
 - **Stiffness-driven, not stress-constrained.** The optimiser minimises compliance for a given
   mass. It can leave a stress concentration; the verified safety factor is the check. If it is
   too low, raise the mass target or the minimum member size.
+- **Load cases** share the first load's faces in the UI (the API accepts other faces per case)
+  and are weighted equally. If the tet mesher fails and the voxel fallback is used, only the
+  first case is checked, and the result says so.
 - **Ideal supports.** A fixed face is fully fixed. One fully fixed bolt hole can carry a moment
   on its own, so the optimiser may leave a second bolt hole unconnected. It is then removed as
   an island and the result says which hole was lost.

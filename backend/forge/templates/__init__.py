@@ -14,6 +14,7 @@ from .plate import MountingPlateTemplate
 from .pulley import TimingPulleyTemplate
 from .sheet_metal import SheetMetalBracketTemplate
 from .snap_fit import SnapFitTemplate
+from .standoff import StandoffTemplate
 from .wheel import WheelTemplate
 
 TEMPLATES: dict[str, Template] = {
@@ -21,7 +22,7 @@ TEMPLATES: dict[str, Template] = {
     for t in (WheelTemplate(), BracketTemplate(), EnclosureTemplate(), SpurGearTemplate(),
               ShaftCouplerTemplate(), MountingPlateTemplate(), GearPairTemplate(), TimingPulleyTemplate(), BeltDriveTemplate(),
               BearingHousingTemplate(), ThreadedFastenerTemplate(), MotorMountAssemblyTemplate(), SheetMetalBracketTemplate(), SnapFitTemplate(),
-              HingeTemplate(), CustomPartTemplate())
+              HingeTemplate(), StandoffTemplate(), CustomPartTemplate())
 }
 
 

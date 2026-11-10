@@ -177,3 +177,16 @@ test("inch and fine threads: a 1/4-20 UNC bolt from plain language, then an M8×
   await page.getByRole("button", { name: "Analysis" }).click();
   await expect(page.getByText("M8×1 (ISO fine)")).toBeVisible();
 });
+
+test("standoff from plain language: the template parses its own phrases", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("male-female M4 standoff 12 mm long");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Features" }).click();
+  await expect(page.locator('[data-feature="Stud"]')).toBeVisible();
+  await expect(page.locator('[data-feature="Body"]')).toContainText("hex 7 mm A/F × 12 mm");
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/Ø3\.3 is the tap-drill size for M4×0\.7/)).toBeVisible();
+});

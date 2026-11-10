@@ -5,6 +5,28 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Standoff / spacer template (2026-11-10, branch `matthew/standoff`, task A1)
+
+"M3 standoff 10 mm", "hex spacer 6 mm long for M4", "male-female M5 standoff 20 mm tall with
+real threads". Hex or round body; a spacer (clearance hole right through), female-female
+(a blind hole in each end) or male-female (a stud on one end); holes as tap-drill pilots
+(the default: for a tap, self-tapping screws or heat-set inserts) or real helical threads.
+
+- It is the reference example of a template that parses its own phrases
+  (`StandoffTemplate.parse_text` in `backend/forge/templates/standoff.py`); nothing for it was
+  added to `ai.py`.
+- Done-criteria (`backend/tests/test_standoff.py`, 58 tests): all 48 combinations of kind, body,
+  size (M2, M3, M5, M8) and thread model build as one valid solid; volumes match hand
+  calculations to 1e-9 (an M3 hex spacer 10 mm long is 171.2 mm³); every face maps to its
+  feature node for all three kinds; five phrasings parse.
+- With real threads, a printed M5 rod screws into the standoff with zero overlap, and collides
+  half a pitch out of phase.
+- Checks: wall around the hole, slenderness, thread engagement against 1.5 × d, and whether the
+  pitch is printable (M3's 0.5 mm pitch fails that check and says to use pilot holes).
+
+Limits: metric sizes M2 to M8; the stud of a pilot-model standoff is a plain cylinder to be
+threaded with a die; no knurled or swaged styles.
+
 ### Fine-pitch and inch threads (2026-11-10, branch `matthew/threads`, task A2)
 
 The threaded-fastener template (bolt, threaded rod, nut) and the tapped-hole feature now take

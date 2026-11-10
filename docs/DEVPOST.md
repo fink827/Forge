@@ -64,6 +64,13 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   stress, so the verified safety factor is reported and can go down; supports are ideal; the
   output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
   orientation is only considered when a print direction is set. No physical test has been done yet.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Limits of the newer features:** one assembly template (the motor mount), with mates the
+  template declares; threads in assemblies are plain cylinders at their major diameter; one
+  bend per sheet-metal part and the K-factor is an input; the snap-fit formulas ignore the
+  stress concentration at the root; natural frequencies are undamped and for a solid part
+  (a printed part with infill is less stiff); load cases are analysed separately, not combined
+  with factors; ISO 286 fits cover hole-basis H holes from 1 to 180 mm.
 - **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
   verifiable standard data was available); smooth-loft shells don't have uniform walls; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
@@ -139,6 +146,24 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   When only removing material from the existing shape, the same request saves 42 % of the mass
   but the safety factor drops from 5.3 to 3.8, and FORGE says so. This is a
   deterministic optimiser and solver; there is no AI in it.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Assemblies that are measured, not assumed.** Ask for a NEMA 17 motor mount and FORGE builds
+  the bracket, the motor, a coupler, the output shaft and four screws it picked from the ISO
+  4762 length table. It then intersects every pair of parts with the CAD kernel (36 pairs,
+  zero overlap) and measures all 17 mates on the finished solids: axes in line, parts touching
+  where they should, 0.150 mm of clearance where it was designed. Set a screw 4 mm too long
+  and it finds the four overlaps of 24.41 mm³ each, draws them in red, and says the screw
+  bottoms out. An exploded view and a bill of materials come with it.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Vibration and load cases.** The same finite-element model gives natural frequencies and
+  animated mode shapes (within 0.4 % of beam theory on a test beam), and several load cases
+  analysed on one mesh with the governing case and a stress envelope.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Parts for real workshops.** A bent sheet-metal bracket with its flat pattern from the
+  bend-allowance formulas, exported as a DXF that is verified by reading it back; a snap-fit
+  clip whose assembly strain and push-in force come from beam theory and agree with FORGE's
+  own FEA of the clip; a hinge with measured clearances; fine-pitch and inch threads
+  (M8×1, 1/4-20 UNC) that mate with zero interference; standoffs; and an ISO 286 fit lookup.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
 - A one-click **guided demo** drives the real app end to end in under a minute.
@@ -267,6 +292,15 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 18. <!-- draft from overnight run; verify numbers --> `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
 19. <!-- draft from overnight run; verify numbers --> `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
 20. <!-- draft from overnight run; verify numbers --> `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
+
+21. <!-- draft from 2026-11-10 session; verify numbers --> `21-fea-load-cases.png`: two load cases on a bracket, with the governing case and the stress envelope.
+22. <!-- draft from 2026-11-10 session; verify numbers --> `22-vibration-modes.png`: the bracket's first natural frequency (447 Hz) and its mode shape.
+23. <!-- draft from 2026-11-10 session; verify numbers --> `23-assembly-mates.png`: the motor-mount assembly with its 17 measured mates.
+24. <!-- draft from 2026-11-10 session; verify numbers --> `24-assembly-exploded.png`: the same assembly, exploded.
+25. <!-- draft from 2026-11-10 session; verify numbers --> `25-assembly-clash.png`: a screw that is too long, found as four red overlaps of 24.41 mm³.
+26. <!-- draft from 2026-11-10 session; verify numbers --> `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
+27. <!-- draft from 2026-11-10 session; verify numbers --> `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
+28. <!-- draft from 2026-11-10 session; verify numbers --> `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
 
 ## Try it
 - Code: [GitHub link]

@@ -74,6 +74,9 @@ Unattended runs get a brief in `docs/briefs/`. The current one is
 
 Each row is its own branch. ⚿ = needs an API key for its real-key check.
 
+**Status on 2026-11-10:** A1 to A6 and P1 are built, each on its own branch, stacked in the order listed in
+[`streams/a.md`](streams/a.md); none is reviewed or merged into `main` yet. A7, P0, P2 to P5 and P6 are not started.
+
 | # | Task | Done when |
 |---|---|---|
 | A1 | Standoff/spacer template | Builds for every valid parameter combination; hand-calculated volume test; feature → face test; "M3 standoff 10 mm" parses via its own `parse_text` |

@@ -3,6 +3,25 @@
 What this stream shipped, how to use it, and its known limits. Write here instead of editing
 README / HANDOFF / DEVPOST directly; these notes are folded into those files once a week (docs/TEAM.md).
 
+## Branches waiting for review (as of 2026-11-10)
+
+Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
+the one above it, so merging the last one brings everything, and merging them in this order
+is always a fast-forward. Only `matthew/generative-design` has been pushed.
+
+| Order | Branch | Task | What it adds |
+|---|---|---|---|
+| 1 | `matthew/generative-design` | A3 | Generative Design Studio (topology optimisation), plus one parser rule |
+| 2 | `matthew/fea-depth` | A4 | Vibration modes; load cases with an envelope |
+| 3 | `matthew/assemblies` | A6 | Motor-mount assembly: measured mates, screw selection, interference, exploded view |
+| 4 | `matthew/real-parts` | A5 | Sheet metal + DXF flat pattern, snap-fit, hinge, ISO 286 fits |
+| 5 | `matthew/threads` | A2 | Fine-pitch and inch threads; a guard against a kernel boolean artefact |
+| 6 | `matthew/standoff` | A1 | Standoff / spacer template |
+| 7 | `matthew/parser-refusals` | P1 | Offline parser refuses requests about something else and says what it ignored |
+
+To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
+Each section below says what was built, how it was checked, and its limits.
+
 ## Shipped
 
 ### Offline parser: refuses requests about something else, and says what it ignored (2026-11-10, branch `matthew/parser-refusals`, task P1)

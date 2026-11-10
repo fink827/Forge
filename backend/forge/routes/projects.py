@@ -139,14 +139,14 @@ async def restore(pid: str, vid: str, owner: str = Depends(client_id)):
 
 class Note(BaseModel):
     content: str = Field(max_length=2000)
-    kind: str = Field(default="fea", pattern="^(fea)$")
+    kind: str = Field(default="fea", pattern="^(fea|import)$")
 
 
 @router.post("/api/projects/{pid}/notes")
 async def add_note(pid: str, req: Note, owner: str = Depends(client_id)):
     """Assistant-side note computed in the browser (e.g. an FEA verdict) so it survives reloads."""
     _project_or_404(pid, owner)
-    m = db.add_message(pid, "assistant", req.content, None, {"engine": "fea", "action": "note"})
+    m = db.add_message(pid, "assistant", req.content, None, {"engine": req.kind, "action": "note"})
     return {"project": db.get_project(pid), "reply": m}
 
 

@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
-import { Activity, AlertTriangle, Bot, Boxes, ChevronDown, Factory, Gauge, ListTree, PlayCircle, SlidersHorizontal, Square, X } from "lucide-react";
+import { Activity, AlertTriangle, Bot, Boxes, ChevronDown, Factory, FileUp, Gauge, ListTree, Loader2, PlayCircle, SlidersHorizontal, Square, X } from "lucide-react";
 import { useState } from "react";
 import clsx from "clsx";
 import { useForge, type RightTab } from "@/lib/store";
@@ -15,6 +15,80 @@ import { AnalysisPanel, FeatureTree, ManufacturePanel } from "./Panels";
 import { TemplateIcon } from "./TemplateIcon";
 import { FeaLegend } from "./Simulate";
 import { GenLegend, StructuralTab } from "./Generative";
+
+/** Import someone else's part as STEP: FORGE lists the holes it found and designs a plate that
+ *  bolts onto the chosen bolt pattern, checked against the imported solid. */
+function StepImportCard() {
+  const { imp, importStep, setImport, buildAdapter, busy } = useForge();
+  const r = imp.result;
+  const a = r?.adapter;
+  return (
+    <div className="mt-3" data-testid="step-import">
+      <label className={clsx("flex w-fit cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-white/[0.04] px-3 py-2 text-[12.5px] font-medium text-slate-200 ring-1 ring-white/10 transition hover:bg-white/[0.08]",
+        (imp.busy || !!busy) && "pointer-events-none opacity-40")}>
+        {imp.busy ? <Loader2 size={15} className="animate-spin" /> : <FileUp size={15} />}
+        Import a STEP part and design a plate that bolts to it
+        <input type="file" accept=".step,.stp,.STEP,.STP" className="hidden" data-testid="step-file"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importStep(f); }} />
+      </label>
+      {imp.error && <div className="mt-2 rounded-md bg-red-500/10 p-2 text-[11.5px] text-red-200 ring-1 ring-red-500/20" data-testid="step-error">{imp.error}</div>}
+      {r && (
+        <div className="mt-2 rounded-xl bg-white/[0.03] p-3 text-[12px] text-slate-300 ring-1 ring-white/[0.08]" data-testid="step-result">
+          <div className="flex items-baseline gap-2">
+            <span className="font-medium text-slate-100">{r.file.name}</span>
+            <span className="font-mono text-[10.5px] text-slate-500">{r.part.bbox.size.map((v) => v.toFixed(1)).join(" × ")} mm · {r.part.faces} faces</span>
+            <button onClick={() => setImport({ result: null, file: null, error: null })} className="ml-auto text-slate-500 hover:text-slate-200" aria-label="Dismiss the import"><X size={13} /></button>
+          </div>
+          <div className="mt-1 text-[11.5px] text-slate-400">
+            Found {r.part.holes.length} round hole{r.part.holes.length === 1 ? "" : "s"}
+            {r.part.bosses.length > 0 && <> and {r.part.bosses.length} round boss{r.part.bosses.length === 1 ? "" : "es"}</>}
+            {r.file.solids > 1 && <> in the largest of {r.file.solids} solid bodies</>}.
+          </div>
+          {r.part.patterns.length > 0 ? (
+            <div className="mt-2 space-y-1">
+              {r.part.patterns.map((p, i) => (
+                <label key={i} className={clsx("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 ring-1", i === (a?.pattern ?? imp.pattern) ? "bg-white/[0.06] ring-white/15" : "ring-transparent hover:bg-white/[0.03]")}>
+                  <input type="radio" name="step-pattern" checked={i === (a?.pattern ?? imp.pattern)} disabled={imp.busy}
+                    onChange={() => { setImport({ pattern: i }); importStep(); }} />
+                  <span>{p.description}</span>
+                  <span className="ml-auto font-mono text-[10.5px] text-slate-500">{p.through ? "through" : `blind ${p.depth.toPrecision(3)} mm`}</span>
+                </label>
+              ))}
+            </div>
+          ) : <div className="mt-2 text-[11.5px] text-amber-200/90">{r.no_adapter_reason}</div>}
+          {a && (
+            <>
+              <ul className="mt-2 space-y-1 text-[11.5px] leading-snug text-slate-400">
+                {a.notes.map((n) => <li key={n} className="flex gap-1.5"><span className="text-slate-600">•</span>{n}</li>)}
+              </ul>
+              <div className={clsx("mt-2 rounded-md px-2 py-1.5 text-[11.5px] ring-1", a.checks.ok ? "bg-emerald-500/[0.07] text-emerald-200 ring-emerald-500/20" : "bg-red-500/10 text-red-200 ring-red-500/20")} data-testid="step-checks">
+                {a.checks.ok
+                  ? <>Plate {a.plate.length} × {a.plate.width} × {a.plate.thickness} mm, measured against the imported solid: no overlap, seated on the face, all {a.checks.holes_checked} holes in line.</>
+                  : <>The plate does not fit: {a.checks.overlap_mm3.toFixed(2)} mm³ of overlap, largest hole offset {a.checks.worst_axis_offset_mm.toFixed(4)} mm.</>}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <label className="text-[11px] text-slate-500">Plate thickness (mm)
+                  <input type="number" min={1} max={50} step={0.5} value={imp.thickness} disabled={imp.busy} aria-label="Plate thickness"
+                    onChange={(e) => setImport({ thickness: Number(e.target.value) })} onBlur={() => imp.thickness !== a.plate.thickness && importStep()}
+                    onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                    className="ml-1.5 w-16 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10" />
+                </label>
+                <button disabled={imp.busy || !!busy || !a.checks.ok} onClick={buildAdapter} data-testid="step-build"
+                  className="ml-auto rounded-lg bg-[#ff6b2c] px-3 py-1.5 text-[12.5px] font-semibold text-black hover:bg-[#ff8a50] disabled:opacity-40">
+                  Build the plate
+                </button>
+              </div>
+            </>
+          )}
+          <p className="mt-2 text-[10.5px] leading-snug text-slate-600">
+            Geometry recognition by the CAD kernel, not AI: round holes of one size on one axis that open onto the same flat face.
+            The file is read in memory and not stored.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const Viewport = dynamic(() => import("./Viewport"), { ssr: false });
 
@@ -81,6 +155,7 @@ function EmptyState() {
           <PlayCircle size={15} />Run the 60-second guided demo
           <span className="hidden text-[10.5px] font-normal text-orange-200/50 xl:inline">real requests, nothing pre-recorded</span>
         </button>
+        <StepImportCard />
         <div className="mt-5"><PromptBox autoFocus large /></div>
         <div className="mt-3 space-y-1">
           {(more ? EXAMPLES : EXAMPLES.slice(0, 6)).map((e) => (

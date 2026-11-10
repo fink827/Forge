@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, StepImportResult, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -101,6 +101,7 @@ export const api = {
   validate: (spec: Spec) => post<{ ok: boolean; errors?: string[] }>("/validate", { spec }),
   drawing: (spec: Spec) => post<Views>("/drawing", { spec }),
   note: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "fea" }),
+  importNote: (pid: string, content: string) => post<{ project: Project; reply: Message }>(`/projects/${pid}/notes`, { content, kind: "import" }),
   feaSuggest: (spec: Spec) => post<{ component: string; fixtures: number[]; load_faces: number[]; direction: [number, number, number] | "normal"; description: string }>("/fea/suggest", { spec }),
   optimize: (body: { spec: Spec; load_n: number; target_sf: number; param?: string; max_deflection_mm?: number }) => post<OptimizeResult>("/optimize", body),
   /** Streams the sizing search: `onEvent` sees each FEA run as it finishes; resolves with the result. */
@@ -119,6 +120,9 @@ export const api = {
   },
   fea: (body: FeaBody & { project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
+  /** Read a STEP part, recognise its holes, design a plate that bolts to it. */
+  importStep: (body: { filename: string; data_b64: string; pattern?: number; thickness?: number; screw?: string }) =>
+    post<StepImportResult>("/import/step", body),
   /** ISO 286 limits and clearances of a fit written like "25 H7/g6". */
   fit: (fit: string) => post<FitResult>("/fits", { fit }),
   /** Natural frequencies and mode shapes; no fixtures means the part is free in space. */

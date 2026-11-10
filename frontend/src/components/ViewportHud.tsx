@@ -17,7 +17,7 @@ function IconBtn({ active, onClick, title, children }: { active?: boolean; onCli
 }
 
 export default function ViewportHud() {
-  const { build, view, setView, tool, setTool, requestView, selection, units, hidden, toggleHidden, measure, clearMeasure, busy, featureFocus, setFeatureFocus, setRightTab } = useForge();
+  const { build, view, setView, tool, setTool, requestView, selection, units, hidden, toggleHidden, measure, clearMeasure, busy, featureFocus, setFeatureFocus, setRightTab, imp, setImport, project } = useForge();
   if (!build) return null;
   const face = selection ? build.components.find((c) => c.name === selection.component)?.mesh.faces[selection.faceId] : null;
   const presets: { id: CameraPreset; label: string }[] = [
@@ -42,6 +42,16 @@ export default function ViewportHud() {
         <IconBtn title="Thinnest-wall locations (ray-cast)" active={view.thinWalls} onClick={() => setView({ thinWalls: !view.thinWalls })}><ShieldAlert size={15} /></IconBtn>
         <IconBtn title="Axes gizmo" active={view.axes} onClick={() => setView({ axes: !view.axes })}><Layers size={15} /></IconBtn>
       </div>
+
+      {/* imported reference part */}
+      {imp.reference && imp.reference.projectId === project?.id && (
+        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2.5 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur" data-testid="reference-toggle">
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={imp.showReference} onChange={(e) => setImport({ showReference: e.target.checked })} />
+            Show the imported part ({imp.reference.name})
+          </label>
+        </div>
+      )}
 
       {/* exploded view */}
       {build.explode && build.explode.length > 0 && (

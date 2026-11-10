@@ -423,6 +423,18 @@ function Clashes() {
   );
 }
 
+/** An imported STEP part, shown as a ghost behind the plate that was designed for it. */
+function ImportedReference() {
+  const ref = useForge((s) => (s.imp.reference && s.imp.showReference && s.imp.reference.projectId === s.project?.id ? s.imp.reference : null));
+  const geometry = useMeshGeometry(ref?.mesh);
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} raycast={() => null} renderOrder={1}>
+      <meshStandardMaterial color="#7c93b0" transparent opacity={0.35} metalness={0.1} roughness={0.7} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
 function Ghost() {
   const compare = useForge((s) => s.compare);
   const geos = useGeometries(compare?.build?.components);
@@ -623,6 +635,7 @@ function Scene() {
         {genMesh && <GenerativeMesh />}
       </group>
       <Ghost />
+      <ImportedReference />
       <Measure />
       <ThinMarkers />
       <Dimensions />

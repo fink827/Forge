@@ -24,3 +24,4 @@ export { caseName, feaView, simCases } from "./sim";
 export type { FeaView, SimState } from "./sim";
 export { genActive, genKey } from "./generative";
 export type { GenState } from "./generative";
+export type { ImportState } from "./parts";

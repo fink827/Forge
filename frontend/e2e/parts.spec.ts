@@ -190,3 +190,29 @@ test("standoff from plain language: the template parses its own phrases", async 
   await page.getByRole("button", { name: "Analysis" }).click();
   await expect(page.getByText(/Ø3\.3 is the tap-drill size for M4×0\.7/)).toBeVisible();
 });
+
+test("STEP import: a motor's bolt pattern is recognised and a plate is designed to fit it", async ({ page }) => {
+  test.setTimeout(120_000);
+  // the file to import: a NEMA 17 motor exported by FORGE itself, so its holes are known exactly
+  const exported = await page.request.post("/api/export/step?component=Motor", { data: { spec: { template: "motor_mount" } } });
+  expect(exported.ok()).toBeTruthy();
+  await page.goto("/");
+  await page.getByTestId("step-file").setInputFiles({ name: "nema17.step", mimeType: "model/step", buffer: await exported.body() });
+  const result = page.getByTestId("step-result");
+  await expect(result).toContainText("4 × Ø3 holes on a 31 mm square", { timeout: 60_000 });
+  await expect(result).toContainText("blind 4.50 mm");
+  await expect(result).toContainText("Found 4 round holes and 1 round boss");
+  await expect(result).toContainText("Ø22 boss stands 2 mm out of the mounting face");
+  await expect(page.getByTestId("step-checks")).toContainText("Plate 44.6 × 44.6 × 5 mm, measured against the imported solid: no overlap, seated on the face, all 4 holes in line.");
+  await page.getByTestId("step-build").click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("reference-toggle")).toContainText("Show the imported part (nema17.step)");
+  await expect(page.getByText(/Imported nema17\.step: 4 round holes, 4 × Ø3 holes on a 31 mm square \(blind, 4\.50 mm deep\)/)).toBeVisible();
+  await expect(page.getByText("STEP import · OpenCascade")).toBeVisible();
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText("44.60 × 44.60 × 5.00")).toBeVisible();
+  // a file that isn't STEP is refused with a reason
+  await page.getByRole("button", { name: "New Design" }).click();
+  await page.getByTestId("step-file").setInputFiles({ name: "notes.step", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByTestId("step-error")).toContainText("doesn't look like a STEP file");
+});

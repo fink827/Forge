@@ -19,11 +19,57 @@ is always a fast-forward. Only `matthew/generative-design` has been pushed.
 | 6 | `matthew/standoff` | A1 | Standoff / spacer template |
 | 7 | `matthew/parser-refusals` | P1 | Offline parser refuses requests about something else and says what it ignored |
 | 8 | `matthew/fea-supports` | idea 9 | FEA sliding supports and pins |
+| 9 | `matthew/step-import` | idea 5 | STEP import: recognise holes, design a plate that fits, measured against the import |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
 Each section below says what was built, how it was checked, and its limits.
 
 ## Shipped
+
+### STEP import: design around someone else's part (2026-11-10, branch `matthew/step-import`, roadmap idea 5)
+
+On the start screen: *Import a STEP part and design a plate that bolts to it*. FORGE reads the
+file, lists the round holes and bosses it finds and the bolt patterns they form, and designs a
+plate for the pattern you pick. Deterministic geometry code (the OpenCascade kernel reads the
+file and answers every question); not AI, and the card says so.
+
+- **Recognition** (`backend/forge/importer.py`): cylindrical faces are merged per axis into
+  holes and bosses; a point just past each end of a hole, on its axis, tells whether it is
+  open there (through or blind, and how deep). Holes of one diameter along one axis that open
+  onto the same flat face form a pattern: a pair with its spacing, a square or rectangle with
+  its sides, or a bolt circle with its diameter. Any orientation of the part works.
+- **The plate** sits on that face with a clearance hole over each hole. The screw size is
+  inferred from the hole diameter (a tap-drill size, a thread modelled at its nominal diameter,
+  or an ISO 273 clearance size) and the inference is stated, so it can be overruled. A boss
+  that stands out of the mounting face (a motor's pilot) gets an opening.
+- **The result is an ordinary FORGE design** (a custom plate with hole features): it can be
+  edited, analysed and exported like any other, and does not depend on the imported file.
+  The imported part is drawn as a ghost behind it for the session and is not stored.
+- **Checked by measurement, not by construction.** The plate is built, placed on the imported
+  solid and measured with the assembly tools: zero overlap, touching the face, every hole
+  coaxial with its hole in the part.
+- Validation (`backend/tests/test_step_import.py`, 8 tests) on STEP files FORGE exported itself,
+  so the right answer is known exactly:
+  - the NEMA 17 motor of the motor-mount assembly is recognised as 4 × Ø3 holes on a 31 mm
+    square, blind 4.5 mm, with a Ø22 boss; the plate is 44.6 × 44.6 × 5 mm with Ø3.4 holes and a
+    Ø22.3 opening, and all three measurements pass;
+  - a deliberately wrong plate fails the same measurements: one hole moved 0.5 mm reads a
+    0.5 mm axis offset, and a plate without the opening overlaps the pilot by π·11²·2 mm³;
+  - a mounting plate gives a 48 × 88 mm rectangle, a bearing housing a 3-hole bolt circle, a
+    bracket two pairs (either can be chosen); the same plate turned 30° and 40° in space and
+    moved off the origin gives the same pattern;
+  - a wheel (no two holes alike) is listed but gets no plate, with the reason; a file that
+    isn't STEP is refused.
+- One browser test imports the motor, builds the plate and checks the note. Screenshots:
+  `docs/screenshots/29-step-import.png`, `30-adapter-plate-on-import.png`.
+
+Limits: round holes only (no slots, no countersinks treated specially), and a pattern is holes
+of one size on one axis opening onto one flat face. The plate is a flat rectangle on that face;
+it does not wrap around the part or avoid other features on the face, apart from bosses on the
+pattern's axis direction (the overlap check would report a collision). A file with several
+bodies uses the largest. Units are taken as millimetres, as STEP readers deliver them. Ø5 is
+read as M6's tap drill, though it is also M5's nominal size: say which screw if that is wrong
+(the API takes `screw`; the card does not offer it yet).
 
 ### FEA: sliding supports and pins (2026-11-10, branch `matthew/fea-supports`, the rest of roadmap idea 9)
 

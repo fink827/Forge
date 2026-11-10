@@ -123,12 +123,34 @@ Target: 50 % of the original mass; design space: the part itself; minimum member
 
 Files: `plate.png`, `plate.3mf`
 
+## Designed for the printer: the overhang rule
+
+The same bracket and load as above (bounding-box design space, 60 % mass), printed with its wall face on the bed so the layers stack along +x. Left: no print rule, overhangs only measured. Right: the 45° overhang rule (Langelaar's additive-manufacturing filter) is part of the optimisation, so every voxel has to rest on material in the layer below. The material kept around supports, loads and holes is exempt from the rule.
+
+| No print rule | With the overhang rule |
+|---|---|
+| ![no print rule](print_free.png) | ![with the overhang rule](print_ready.png) |
+
+| | No print rule | With the overhang rule |
+|---|---|---|
+| Solid voxels with nothing below them (kept regions excluded) | 87 of 10,559 | **0 of 10,482** |
+| Kept (exempt) voxels with nothing below them | 79 | 79 |
+| Mesh area facing down within 40° of horizontal, off the bed | 180 mm² (3.5 % of the surface) | **113 mm² (2.2 %)** |
+| Bed contact | 75 mm² | 69 mm² |
+| Mass | 6.65 g | 6.64 g |
+| Verified max deflection | 0.05453 mm | 0.05733 mm |
+| Verified safety factor (p99) | 21.73 | 21.54 |
+| Stiffness vs the original part | × 22.3 | × 21.2 |
+| Optimiser run | 244 s | 243 s |
+
+The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.
+
 ## Solver benchmarks
 
 `benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: the run times of the optimiser alone on the two reference grids.
 
 ## Where these numbers come from
 
-Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `1311bce`; written 2026-11-10 02:55.
+Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `ff7ea61`; written 2026-11-10 03:05.
 
 Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint), triangle-mesh output (no STEP), print orientation and layer direction not considered.

@@ -53,6 +53,9 @@ export interface GenVerification {
   original: Omit<GenStressResults, "equilibrium_error" | "reaction_n" | "applied_n">;
   comparison: { mass_saved_pct: number; stiffness_ratio: number | null; deflection_ratio: number | null; stress_ratio_p99: number | null };
   mapping?: { load_area_ratio: number | null; fixed_area_ratio: number | null };
+  /** report-only reading of the stresses: target met?, share of the surface above strength, where the peak is */
+  stress_check?: { target_sf: number; safety_factor_p99: number; ok: boolean; strength_mpa: number; peak_over_strength: number | null;
+                   hotspot: { position: [number, number, number]; von_mises_mpa: number } | null; surface_over_strength_pct: number | null };
   timing_ms?: { mesh: number; solve: number; total: number };
 }
 export interface GenResult {

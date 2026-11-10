@@ -149,12 +149,29 @@ function GenerativeMesh() {
   }, [r, surface]);
   useEffect(() => () => { stress?.dispose(); }, [stress]);
   if (r && gen.stress && stress) {
+    const hot = r.verification.stress_check?.hotspot;
+    const size = Math.hypot(r.bbox.max[0] - r.bbox.min[0], r.bbox.max[1] - r.bbox.min[1], r.bbox.max[2] - r.bbox.min[2]);
     return (
-      // own key: React must not recycle the plain mesh's material (a compiled shader program
-      // doesn't pick up vertex colours afterwards, and the part renders black)
-      <mesh key="stress" geometry={stress} raycast={() => null}>
-        <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
-      </mesh>
+      <group key="stress">
+        {/* own key: React must not recycle the plain mesh's material (a compiled shader program
+            doesn't pick up vertex colours afterwards, and the part renders black) */}
+        <mesh geometry={stress} raycast={() => null}>
+          <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
+        </mesh>
+        {hot && (
+          <group position={hot.position}>
+            <mesh raycast={() => null} renderOrder={6}>
+              <sphereGeometry args={[size * 0.012, 16, 16]} />
+              <meshBasicMaterial color="#ffffff" depthTest={false} toneMapped={false} />
+            </mesh>
+            <Html center zIndexRange={[20, 0]} position={[0, 0, size * 0.045]}>
+              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/90 px-1.5 py-0.5 font-mono text-[10px] text-slate-100 ring-1 ring-white/20" data-testid="gen-hotspot">
+                highest surface stress {hot.von_mises_mpa.toPrecision(3)} MPa
+              </div>
+            </Html>
+          </group>
+        )}
+      </group>
     );
   }
   if (!plain) return null;

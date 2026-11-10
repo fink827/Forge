@@ -7,12 +7,13 @@ import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
 import SimulatePanel, { SupportsAndLoad } from "./Simulate";
 
-// Whole-run times measured on an Apple M1 with the default bracket (optimise + mesh + verify:
-// draft 33 s; fast about 70 s; high 172 s in the part, 305 s in the bounding box — see
-// docs/evidence/generative). They scale with the part and the machine: rough guides only.
+// Whole-run times (optimise + mesh + verify) measured on an Apple M1, see docs/evidence/generative:
+// draft 33 s (bracket, part); fast 71 s (plate) and about 90 s for the bracket growing into its box;
+// high 176 s (bracket, part) to 316 s (plate). Growing into the box takes longer than carving the
+// part. They scale with the part and the machine: rough guides only.
 const RES: { id: GenResolution; label: string; voxels: string; time: string }[] = [
   { id: "draft", label: "Draft", voxels: "8k voxels", time: "≈ ½ min" },
-  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1 min" },
+  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1–2 min" },
   { id: "high", label: "High", voxels: "120k voxels", time: "≈ 3–5 min" },
 ];
 const PRINT_DIRS: { v: GenPrintDir; label: string }[] = [
@@ -266,7 +267,7 @@ export default function GenerativePanel() {
             <Stat label="Mass saved" value={`${r.mass.saved_pct.toFixed(1)}`} unit="%" tone="text-emerald-300" testid="gen-mass-saved"
               sub={`target ${r.mass.target_g.toFixed(1)} g`} />
             <Stat label="Safety factor · verified" value={fmt(v.results.safety_factor_p99)} tone={sfTone(v.results.safety_factor_p99)} testid="gen-sf"
-              sub={`original ${fmt(v.original.safety_factor_p99)} · peak ${fmt(v.results.safety_factor)}`} />
+              sub={`original ${fmt(v.original.safety_factor_p99)} · ${v.stress_check ? (v.stress_check.ok ? `meets target ${v.stress_check.target_sf}` : `below target ${v.stress_check.target_sf}`) : `peak ${fmt(v.results.safety_factor)}`}`} />
             <Stat label="von Mises (p99)" value={fmt(v.results.p99_von_mises_mpa)} unit="MPa"
               sub={`original ${fmt(v.original.p99_von_mises_mpa)} MPa`} />
             <Stat label="Max deflection" value={fmt(v.results.max_displacement_mm)} unit="mm"

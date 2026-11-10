@@ -28,7 +28,9 @@ and it needs no API key.
    - *Part*: material is only removed from the part as it is.
    - *Box*: material may also grow anywhere in the part's bounding box. Bolt holes stay
      clear, with room for a bolt head. This is where the organic shapes come from.
-   - *Draft* 8k voxels, *Fast* 30k, *High* 120k.
+   - *Draft* 8k voxels, *Fast* 30k, *High* 120k (about ½ min, 1–2 min and 3–5 min on an M1).
+   - *Print without supports* (optional): choose the direction the layers stack in and the
+     optimiser obeys the 45° overhang rule, so every voxel rests on material below it.
 5. **Generate**. The panel shows the phase, the iteration and a live chart; the viewport shows
    the shape forming inside a ghost of the original. **Cancel** stops the run on the server.
 6. The result card shows the verified numbers. Switch between *original*, *before + after* and
@@ -44,6 +46,7 @@ over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/ex
 | Optimiser | `topopt/solver.py` | 3D SIMP on a voxel grid: H8 elements, density filter, Heaviside projection with β-continuation, optimality-criteria update, keep and keep-out regions, several load cases, live events, cancellation |
 | Linear solver | `topopt/multigrid.py` | CG preconditioned by a geometric multigrid with exact, element-wise Galerkin coarse operators |
 | Part → problem | `topopt/problem.py` | Voxelises the B-rep, maps the FEA set-up's faces to grid nodes, keeps material around supports, loads and holes |
+| Print rule | `topopt/amfilter.py` | Langelaar's overhang filter inside the optimisation (optional): designs that print along a chosen axis without supports |
 | Field → mesh | `topopt/reconstruct.py` | Removes and reports unconnected islands, marching cubes, Taubin smoothing, exact original faces and bores, mesh checks, STL/3MF |
 | Verification | `topopt/verify.py` | gmsh tet mesh of the result, supports and loads mapped by geometry, the P2 FEA from `fea.py`, comparison with the original part |
 | Pipeline + API | `topopt/pipeline.py`, `routes/generative.py`, `worker.py` | The streamed run, downloads, one run per workspace, cancellation |
@@ -68,6 +71,8 @@ over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/ex
 | Reconstructed meshes | watertight, consistently oriented, one shell, volume within 3 % of the voxels; STL and 3MF read back identical |
 | Verified deflection vs the optimiser's own prediction (cantilever, 50 % mass) | −5.3 % (limit 15 %); the 0/1 voxel model agrees too |
 | Verified mass | mesh volume × density, exactly |
+| Overhang filter: gradient vs finite differences (four of the six print directions), and through the optimiser (two) | relative error < 1e-5 (filter), < 2e-4 (compliance) |
+| Overhang rule on an optimised cantilever | 102 of 824 solid voxels unsupported without the rule, **0** with it; compliance 19.26 vs 19.11 N·mm |
 | Run time on an Apple M1 (`docs/evidence/generative/benchmarks.json`) | optimiser alone: 12k voxels 22 s, 64k voxels 129 s |
 
 #### Hero demos (high resolution, fine verification mesh; `docs/evidence/generative/`)
@@ -113,7 +118,15 @@ Generative design:
   hole is not kept clear when growing into the bounding box.
 - **Minimum member size is approximate.** It sets the filter radius; the thinnest wall actually
   produced is measured by ray casting and shown with the result.
-- **Print orientation, overhangs and supports are not considered.**
+- **Print orientation is only considered when you set a print direction.** Then the 45° overhang
+  rule holds on the optimised voxels (tested: zero unsupported voxels). It is a voxel rule:
+  the smoothed mesh can still show small areas just past the limit, the material kept around
+  supports, loads and holes is exempt and may need supports, and the build plate is taken to be
+  the first voxel layer of the part's bounding box in that direction. Layer strength is never
+  modelled.
+- **The stress check only reports.** After verification the result says whether the safety
+  factor meets 2, how much of the surface is above the material's strength and where the peak
+  is, and suggests a larger minimum member or mass target. Nothing is re-optimised.
 - **Verification mesh.** gmsh re-meshes the exported surface when it can. When it can't (it
   times out on plates with many holes) the same design is meshed on coarser cells for the
   check, and the result says so. If that fails too, the check falls back to the voxel model

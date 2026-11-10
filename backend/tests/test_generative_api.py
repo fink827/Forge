@@ -217,3 +217,25 @@ def test_health_reports_generative_availability():
     with TestClient(app) as client:
         h = client.get("/api/health").json()
     assert h["generative"] is True and h["fea"] is True
+
+
+def test_stress_check_reads_the_verification_and_only_reports():
+    """Stretch 3: a result whose verified safety factor is low says so and says what to change."""
+    P = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], np.float32)
+    I = np.array([[0, 1, 2], [1, 3, 2]], np.uint32)
+    enc = lambda a: base64.b64encode(a.tobytes()).decode()  # noqa: E731
+
+    def ver(p99, peak, vm):
+        return {"material": {"strength_mpa": 50.0},
+                "results": {"safety_factor_p99": 50.0 / p99, "p99_von_mises_mpa": p99, "max_von_mises_mpa": peak},
+                "surface": {"positions": enc(P), "indices": enc(I), "von_mises": enc(np.array(vm, np.float32))}}
+
+    ok, notes = pipeline.stress_check(ver(10.0, 30.0, [5, 10, 30, 8]), 2.0)
+    assert ok["ok"] and ok["safety_factor_p99"] == 5.0 and notes == []
+    assert ok["hotspot"] == {"position": [0.0, 1.0, 0.0], "von_mises_mpa": 30.0} and ok["surface_over_strength_pct"] == 0.0
+    low, notes = pipeline.stress_check(ver(40.0, 45.0, [40, 40, 45, 40]), 2.0)
+    assert not low["ok"] and len(notes) == 1 and "below the usual target of 2" in notes[0] and "about 3 mm instead of 2 mm" in notes[0]
+    fail, notes = pipeline.stress_check(ver(60.0, 90.0, [60, 70, 90, 80]), 2.0)
+    assert "Predicted to fail" in notes[0] and fail["surface_over_strength_pct"] == 100.0 and fail["peak_over_strength"] == 1.8
+    conc, notes = pipeline.stress_check(ver(10.0, 120.0, [5, 100, 120, 8]), 2.0)  # strong overall, one hot triangle
+    assert conc["ok"] and any("stress concentration" in n for n in notes)

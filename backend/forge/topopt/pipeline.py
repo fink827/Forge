@@ -104,6 +104,48 @@ def mesh_overhang(P: np.ndarray, I: np.ndarray, direction: str, limit_deg: float
             "plate_contact_mm2": float(area[on_plate].sum()), "limit_deg": limit_deg}
 
 
+TARGET_SF = 2.0
+
+
+def stress_check(ver: dict, min_member_mm: float, target_sf: float = TARGET_SF) -> tuple[dict, list[str]]:
+    """Report-only reading of the verification FEA: is the safety factor at the usual target, how
+    much of the surface is above the material's strength, and where the highest stress sits.
+    The optimiser maximises stiffness and never limits stress, so this is where a stress
+    concentration it left behind becomes visible. Returns (summary, notes)."""
+    res = ver["results"]
+    strength = float((ver.get("material") or {}).get("strength_mpa") or 0.0) or res["safety_factor_p99"] * res["p99_von_mises_mpa"]
+    sf = float(res["safety_factor_p99"])
+    out = {"target_sf": target_sf, "safety_factor_p99": sf, "ok": bool(sf >= target_sf), "strength_mpa": strength,
+           "peak_over_strength": float(res["max_von_mises_mpa"] / strength) if strength else None,
+           "hotspot": None, "surface_over_strength_pct": None}
+    surf = ver.get("surface")
+    if surf:
+        P = np.frombuffer(base64.b64decode(surf["positions"]), np.float32).reshape(-1, 3)
+        I = np.frombuffer(base64.b64decode(surf["indices"]), np.uint32).reshape(-1, 3)
+        vm = np.frombuffer(base64.b64decode(surf["von_mises"]), np.float32)
+        tri = P[I].astype(np.float64)
+        area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        over = vm[I].mean(axis=1) > strength
+        k = int(np.argmax(vm))
+        out["hotspot"] = {"position": [float(c) for c in P[k]], "von_mises_mpa": float(vm[k])}
+        out["surface_over_strength_pct"] = float(100 * area[over].sum() / area.sum()) if area.sum() > 0 else 0.0
+    notes = []
+    bigger = max(round(1.5 * min_member_mm, 1), min_member_mm + 0.5)
+    advice = (f"Raise the mass target or the minimum member size (try about {bigger:g} mm instead of {min_member_mm:g} mm) "
+              "and generate again: the optimiser maximises stiffness and does not limit stress.")
+    if sf < 1:
+        notes.append(f"Predicted to fail: the verified safety factor is {sf:.2f}, so the 99th-percentile stress is above "
+                     f"the material's {strength:.0f} MPa under this load. {advice}")
+    elif sf < target_sf:
+        notes.append(f"The verified safety factor ({sf:.2f}) is below the usual target of {target_sf:g}. {advice}")
+    pct = out["surface_over_strength_pct"]
+    if pct is not None and pct >= 0.5 and sf >= 1:
+        notes.append(f"{pct:.1f} % of the surface is above the material's strength in the verification FEA (peak "
+                     f"{res['max_von_mises_mpa']:.0f} MPa): a stress concentration, not only a sharp-corner artefact. "
+                     "Look at it in the stress view before printing.")
+    return out, notes
+
+
 def simp_prediction(pp: PartProblem, opt: dict) -> dict:
     """What the optimiser's own (voxel) model says about its final design."""
     p = pp.problem
@@ -234,6 +276,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
                              "stress_ratio_p99": r["p99_von_mises_mpa"] / o["p99_von_mises_mpa"]}
         ver["fallback_reason"] = str(e)
     times["verify"] = time.perf_counter() - t
+    ver["stress_check"], stress_notes = stress_check(ver, pp.filter_radius_mm)
+    notes += stress_notes
     emit({"type": "verify", "method": ver["method"], "results": ver["results"], "comparison": ver["comparison"],
           "seconds": round(times["verify"], 2)})
 

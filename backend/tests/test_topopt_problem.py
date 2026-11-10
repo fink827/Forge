@@ -94,7 +94,11 @@ def test_supports_and_loads_map_to_nodes(bracket_default):
     assert not fixed[lc.nodes].any()
     # loaded nodes sit on the shelf's top face (z = thickness)
     assert np.abs(X[lc.nodes, 2] - 4.0).max() <= p.h
-    assert len(pp.samples["fixtures"]) and len(pp.samples["loads"])
+    # the face samples kept for verification carry the faces' true areas
+    _, (c, *_) = build_components(s)
+    shelf = sum(c.shape.Faces()[i].Area() for i in pp.setup["loads"][0]["faces"])
+    assert pp.samples["loads"][0][0]["areas"].sum() == pytest.approx(shelf, rel=1e-3)  # 959 mm²
+    assert len(pp.samples["fixtures"]["points"]) == len(pp.samples["fixtures"]["normals"]) > 100
 
 
 def test_normal_pressure_load_pushes_into_the_face():
@@ -192,6 +196,10 @@ def test_surface_samples_cover_the_face_area():
     P = np.array([[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]], float)
     I = np.array([[0, 1, 2], [0, 2, 3]])
     pts, areas, nrm = sample_faces(P, I, {7: (0, 2)}, [7], 0.25)
-    assert areas.sum() == pytest.approx(12.0) and len(pts) > 300
+    assert areas.sum() == pytest.approx(12.0) and len(pts) == 16 * 12  # one point per 0.25 mm cell
     assert (nrm == [0, 0, 1]).all() and pts[:, 2].max() == 0
-    assert pts.mean(axis=0) == pytest.approx([2, 1.5, 0], abs=1e-9)  # centroids of an even subdivision
+    assert pts.mean(axis=0) == pytest.approx([2, 1.5, 0], abs=0.05)
+    # a long, thin triangle gets a strip of points, not a square grid of them
+    sliver = np.array([[0, 0, 0], [30, 0, 0], [30, 0.2, 0]], float)
+    sp, sa, _ = sample_faces(sliver, np.array([[0, 1, 2]]), {0: (0, 1)}, [0], 0.25)
+    assert sa.sum() == pytest.approx(3.0) and 30 <= len(sp) <= 130

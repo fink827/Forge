@@ -1,0 +1,284 @@
+"""Independent verification of a generative result.
+
+A topology optimiser grades its own homework: its voxel model (trilinear hexahedra, grey
+elements) is what it optimised. A result is only credible if a *different* solver confirms that
+the finished shape carries the load. So the reconstructed surface is re-meshed with gmsh into
+tetrahedra and analysed with FORGE's existing quadratic-tetrahedron FEA (`fea._analyse_mesh`,
+the core of `run_fea`, validated against closed forms in tests/test_fea.py) — a different
+element type, a different mesher and a body-fitted mesh of the smooth final shape.
+
+Supports and loads are mapped onto the new boundary by geometry: boundary triangles whose
+centroid lies on an original fixed/loaded face (within a tolerance, with a matching normal).
+The keep shells guarantee material there; the mapped load area must be within 10 % of the
+original face area or verification fails with a reason. (Exception, reported in the result:
+when the design may grow into the bounding box, new material can cover part of a loaded face;
+the full load then acts on the exposed rest, which must be at least half the face.)
+
+The same load is run on the original part for the comparison (mass saved, stress, safety
+factor, deflection, stiffness ratio).
+
+Fallback when gmsh can't mesh the surface: the thresholded voxel model with the optimiser's own
+solver — labelled as weaker evidence (same solver family), never passed off as the P2 check.
+"""
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+import time
+
+import numpy as np
+
+from .. import fea
+from ..engine import DesignError
+from .problem import PartProblem
+from .reconstruct import stl_bytes
+
+class MeshingFailed(DesignError):
+    """gmsh could not tetrahedralise the generated surface (the caller may fall back to voxels)."""
+
+
+VERTEX_BUDGET = {"coarse": 2500, "normal": 4500, "fine": 10000}  # tet-mesh vertices (P2 has ~7× the nodes)
+AREA_TOL = 0.10
+COVER_MIN = 0.5  # bounding-box domain: at least half of a loaded face must stay exposed
+
+
+def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True):
+    """Tetrahedralise the closed surface (P, I) with target element size `size`.
+
+    `remesh=True`: gmsh splits the triangulation into patches at sharp creases, parametrises
+    them and re-meshes the surface at the target size (so the tetrahedra don't inherit the
+    marching-cubes triangles). `remesh=False` keeps the given triangles as the boundary.
+    Returns (vertices, tets, boundary triangles)."""
+    import gmsh
+
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "generated.stl")
+        with open(path, "wb") as fh:
+            fh.write(stl_bytes(P, I))
+        gmsh.initialize(interruptible=False)
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.model.add("generated")
+            gmsh.merge(path)
+            if remesh:
+                gmsh.model.mesh.classifySurfaces(math.radians(40), True, True, math.pi)
+                gmsh.model.mesh.createGeometry()
+            else:
+                gmsh.model.mesh.createTopology()
+            surfs = [s for _, s in gmsh.model.getEntities(2)]
+            loop = gmsh.model.geo.addSurfaceLoop(surfs)
+            gmsh.model.geo.addVolume([loop])
+            gmsh.model.geo.synchronize()
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
+            gmsh.option.setNumber("Mesh.Optimize", 1)
+            gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+            gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4)
+            gmsh.model.mesh.generate(3)
+            tags, coords, _ = gmsh.model.mesh.getNodes()
+            X = coords.reshape(-1, 3)
+            idx = np.full(int(tags.max()) + 1, -1, dtype=np.int64)
+            idx[tags.astype(np.int64)] = np.arange(len(tags))
+            types, _, enodes = gmsh.model.mesh.getElements(3)
+            if 4 not in list(types):
+                raise DesignError("The mesher produced no tetrahedra for the generated shape.")
+            tets = idx[np.asarray(enodes[list(types).index(4)], dtype=np.int64)].reshape(-1, 4)
+        finally:
+            gmsh.finalize()
+    used = np.unique(tets)
+    remap = -np.ones(len(X), dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    X, tets = X[used], remap[tets]
+    # boundary = faces that belong to exactly one tetrahedron (independent of gmsh's surface tags)
+    f = np.concatenate([tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]])
+    opp = np.concatenate([tets[:, 3], tets[:, 2], tets[:, 1], tets[:, 0]])
+    key = np.sort(f, axis=1)
+    _, first, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
+    b = first[counts == 1]
+    btri, bopp = f[b], opp[b]
+    n = np.cross(X[btri[:, 1]] - X[btri[:, 0]], X[btri[:, 2]] - X[btri[:, 0]])
+    inward = np.einsum("ij,ij->i", n, X[bopp] - X[btri[:, 0]]) > 0
+    btri[inward] = btri[inward][:, [0, 2, 1]]
+    return X, tets, btri
+
+
+def _tri_area_normal(X: np.ndarray, tri: np.ndarray):
+    n = np.cross(X[tri[:, 1]] - X[tri[:, 0]], X[tri[:, 2]] - X[tri[:, 0]])
+    a2 = np.linalg.norm(n, axis=1)
+    return a2 / 2, n / np.maximum(a2, 1e-20)[:, None], X[tri].mean(axis=1)
+
+
+def map_faces(X: np.ndarray, btri: np.ndarray, samples: dict, tol: float) -> np.ndarray:
+    """Boundary triangles lying on an original face: centroid within `tol` of the face's sample
+    points and the outward normal within 60° of the face's there."""
+    from scipy.spatial import cKDTree
+
+    if not len(samples["points"]):
+        return np.zeros(len(btri), bool)
+    area, nrm, cen = _tri_area_normal(X, btri)
+    d, j = cKDTree(samples["points"]).query(cen, distance_upper_bound=tol)
+    ok = np.isfinite(d)
+    out = np.zeros(len(btri), bool)
+    out[ok] = np.einsum("ij,ij->i", nrm[ok], samples["normals"][j[ok]]) > 0.5
+    return out
+
+
+def _voxel_stress(pp: PartProblem, rho: np.ndarray, U: np.ndarray) -> np.ndarray:
+    """von Mises stress at the centre of every solid voxel from nodal displacements U (n, 3)."""
+    from .solver import HEX, node_id
+
+    p = pp.problem
+    i, j, k = np.nonzero(rho > 0.5)
+    off = node_id(p.shape, HEX[:, 0], HEX[:, 1], HEX[:, 2])
+    en = node_id(p.shape, i, j, k)[:, None] + off[None, :]
+    ue = U[en]  # (n, 8, 3)
+    dN = (2.0 * HEX - 1.0) / (4.0 * p.h)  # shape-function gradients at the element centre
+    grad = np.einsum("eai,aj->eij", ue, dN)
+    eps = 0.5 * (grad + grad.transpose(0, 2, 1))
+    lam = p.E * p.nu / ((1 + p.nu) * (1 - 2 * p.nu))
+    mu = p.E / (2 * (1 + p.nu))
+    S = 2 * mu * eps + lam * np.trace(eps, axis1=1, axis2=2)[:, None, None] * np.eye(3)
+    return np.sqrt(0.5 * ((S[:, 0, 0] - S[:, 1, 1]) ** 2 + (S[:, 1, 1] - S[:, 2, 2]) ** 2 + (S[:, 2, 2] - S[:, 0, 0]) ** 2)
+                   + 3 * (S[:, 0, 1] ** 2 + S[:, 1, 2] ** 2 + S[:, 0, 2] ** 2))
+
+
+def verify_voxels(pp: PartProblem, clean: np.ndarray, case: int = 0) -> dict:
+    """Fallback: the thresholded (0/1) voxel model, solved with the optimiser's own solver."""
+    from dataclasses import replace
+
+    from .solver import analyse
+
+    mat = pp.material
+    solid = (clean > 0.5).astype(float)
+    prob = replace(pp.problem, loads=[pp.problem.loads[case]], cg_rtol=1e-8)
+    a = analyse(prob, solid)
+    U = a["displacement"][0]
+    vm = _voxel_stress(pp, solid, U)
+    strength = float(mat.get("yield_mpa") or mat["tensile_mpa"])
+    vol = float(solid.sum() * pp.h ** 3)
+    p99 = float(np.percentile(vm, 99)) if len(vm) else 0.0
+    peak = float(vm.max()) if len(vm) else 0.0
+    used = np.zeros(len(U), bool)
+    from .solver import HEX, node_id
+    i, j, k = np.nonzero(solid > 0.5)
+    used[(node_id(prob.shape, i, j, k)[:, None] + node_id(prob.shape, HEX[:, 0], HEX[:, 1], HEX[:, 2])[None, :]).ravel()] = True
+    return {
+        "method": "voxel",
+        "label": "voxel verification (same solver family as the optimiser — weaker evidence)",
+        "mesh": {"elements": int(solid.sum()), "dofs": int(a["dofs"]), "element": "8-node trilinear hexahedron",
+                 "size_mm": round(pp.h, 3)},
+        "results": {"volume_mm3": vol, "mass_g": vol * mat["density"] / 1000, "max_von_mises_mpa": peak,
+                    "p99_von_mises_mpa": p99, "max_displacement_mm": float(np.linalg.norm(U[used], axis=1).max()),
+                    "safety_factor": strength / peak if peak > 0 else math.inf,
+                    "safety_factor_p99": strength / p99 if p99 > 0 else math.inf},
+        "notes": ["The tetrahedral mesher could not mesh the generated surface, so this check used the thresholded "
+                  "voxel model and the optimiser's own element type. Treat it as a plausibility check only."],
+    }
+
+
+def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, original: dict | None = None) -> dict:
+    """Analyse the reconstructed mesh (`reconstruct()` output) under the problem's supports and
+    loads with the P2-tet FEA, next to the original part under the same load."""
+    t0 = time.perf_counter()
+    P, I = mesh["P"], mesh["I"]
+    mat = pp.material
+    setup = pp.setup
+    cases = setup.get("load_cases") or [{"loads": setup.get("loads") or []}]
+    loads = [ld for ld in cases[case]["loads"] if abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces")]
+    vol = float(mesh["checks"]["volume_mm3"])
+    size = np.asarray(mesh["bbox"]["max"]) - np.asarray(mesh["bbox"]["min"])
+
+    budget = VERTEX_BUDGET.get(quality, VERTEX_BUDGET["normal"])
+    h = (vol * 6 * math.sqrt(2) / (5.5 * budget)) ** (1 / 3)
+    # thin, organic shapes are mostly surface: about one vertex per 0.87·h² of it
+    surf_area = float(_tri_area_normal(P, I)[0].sum())
+    h = max(h, math.sqrt(surf_area / (0.866 * 0.7 * budget)))
+    wall = mesh["checks"].get("wall_p05_mm") or h
+    h = max(min(h, 1.2 * wall, float(size.max()) / 6), 0.35 * pp.h)  # about one element across a typical member
+    best, err = None, None
+    for remesh in (True, False):  # second try: keep the reconstruction's own triangles as the boundary
+        hh = h
+        for _ in range(4 if remesh else 1):
+            try:
+                X, tets, btri = tet_mesh(P, I, hh, remesh=remesh)
+            except DesignError:
+                raise
+            except Exception as e:  # noqa: BLE001 — gmsh reports failures as plain exceptions
+                err = str(e)
+                break
+            if best is None or len(X) < len(best[0]):
+                best = (X, tets, btri, hh, remesh)
+            if len(X) <= budget * 1.25:
+                break
+            hh *= max(1.15, (len(X) / budget) ** (1 / 3))  # vertex count ∝ size⁻³
+        if best is not None:
+            break
+    if best is None or len(best[0]) > budget * 8:
+        raise MeshingFailed("The generated surface could not be tet-meshed for verification"
+                            + (f" ({err})" if err else "") + ".")
+    X, tets, btri, hh, remeshed = best
+    t_mesh = time.perf_counter() - t0
+
+    tol = max(0.75 * pp.h, 0.6 * hh)
+    area, _, _ = _tri_area_normal(X, btri)
+    fix = map_faces(X, btri, pp.samples["fixtures"], tol)
+    if not fix.any():
+        raise DesignError("None of the fixed faces is left on the generated shape — nothing to hold it by.")
+    mesh_loads, load_area, orig_area = [], 0.0, 0.0
+    grown = pp.problem.meta.get("domain") == "bbox"
+    extra_notes: list[str] = []
+    for ld, smp in zip(loads, pp.samples["loads"][case]):
+        sel = map_faces(X, btri, smp, tol) & ~fix
+        a_new, a_old = float(area[sel].sum()), float(smp["areas"].sum())
+        load_area += a_new
+        orig_area += a_old
+        ratio = a_new / a_old
+        # In the bounding-box domain new material may grow out of a loaded face and cover part of
+        # it; the same total force then acts on what is left of the face, and the result says so.
+        covered = grown and COVER_MIN <= ratio < 1 - AREA_TOL
+        if not sel.any() or (abs(ratio - 1) > AREA_TOL and not covered):
+            raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
+                              f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it.")
+        if covered:
+            extra_notes.append(f"New material covers {100 * (1 - ratio):.0f} % of a loaded face; the full load is "
+                               "applied to the rest of that face.")
+        mesh_loads.append({"tri": btri[sel], "force_n": float(ld["force_n"]),
+                           "direction": ld.get("direction", [0, 0, -1])})
+    fix_orig = float(pp.samples["fixtures"]["areas"].sum())
+    a = fea._analyse_mesh(X, tets, btri[fix], mesh_loads, mat, None, tuple(float(v) for v in size))
+
+    mass = a["volume_mm3"] * mat["density"] / 1000
+    res = {"volume_mm3": a["volume_mm3"], "mass_g": mass, **a["results"]}
+    if original is None:
+        original = fea.run_fea(pp.spec, {"component": pp.component, "fixtures": setup.get("fixtures"), "loads": loads,
+                                         "quality": "normal"})
+    o = original["results"]
+    out = {
+        "method": "p2-tet",
+        "label": "independent FEA: gmsh tetrahedra, 10-node quadratic elements",
+        "material": a["material"],
+        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed},
+        "results": res,
+        "surface": a["surface"],
+        "deform_scale": a["deform_scale"],
+        "notes": a["notes"] + extra_notes,
+        "mapping": {"load_area_mm2": load_area, "load_area_original_mm2": orig_area,
+                    "load_area_ratio": load_area / orig_area if orig_area else None,
+                    "fixed_area_mm2": float(area[fix].sum()), "fixed_area_original_mm2": fix_orig,
+                    "fixed_area_ratio": float(area[fix].sum()) / fix_orig if fix_orig else None,
+                    "tolerance_mm": tol},
+        "original": {"mass_g": o["mass_g"], "volume_mm3": o["volume_mm3"], "max_von_mises_mpa": o["max_von_mises_mpa"],
+                     "p99_von_mises_mpa": o["p99_von_mises_mpa"], "max_displacement_mm": o["max_displacement_mm"],
+                     "safety_factor": o["safety_factor"], "safety_factor_p99": o["safety_factor_p99"],
+                     "mesh": original["mesh"]},
+        "comparison": {
+            "mass_saved_pct": 100 * (1 - mass / o["mass_g"]),
+            "stiffness_ratio": o["max_displacement_mm"] / res["max_displacement_mm"] if res["max_displacement_mm"] > 0 else None,
+            "deflection_ratio": res["max_displacement_mm"] / o["max_displacement_mm"] if o["max_displacement_mm"] > 0 else None,
+            "stress_ratio_p99": res["p99_von_mises_mpa"] / o["p99_von_mises_mpa"] if o["p99_von_mises_mpa"] > 0 else None,
+        },
+        "mesh_volume_vs_surface_pct": 100 * (a["volume_mm3"] / vol - 1),
+        "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(a["solve_s"] * 1000),
+                      "total": round((time.perf_counter() - t0) * 1000)},
+    }
+    return out

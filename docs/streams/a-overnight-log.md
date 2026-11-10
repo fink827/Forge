@@ -161,3 +161,66 @@ the same bar is within 0.2 %.
 Measured on the default bracket (60 % mass): part domain → 72k triangles, volume −0.57 %,
 min wall 1.01 mm, 1 island (the unconnected upper bolt ring, 155 mm³) and 1 of 4 holes lost,
 2.1 s; bbox domain → 33k triangles, volume +0.03 %, min wall 1.06 mm, 4 exact holes, 1.1 s.
+
+### 23:53 — Phase 4 done: independent verification (≈ 35 min, box 2 h)
+
+Changed: `backend/forge/fea.py` — `run_fea` now calls a new `_analyse_mesh(X, tets, fix_tris,
+loads, mat, gravity, size)` holding the solver core unchanged. **`run_fea`'s signature and
+result are the same; `tests/test_fea.py` (24 tests) passes untouched, run straight after.**
+New: `backend/forge/topopt/verify.py`, `backend/tests/test_topopt_verify.py` (7 tests, 34 s).
+
+- The reconstructed surface goes to gmsh (`classifySurfaces` → `createGeometry` → surface loop
+  → volume → `generate(3)`), then the validated P2-tet FEA. Fallback 1: keep the surface's own
+  triangles as the boundary. Fallback 2 (`verify_voxels`): the thresholded voxel model with the
+  optimiser's solver, labelled "same solver family — weaker evidence". **gmsh meshed every
+  shape tried tonight, so fallback 2 has not been needed.**
+- Supports and loads are mapped by geometry: boundary triangles whose centroid lies on the
+  original face's samples with a matching normal. The mapped load area must be within 10 % of
+  the original, else verification fails with a reason (tested).
+- The original part is analysed under the same load for the comparison.
+
+**Test (brief): verified deflection vs the optimiser's own prediction, cantilever
+60×12×24 mm PLA, 30 N, 50 % mass.** SIMP 0.0855 mm; P2 FEA on the reconstructed mesh
+**0.0809 mm (−5.3 %)** on the coarse verification mesh and 0.0820 mm (−4.0 %) on the normal
+one; thresholded 0/1 voxel model 0.0793 mm. Limit 15 %. Verified mass = mesh volume × density
+exactly; mass saved 50.5 %; load area ratio 0.97, fixed area ratio 1.00; equilibrium error
+< 1e-8. The solid original deflects 0.0512 mm (beam theory 0.0505), so half the material
+keeps 62–63 % of the stiffness.
+
+**Default bracket, 49 N on the shelf, PLA, 60 % mass target, verified (normal mesh):**
+
+| | Original | Generated in the part | Generated in the bounding box |
+|---|---|---|---|
+| Mass | 11.08 g | 6.38 g (−42.4 %) | 6.58 g (−40.6 %) |
+| Max deflection | 1.2135 mm | 1.331 mm (stiffness × 0.91) | 0.0514 mm (stiffness × 23.6) |
+| von Mises p99 | 9.35 MPa | 12.2 MPa | 2.14 MPa |
+| Safety factor (p99) | 5.35 | 4.09 | 23.3 |
+| Voxel cross-check (0/1 model) | — | 1.387 mm, 12.9 MPa | 0.0529 mm, 2.18 MPa |
+
+The two solvers agree within 4 % on deflection and 5 % on p99 stress in both cases.
+
+**Decisions / things found:**
+
+1. **Exact original surfaces (went beyond the brief because verification needed it).** With
+   plain blurred voxels every edge of the part came out rounded by about half a voxel. That
+   made the face mapping fragile: on a coarse verification mesh the triangles cut the rounded
+   corner and only 59–78 % of the loaded face's area was found. Fix, in `reconstruct`: the
+   density is extended across the original surface, blurred, and then intersected *in the
+   implicit field* with the exact part (signed distance to dense samples of the B-rep
+   tessellation, sign from the sample normals) or, for a bbox domain, with the box. Original
+   faces now come out flat with sharp edges (25k of 36k vertices on the default bracket lie
+   exactly on the original surface and are excluded from smoothing), mounting faces still
+   mate, and the mapped areas are 0.97–1.00 of the originals.
+2. **Bbox domain: new material may cover part of a loaded face** (the struts land on the shelf
+   they support). The brief's 10 % rule would always fail there, so in bbox mode the full
+   load is applied to the exposed rest of the face (at least 50 % must remain) and the result
+   carries a note saying how much is covered (10–12 % on the bracket).
+3. The surface sampler produced 11 million points on the bracket (the mesher's long, thin
+   triangles each got a square grid). Now each triangle gets a lattice sized to its two
+   shorter edges: 243k points, reconstruction 2.7 s instead of 16 s.
+4. gmsh hangs if `mesh.clear()` is followed by a second `generate(3)` on a re-parametrised
+   STL surface (found the hard way; the test run had to be killed). Each mesh attempt now
+   uses its own gmsh session.
+5. Verification mesh budget: 2.5k / 4.5k / 10k vertices for coarse / normal / fine.
+   Typical cost on the bracket: 5–7 s gmsh, 7–8 s P2 solve (≈ 90k dofs), ≈ 5 s for the
+   original part's FEA → about 20 s.

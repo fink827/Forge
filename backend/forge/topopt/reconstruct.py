@@ -12,9 +12,10 @@
    the cleaned voxel volume, bounding box inside the design domain + 1 voxel, measured minimum
    wall (ray cast).
 
-The output is a **mesh, not B-rep**: there is no STEP export for generative results. Round
-bores are re-cut exactly in the implicit field (see `reconstruct`); every other surface is
-reconstructed from voxels, to about ± half a voxel.
+The output is a **mesh, not B-rep**: there is no STEP export for generative results. Surfaces
+the result shares with the original part (its faces, its round bores) are cut back in exactly
+in the implicit field (see `reconstruct`); the new, free-form surfaces are reconstructed from
+voxels, to about ± half a voxel.
 """
 from __future__ import annotations
 
@@ -153,17 +154,24 @@ def _hole_coords(hole: dict, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.linalg.norm(d - s[..., None] * ax, axis=-1), s
 
 
-def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = None, upsample: int | None = None,
-                smooth_iters: int = 8, wall_samples: int = 400) -> dict:
+def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = None, boundary: dict | None = None,
+                upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400) -> dict:
     """Mesh the density field `rho` (nx, ny, nz). Returns {P, I, checks, report, …} with P in mm
     in the part's coordinates.
 
-    `holes` (from `PartProblem.holes`: full bores with origin, axis, radius and extent along the
-    axis) are re-cut exactly. Voxels can only place a bore wall to ± one cell, so the bore is
-    first filled, the field is blurred, and the exact cylinder is then removed from the
-    *implicit* field (a min with a linear ramp in the distance from the axis, which marching
-    cubes interpolates exactly) — a boolean without any mesh-mesh intersection. Vertices on a
-    bore wall are finally snapped to the exact radius."""
+    Voxels can only place a surface to about half a cell, and blurring rounds every edge. Where
+    the design reaches a surface that is known exactly, that surface is therefore cut back in
+    exactly — in the *implicit* field, before meshing, so no mesh-mesh boolean is ever needed:
+    the density is first extended across the known surface, blurred, and then limited by a
+    linear ramp in the signed distance to that surface (min of two fields = intersection of
+    two solids; marching cubes interpolates a linear ramp exactly).
+
+    - `holes` (`PartProblem.holes`: bores with origin, axis, radius and extent along the axis):
+      the exact cylinder is removed and wall vertices are snapped to the true radius.
+    - `boundary` (`PartProblem.boundary()`): the limit of the design domain. `{"kind": "part",
+      points, normals, inside}` — dense samples of the original part's surface with outward
+      normals, plus its voxel mask — keeps the original faces flat and its edges sharp;
+      `{"kind": "box", min, max}` does the same for a bounding-box domain."""
     from scipy import ndimage
     from skimage.measure import marching_cubes
 
@@ -192,15 +200,56 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
                 filled[along & (radial < b["radius"] + 0.87 * h)] = 1.0
     report["holes"] = {"total": len(holes or []), "kept": len(holes or []) - len(lost),
                        "lost": [int(b.get("id", -1)) for b in lost]}
-    field = np.pad(filled, PAD)
-    if f > 1:
-        field = field.repeat(f, axis=0).repeat(f, axis=1).repeat(f, axis=2)
-    field = ndimage.gaussian_filter(field, sigma=0.5 * f, mode="constant")
+
+    kind = (boundary or {}).get("kind")
+    if kind == "box":  # continue the design through the box faces; they are cut back exactly below
+        field = np.pad(filled, PAD, mode="edge")
+    elif kind == "part":  # continue it through the part's own surface, layer by layer
+        field = np.pad(filled, PAD)
+        known = np.pad(np.asarray(boundary["inside"], bool), PAD)
+        for _ in range(PAD + 1):
+            num = ndimage.uniform_filter(field * known, size=3, mode="constant")
+            den = ndimage.uniform_filter(known.astype(float), size=3, mode="constant")
+            new = ~known & (den > 1e-9)
+            field[new] = num[new] / den[new]
+            known |= new
+    else:
+        field = np.pad(filled, PAD)
+
+    def fine(a: np.ndarray) -> np.ndarray:
+        return a.repeat(f, axis=0).repeat(f, axis=1).repeat(f, axis=2) if f > 1 else a
+
+    field = ndimage.gaussian_filter(fine(field), sigma=0.5 * f, mode="nearest" if kind == "box" else "constant")
     f_origin = origin - PAD * h + 0.5 * c  # world position of fine cell (0, 0, 0)'s centre
 
-    ramp = None  # (radial − r) / 2c inside the bores' neighbourhood, +inf elsewhere
+    # ramp: (signed distance into the allowed side) / 2c near every exact surface, +inf where
+    # nothing limits the field, −inf where no material may be at all
+    ramp = None
+    tree = None
+    if kind == "part":
+        from scipy.spatial import cKDTree
+
+        ins = fine(np.pad(np.asarray(boundary["inside"], bool), PAD))
+        ramp = np.where(ins, np.inf, -np.inf)
+        band = fine(ndimage.binary_dilation(np.pad(boundary["inside"], PAD), iterations=2)
+                    & ~ndimage.binary_erosion(np.pad(boundary["inside"], PAD), iterations=2, border_value=1))
+        idx = np.argwhere(band)
+        pts = idx * c + f_origin
+        tree = cKDTree(boundary["points"])
+        dist, j = tree.query(pts, distance_upper_bound=3 * c)
+        ok = np.isfinite(dist)
+        sd = np.einsum("ij,ij->i", pts[ok] - boundary["points"][j[ok]], boundary["normals"][j[ok]])  # > 0 outside
+        ii = idx[ok]
+        ramp[ii[:, 0], ii[:, 1], ii[:, 2]] = -sd / (2 * c)
+    elif kind == "box":
+        lo_bx, hi_bx = np.asarray(boundary["min"], float), np.asarray(boundary["max"], float)
+        axes = [np.arange(n) * c + f_origin[i] for i, n in enumerate(field.shape)]
+        sd = np.maximum.reduce(np.meshgrid(*[np.maximum(lo_bx[i] - axes[i], axes[i] - hi_bx[i]) for i in range(3)],
+                                           indexing="ij"))
+        ramp = -sd / (2 * c)
     if bores:
-        ramp = np.full(field.shape, np.inf)
+        if ramp is None:
+            ramp = np.full(field.shape, np.inf)
         for b in bores:
             # only the fine cells near this bore
             ax = np.asarray(b["axis"], float)
@@ -214,9 +263,12 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
             g = np.stack(np.meshgrid(*[np.arange(lo[i], hi[i]) for i in range(3)], indexing="ij"), axis=-1)
             radial, s = _hole_coords(b, g * c + f_origin)
             d = (radial - b["radius"]) / (2 * c)
-            d[(s < b["extent"][0] - 2 * h) | (s > b["extent"][1] + 2 * h)] = np.inf
+            near = (s >= b["extent"][0] - 2 * h) & (s <= b["extent"][1] + 2 * h) & (radial < b["radius"] + 3 * c)
             sl = tuple(slice(lo[i], hi[i]) for i in range(3))
-            ramp[sl] = np.minimum(ramp[sl], d)
+            # min = intersection: the analytic cylinder is the tighter limit on the bore wall (the
+            # tessellated one is an inscribed polygon, a hair smaller)
+            ramp[sl] = np.where(near, np.minimum(ramp[sl], d), ramp[sl])
+
     def surface(level: float):
         fld = field if ramp is None else np.minimum(field, np.clip(level + ramp, 0.0, 1.0))
         with warnings.catch_warnings():  # scikit-image 0.26 trips a NumPy 2.5 deprecation internally
@@ -264,8 +316,16 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         before = P.copy()
         P, _ = snap(P, 0.5 * c)
         wall = np.abs(P - before).sum(axis=1) > 0
+    exact = wall.copy()  # vertices that already lie on an exactly known surface: not smoothed
+    if kind == "part":
+        dist, j = tree.query(P, distance_upper_bound=1.5 * c)
+        ok = np.isfinite(dist)
+        sd = np.einsum("ij,ij->i", P[ok] - boundary["points"][j[ok]], boundary["normals"][j[ok]])
+        exact[np.flatnonzero(ok)[np.abs(sd) < 0.3 * c]] = True
+    elif kind == "box":
+        exact |= ((np.abs(P - lo_bx) < 0.3 * c) | (np.abs(P - hi_bx) < 0.3 * c)).any(axis=1)
     S = taubin(P, I, smooth_iters)
-    S[wall] = P[wall]  # bore walls are exact already: keep them out of the smoothing
+    S[exact] = P[exact]
     P = S
     snapped = int(wall.sum())
 
@@ -291,6 +351,8 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         "upsample": f,
         "exact_holes": len(bores),
         "hole_vertices": snapped,
+        "exact_boundary": kind or "none",
+        "boundary_vertices": int(exact.sum()) - snapped,
     }
     checks["ok"] = bool(checks["watertight"] and checks["oriented"] and checks["shells"] == 1
                         and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"])

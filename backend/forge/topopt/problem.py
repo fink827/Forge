@@ -60,13 +60,30 @@ class PartProblem:
     original_mass_g: float
     keep_fraction: float  # share of the design domain locked solid
     filter_radius_mm: float
-    samples: dict = field(default_factory=dict)  # "fixtures" / "loads": surface sample points (for verification)
+    # surface samples of the original faces, for mapping supports and loads onto the generated
+    # mesh: {"fixtures": {points, areas, normals}, "loads": [per case: [per load: {…}]]}
+    samples: dict = field(default_factory=dict)
+    tess: tuple | None = None  # (P, I, face_ranges): the original part's tessellation
     holes: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    bbox_max: tuple = (0.0, 0.0, 0.0)  # the part's bounding-box maximum (its minimum is problem.origin)
 
     @property
     def h(self) -> float:
         return self.problem.h
+
+    def boundary(self, upsample: int = 2) -> dict:
+        """The limit of the design domain for `reconstruct`: the original part's surface (dense
+        samples with outward normals, half a fine cell apart)
+        or, for a bounding-box domain, the box."""
+        p = self.problem
+        if p.meta.get("domain") == "bbox":
+            lo = np.asarray(p.origin, float)
+            hi = np.asarray(self.bbox_max, float)
+            return {"kind": "box", "min": lo.tolist(), "max": hi.tolist()}
+        P, I, ranges = self.tess
+        pts, _, nrm = sample_faces(P, I, ranges, list(ranges), p.h / upsample / 2, max_div=800)
+        return {"kind": "part", "points": pts, "normals": nrm, "inside": self.inside}
 
     def summary(self) -> dict:
         p = self.problem
@@ -131,30 +148,35 @@ def _grid(bb_min: np.ndarray, bb_max: np.ndarray, h: float) -> tuple[int, int, i
 
 
 # ----------------------------------------------------------------------------- surface sampling
-def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int, int]], ids, spacing: float):
-    """Points spread over the given B-rep faces (centroids of a regular subdivision of every
-    tessellation triangle, at most `spacing` apart). Returns (points, areas, outward normals)."""
+def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int, int]], ids, spacing: float,
+                 max_div: int = 400):
+    """Points spread over the given B-rep faces, at most `spacing` apart: a lattice on every
+    tessellation triangle, with as many divisions along each of its two shorter edges as that
+    edge needs (the mesher's long, thin triangles get a strip of points, not a square grid).
+    Returns (points, areas, outward normals); each triangle's areas sum to its own area."""
     pts, areas, nrm = [], [], []
     for fid in ids:
         if fid not in face_ranges:
             continue
         start, count = face_ranges[fid]
         for tri in I[start:start + count]:
-            v0, v1, v2 = P[tri].astype(np.float64)
-            cr = np.cross(v1 - v0, v2 - v0)
+            v = P[tri].astype(np.float64)
+            cr = np.cross(v[1] - v[0], v[2] - v[0])
             a2 = float(np.linalg.norm(cr))
             if a2 < 1e-12:
                 continue
-            edge = max(np.linalg.norm(v1 - v0), np.linalg.norm(v2 - v1), np.linalg.norm(v0 - v2))
-            n = int(min(400, max(1, math.ceil(edge / spacing))))
-            # centroids of the n² sub-triangles: "up" ones at (i + 1/3, j + 1/3), "down" at (i + 2/3, j + 2/3)
-            i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-            up = (i + j) <= n - 1
-            dn = (i + j) <= n - 2
-            u = np.concatenate([(i[up] + 1 / 3), (i[dn] + 2 / 3)]) / n
-            v = np.concatenate([(j[up] + 1 / 3), (j[dn] + 2 / 3)]) / n
-            pts.append(v0 + u[:, None] * (v1 - v0) + v[:, None] * (v2 - v0))
-            areas.append(np.full(len(u), a2 / 2 / (n * n)))
+            # start from the corner opposite the longest edge, so e1 and e2 are the shorter two
+            k = int(np.argmax([np.linalg.norm(v[2] - v[1]), np.linalg.norm(v[0] - v[2]), np.linalg.norm(v[1] - v[0])]))
+            v0, e1, e2 = v[k], v[(k + 1) % 3] - v[k], v[(k + 2) % 3] - v[k]
+            nu = int(min(max_div, max(1, math.ceil(np.linalg.norm(e1) / spacing))))
+            nv = int(min(max_div, max(1, math.ceil(np.linalg.norm(e2) / spacing))))
+            a, b = np.meshgrid((np.arange(nu) + 0.5) / nu, (np.arange(nv) + 0.5) / nv, indexing="ij")
+            keep = a + b < 1.0
+            if not keep.any():  # a single cell: the centroid
+                a, b, keep = np.array([[1 / 3]]), np.array([[1 / 3]]), np.array([[True]])
+            u, w = a[keep], b[keep]
+            pts.append(v0 + u[:, None] * e1 + w[:, None] * e2)
+            areas.append(np.full(len(u), a2 / 2 / len(u)))
             nrm.append(np.tile(cr / a2, (len(u), 1)))
     if not pts:
         return np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))
@@ -315,7 +337,7 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     notes: list[str] = []
 
     # ---- supports
-    fpts, _, _ = sample_faces(P, I, face_ranges, fixtures, spacing)
+    fpts, fareas, fnrm = sample_faces(P, I, face_ranges, fixtures, spacing)
     if not len(fpts):
         raise DesignError("The fixed faces have no surface to hold on to.")
     fixed = np.zeros((len(X), 3), bool)
@@ -324,14 +346,17 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     # ---- loads
     load_cases: list[LoadCase] = []
     lpts_all = []
+    load_samples: list[list[dict]] = []  # per case, per load: the face samples (for verification)
     for c in cases:
         F = np.zeros((len(X), 3))
+        load_samples.append([])
         for ld in c["loads"]:
             ids = [int(i) for i in ld["faces"]]
             pts, areas, nrm = sample_faces(P, I, face_ranges, ids, spacing)
             if not len(pts):
                 raise DesignError("A loaded face has no surface.")
             lpts_all.append(pts)
+            load_samples[-1].append({"points": pts, "areas": areas, "normals": nrm})
             force = float(ld["force_n"])
             direction = ld.get("direction", [0, 0, -1])
             if isinstance(direction, str):
@@ -425,6 +450,6 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
         part_volume_mm3=part_vol, voxel_volume_mm3=float(inside.sum() * h ** 3),
         domain_volume_mm3=float(n_dom * h ** 3), target_mass_g=float(target_mass), original_mass_g=float(original_mass),
         keep_fraction=keep_frac, filter_radius_mm=float(rmin),
-        samples={"fixtures": fpts, "loads": lpts},
+        samples={"fixtures": {"points": fpts, "areas": fareas, "normals": fnrm}, "loads": load_samples},
         holes=hole_list,
-        notes=notes)
+        notes=notes, tess=(P, I, face_ranges), bbox_max=tuple(float(v) for v in bb_max))

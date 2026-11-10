@@ -147,74 +147,23 @@ def _solve(A_full, f: np.ndarray, fixed: np.ndarray, locs: np.ndarray) -> np.nda
     return u
 
 
-def run_fea(spec: dict, setup: dict) -> dict:
-    """Run a linear-static analysis. `setup`:
-    {component?: name, fixtures: [face ids], loads: [{faces: [ids], force_n: N,
-     direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine,
-     gravity?: {g: multiple of standard gravity, direction: [x, y, z]}}
+def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: list[dict], mat: dict,
+                  gravity: dict | None = None, size: tuple[float, float, float] | None = None) -> dict:
+    """Linear-static P2 analysis of any tetrahedral mesh (the core of `run_fea`).
 
-    `gravity` adds the part's own weight as a body force ρ·g·a on every element (a = 1 for
-    self-weight; larger values model steady acceleration, e.g. 3 g in a vehicle)."""
+    X (n, 3) vertices, tets (m, 4); `fix_tris` (k, 3): boundary triangles (vertex ids) held
+    fixed; `loads`: [{tri: (j, 3) boundary triangles, force_n, direction: [x, y, z] | "normal"}];
+    `mat`: a materials-table entry; `gravity`: {g, direction}; `size`: the part's bounding-box
+    extents (for the deformation scale and the large-deflection note).
+
+    Returns the solver-level fields of the `run_fea` result (material, mesh counts, results,
+    surface, deform_scale, notes, solve time) plus `volume_mm3`, the meshed volume."""
     from skfem import Basis, ElementTetP2, FacetBasis, LinearForm, MeshTet, asm
 
-    if not available():
-        raise DesignError("FEA isn't available on this server (the gmsh mesher isn't installed "
-                          "for this platform).")
-    t0 = time.perf_counter()
-    rd, comps = build_components(spec)
-    name = setup.get("component")
-    comp = next((c for c in comps if c.name == name), None) if name else comps[0]
-    if comp is None:
-        raise DesignError(f"No component named '{name}'.")
-    if comp.mesh_scale > 1:
-        raise DesignError("FEA isn't available for parts with real threads: resolving the thread "
-                          "teeth would need around a million elements. Analyse an unthreaded variant.")
-    fixtures = [int(i) for i in setup.get("fixtures") or []]
-    loads = setup.get("loads") or []
-    if not fixtures:
-        raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
-    grav = setup.get("gravity") or None
-    g_mult = float(grav.get("g", 0)) if grav else 0.0
-    if grav and not 0 <= g_mult <= 1000:
-        raise DesignError("Acceleration must be between 0 and 1000 g.")
-    has_force = any(abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces") for ld in loads)
-    if not has_force and not g_mult:
-        raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
-    load_faces = {int(i) for ld in loads for i in ld.get("faces") or []}
-    if load_faces & set(fixtures):
-        raise DesignError("A face can't be both fixed and loaded.")
-
-    mat = get_material(comp.material or rd.spec.material)
     E, nu = float(mat["e_mpa"]), float(mat["nu"])
     strength = float(mat.get("yield_mpa") or mat["tensile_mpa"])
-    shape = comp.shape
-
-    # mesh size from the target vertex count, refined on curvature; coarsen if too large
-    vol = shape.Volume()
-    scale, curvature, budget = QUALITY.get(setup.get("quality", "normal"), QUALITY["normal"])
-    h = (vol * 6 * math.sqrt(2) / (5.5 * 4000)) ** (1 / 3) * scale
-    bb = shape.BoundingBox()
-    h = min(h, max(bb.xlen, bb.ylen, bb.zlen) / 6)
-    best = None
-    for _ in range(6):
-        try:
-            X, tets, surf = _mesh(shape, h, curvature)
-        except Exception:  # gmsh can fail when elements get coarse relative to small features
-            break
-        if best is None or len(X) < len(best[0]):
-            best = (X, tets, surf, h)
-        if len(X) <= budget * 1.25:
-            break
-        h *= 1.3
-        curvature = max(10, int(curvature * 0.8))
-    if best is None:
-        raise DesignError("The mesher couldn't mesh this part for analysis.")
-    X, tets, surf, h = best
-    if len(X) > budget * 3:
-        raise DesignError("This part needs too many elements for an interactive analysis — try the coarse mesh.")
-    t_mesh = time.perf_counter() - t0
-
-    fmap = _match_faces(shape, surf, sorted(set(fixtures) | load_faces))
+    grav = gravity or None
+    g_mult = float(grav.get("g", 0)) if grav else 0.0
     m = MeshTet(X.T.copy(), tets.T.copy())
     sb = Basis(m, ElementTetP2())  # scalar P2; vector dof 3·d + i (interleaved)
     lam = E * nu / ((1 + nu) * (1 - 2 * nu))
@@ -241,20 +190,18 @@ def run_fea(spec: dict, setup: dict) -> dict:
 
     fkey = {tuple(f): i for i, f in enumerate(np.sort(m.facets.T, axis=1))}
 
-    def facets(surface: int) -> np.ndarray:
-        tri = np.sort(surf[surface][2], axis=1)
-        return np.array([fkey[tuple(t)] for t in tri], dtype=np.int64)
+    def facets(tri: np.ndarray) -> np.ndarray:
+        return np.array([fkey[tuple(t)] for t in np.sort(tri, axis=1)], dtype=np.int64)
 
-    fixed_scalar = sb.get_dofs(np.concatenate([facets(fmap[i]) for i in fixtures])).all()
+    fixed_scalar = sb.get_dofs(facets(fix_tris)).all()
     fixed = (3 * fixed_scalar[:, None] + np.arange(3)[None, :]).ravel()
 
     f = np.zeros(ndof)
     for ld in loads:
         F = float(ld.get("force_n", 0))
-        ids = [int(i) for i in ld.get("faces") or []]
-        if not F or not ids:
+        if not F or not len(ld["tri"]):
             continue
-        fac = np.concatenate([facets(fmap[i]) for i in ids])
+        fac = facets(ld["tri"])
         fb = FacetBasis(m, ElementTetP2(), facets=fac)
         tri = m.p[:, m.facets[:, fac]]  # (3 coords, 3 vertices, n)
         area = float(0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0], axis=0), axis=0).sum())
@@ -343,16 +290,15 @@ def run_fea(spec: dict, setup: dict) -> dict:
     sf_peak = strength / vm_peak if vm_peak > 0 else math.inf
     sf_p99 = strength / vm_p99 if vm_p99 > 0 else math.inf
     max_d = float(dmag.max())
-    bbd = math.sqrt(bb.xlen ** 2 + bb.ylen ** 2 + bb.zlen ** 2)
+    sx, sy, sz = size if size is not None else tuple(float(v) for v in (X.max(axis=0) - X.min(axis=0)))
+    bbd = math.sqrt(sx ** 2 + sy ** 2 + sz ** 2)
     return {
-        "component": comp.name,
         "material": {"id": mat["id"], "name": mat["name"], "e_mpa": E, "nu": nu, "strength_mpa": strength,
                      "strength_kind": "yield" if mat.get("yield_mpa") else "tensile"},
         "mesh": {"vertices": int(m.nvertices), "elements": int(m.nelements), "dofs": int(ndof),
-                 "element": "10-node quadratic tetrahedron", "size_mm": round(h, 3)},
+                 "element": "10-node quadratic tetrahedron"},
+        "volume_mm3": float(vol_el.sum()),
         "results": {
-            "volume_mm3": float(shape.Volume()),
-            "mass_g": float(shape.Volume() * mat["density"] / 1000),
             "max_von_mises_mpa": vm_peak,
             "p99_von_mises_mpa": vm_p99,
             "max_displacement_mm": max_d,
@@ -382,12 +328,103 @@ def run_fea(spec: dict, setup: dict) -> dict:
             "The peak stress sits on sharp re-entrant corners or support edges, where linear "
             "elasticity predicts infinite stress; the 99th percentile is the robust figure."
             if vm_peak > 1.5 * vm_p99 else "",
-            (f"Large deflection: {max_d:.3g} mm is {100 * max_d / max(bb.xlen, bb.ylen, bb.zlen):.0f} % of the part's "
+            (f"Large deflection: {max_d:.3g} mm is {100 * max_d / max(sx, sy, sz):.0f} % of the part's "
              "size — beyond small-displacement theory, so treat these numbers as approximate; the part is "
              "likely too flexible for its job even if it doesn't break.")
-            if max_d > 0.05 * max(bb.xlen, bb.ylen, bb.zlen) else "",
+            if max_d > 0.05 * max(sx, sy, sz) else "",
         ) if n],
-        "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(t_solve * 1000),
+        "solve_s": t_solve,
+    }
+
+
+def run_fea(spec: dict, setup: dict) -> dict:
+    """Run a linear-static analysis. `setup`:
+    {component?: name, fixtures: [face ids], loads: [{faces: [ids], force_n: N,
+     direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine,
+     gravity?: {g: multiple of standard gravity, direction: [x, y, z]}}
+
+    `gravity` adds the part's own weight as a body force ρ·g·a on every element (a = 1 for
+    self-weight; larger values model steady acceleration, e.g. 3 g in a vehicle)."""
+    if not available():
+        raise DesignError("FEA isn't available on this server (the gmsh mesher isn't installed "
+                          "for this platform).")
+    t0 = time.perf_counter()
+    rd, comps = build_components(spec)
+    name = setup.get("component")
+    comp = next((c for c in comps if c.name == name), None) if name else comps[0]
+    if comp is None:
+        raise DesignError(f"No component named '{name}'.")
+    if comp.mesh_scale > 1:
+        raise DesignError("FEA isn't available for parts with real threads: resolving the thread "
+                          "teeth would need around a million elements. Analyse an unthreaded variant.")
+    fixtures = [int(i) for i in setup.get("fixtures") or []]
+    loads = setup.get("loads") or []
+    if not fixtures:
+        raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
+    grav = setup.get("gravity") or None
+    g_mult = float(grav.get("g", 0)) if grav else 0.0
+    if grav and not 0 <= g_mult <= 1000:
+        raise DesignError("Acceleration must be between 0 and 1000 g.")
+    has_force = any(abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces") for ld in loads)
+    if not has_force and not g_mult:
+        raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
+    load_faces = {int(i) for ld in loads for i in ld.get("faces") or []}
+    if load_faces & set(fixtures):
+        raise DesignError("A face can't be both fixed and loaded.")
+
+    mat = get_material(comp.material or rd.spec.material)
+    shape = comp.shape
+
+    # mesh size from the target vertex count, refined on curvature; coarsen if too large
+    vol = shape.Volume()
+    scale, curvature, budget = QUALITY.get(setup.get("quality", "normal"), QUALITY["normal"])
+    h = (vol * 6 * math.sqrt(2) / (5.5 * 4000)) ** (1 / 3) * scale
+    bb = shape.BoundingBox()
+    h = min(h, max(bb.xlen, bb.ylen, bb.zlen) / 6)
+    best = None
+    for _ in range(6):
+        try:
+            X, tets, surf = _mesh(shape, h, curvature)
+        except Exception:  # gmsh can fail when elements get coarse relative to small features
+            break
+        if best is None or len(X) < len(best[0]):
+            best = (X, tets, surf, h)
+        if len(X) <= budget * 1.25:
+            break
+        h *= 1.3
+        curvature = max(10, int(curvature * 0.8))
+    if best is None:
+        raise DesignError("The mesher couldn't mesh this part for analysis.")
+    X, tets, surf, h = best
+    if len(X) > budget * 3:
+        raise DesignError("This part needs too many elements for an interactive analysis — try the coarse mesh.")
+    t_mesh = time.perf_counter() - t0
+
+    fmap = _match_faces(shape, surf, sorted(set(fixtures) | load_faces))
+
+    def tris(ids) -> np.ndarray:
+        return np.concatenate([surf[fmap[i]][2] for i in ids])
+
+    mesh_loads = []
+    for ld in loads:
+        ids = [int(i) for i in ld.get("faces") or []]
+        if not float(ld.get("force_n", 0)) or not ids:
+            continue
+        mesh_loads.append({"tri": tris(ids), "force_n": float(ld["force_n"]),
+                           "direction": ld.get("direction", [0, 0, -1])})
+    a = _analyse_mesh(X, tets, tris(fixtures), mesh_loads, mat, grav if g_mult else None,
+                      (bb.xlen, bb.ylen, bb.zlen))
+    return {
+        "component": comp.name,
+        "material": a["material"],
+        "mesh": {**a["mesh"], "size_mm": round(h, 3)},
+        "results": {"volume_mm3": float(shape.Volume()),
+                    "mass_g": float(shape.Volume() * mat["density"] / 1000),
+                    **a["results"]},
+        "surface": a["surface"],
+        "deform_scale": a["deform_scale"],
+        "notes": a["notes"],
+        "timing_ms": {"mesh": round(t_mesh * 1000), "solve": round(a["solve_s"] * 1000),
                       "total": round((time.perf_counter() - t0) * 1000)},
     }
 

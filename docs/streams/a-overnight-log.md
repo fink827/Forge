@@ -257,7 +257,7 @@ events), `backend/forge/routes/generative.py`, `backend/tests/test_generative_ap
 
 Timing through the API, tiny test grid (2.5k voxels, 14 iterations, coarse verification): 11 s.
 
-### 01:41 — Phase 6 done: the Generate UI and its e2e test (≈ 1 h 25 min, box 2 h)
+### 01:32 — Phase 6 done: the Generate UI and its e2e test (commit `f42108b`; ≈ 1 h 15 min, box 2 h)
 
 New: `frontend/src/components/Generative.tsx`, `frontend/src/lib/store/generative.ts`,
 `frontend/src/lib/types/generative.ts`, `frontend/e2e/generative.spec.ts`,

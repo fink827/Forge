@@ -133,3 +133,18 @@ def test_a_missing_load_face_fails_with_a_reason():
     m = reconstruct(p, rho)
     with pytest.raises(DesignError, match="didn't survive"):
         verify(pp, m, quality="coarse")
+
+
+def test_gmsh_runs_in_a_child_process_that_is_killed_on_timeout():
+    """gmsh's surface classification can run for minutes on some meshes and can't be interrupted
+    in-process, so each attempt is a subprocess with a time limit."""
+    from forge.topopt.verify import MeshTimeout
+
+    P = np.array([[x, y, z] for x in (0, 10.0) for y in (0, 6.0) for z in (0, 4.0)])
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    I = np.array([t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))])
+    with pytest.raises(MeshTimeout, match="did not finish"):
+        tet_mesh(P, I, 2.0, timeout=0.001)
+    # and a surface gmsh can't mesh reports gmsh's reason instead of hanging or crashing the caller
+    with pytest.raises(RuntimeError):
+        tet_mesh(P, I[:-1], 2.0)  # one triangle missing: not a closed surface

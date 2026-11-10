@@ -178,7 +178,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         # a draft gets a coarse check unless asked otherwise
         quality = options.get("verify_quality") or ("coarse" if options.get("resolution") == "draft" else "normal")
         ver = verify(pp, mesh, quality=quality,
-                     coarse_mesh=lambda: reconstruct(p, opt["density"], pp.holes, pp.boundary(1), upsample=1))
+                     coarse_mesh=lambda k: reconstruct(p, opt["density"], pp.holes, pp.boundary(1), upsample=1,
+                                                       coarsen=k, wall_samples=50))
     except MeshingFailed as e:
         from .. import fea
 

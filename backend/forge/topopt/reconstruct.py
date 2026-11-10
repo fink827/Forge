@@ -154,8 +154,16 @@ def _hole_coords(hole: dict, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.linalg.norm(d - s[..., None] * ax, axis=-1), s
 
 
+def _block_mean(a: np.ndarray, k: int) -> np.ndarray:
+    """Average over k×k×k blocks (the array is zero-padded up to a multiple of k)."""
+    pad = [(0, (-n) % k) for n in a.shape]
+    a = np.pad(a.astype(np.float64), pad)
+    s = a.shape
+    return a.reshape(s[0] // k, k, s[1] // k, k, s[2] // k, k).mean(axis=(1, 3, 5))
+
+
 def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = None, boundary: dict | None = None,
-                upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400) -> dict:
+                upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400, coarsen: int = 1) -> dict:
     """Mesh the density field `rho` (nx, ny, nz). Returns {P, I, checks, report, …} with P in mm
     in the part's coordinates.
 
@@ -171,7 +179,11 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     - `boundary` (`PartProblem.boundary()`): the limit of the design domain. `{"kind": "part",
       points, normals, inside}` — dense samples of the original part's surface with outward
       normals, plus its voxel mask — keeps the original faces flat and its edges sharp;
-      `{"kind": "box", min, max}` does the same for a bounding-box domain."""
+      `{"kind": "box", min, max}` does the same for a bounding-box domain.
+
+    `coarsen` = k > 1 meshes the same design on cells k voxels wide (the cleaned density is
+    block-averaged first): a much lighter mesh of the same shape, with the same exact surfaces,
+    for the verification's tetrahedral mesh when the fine surface can't be re-meshed."""
     from scipy import ndimage
     from skimage.measure import marching_cubes
 
@@ -179,9 +191,17 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     rho = np.asarray(rho, dtype=np.float64)
     clean, report = clean_density(problem, rho)
     target = report["voxel_volume_mm3"]
+    origin = np.asarray(problem.origin, float)
+    grid_shape = np.array(problem.shape)
+    if coarsen > 1:  # the same design on cells `coarsen` voxels wide
+        clean = _block_mean(clean, coarsen)
+        h = h * coarsen
+        grid_shape = np.array(clean.shape)
+        upsample = upsample or 1
+        if (boundary or {}).get("kind") == "part":
+            boundary = {**boundary, "inside": _block_mean(np.asarray(boundary["inside"], float), coarsen) >= 0.5}
     f = int(upsample or (2 if clean.size <= 400_000 else 1))
     c = h / f  # fine cell
-    origin = np.asarray(problem.origin, float)
     bores, lost = [], []
     filled = clean
     if holes:  # fill each bore over its own length so the blurred wall is smooth, not a staircase
@@ -332,7 +352,7 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     topo = mesh_topology(I, len(P))
     vol = mesh_signed_volume(P, I)
     lo_b = origin - h
-    hi_b = origin + (np.array(problem.shape) + 1) * h
+    hi_b = origin + (grid_shape + 1) * h
     wt = wall_thickness(P.astype(np.float32), I, samples=wall_samples)
     checks = {
         "watertight": topo["watertight"],
@@ -349,6 +369,7 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         "wall_median_mm": None if wt is None else wt["median"],
         "iso_level": float(iso),
         "upsample": f,
+        "cell_mm": float(c),
         "exact_holes": len(bores),
         "hole_vertices": snapped,
         "exact_boundary": kind or "none",

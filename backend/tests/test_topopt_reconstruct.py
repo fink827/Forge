@@ -166,3 +166,14 @@ def test_bores_are_recut_exactly_and_a_solid_part_keeps_its_volume():
     m2 = reconstruct(pp.problem, rails, pp.holes)
     assert m2["checks"]["ok"] and m2["checks"]["exact_holes"] == 0
     assert m2["report"]["holes"] == {"total": 1, "kept": 0, "lost": [pp.holes[0]["id"]]}
+
+
+def test_coarse_cells_mesh_the_same_design_with_far_fewer_triangles(optimised):
+    """The verification's fallback boundary: the same design meshed on cells two voxels wide."""
+    p, r, m = optimised
+    c = reconstruct(p, r["density"], coarsen=2)
+    assert c["checks"]["ok"] and c["checks"]["cell_mm"] == pytest.approx(2 * p.h)
+    assert c["triangles"] < m["triangles"] / 6
+    # same volume within the mesh check's 3 % (measured −2.4 %: 3 mm cells on 3 mm members)
+    assert c["checks"]["volume_ok"] and c["checks"]["volume_mm3"] == pytest.approx(m["checks"]["volume_mm3"], rel=0.03)
+    assert np.abs(np.array(c["bbox"]["max"]) - np.array(m["bbox"]["max"])).max() < 1.5 * p.h

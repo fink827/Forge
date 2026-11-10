@@ -34,6 +34,14 @@ from ..engine import DesignError
 from .problem import PartProblem
 from .reconstruct import stl_bytes
 
+MESH_TIMEOUT_S = 25.0  # per gmsh attempt
+MESH_DEADLINE_S = 40.0  # all re-meshing attempts together
+
+
+class MeshTimeout(RuntimeError):
+    """gmsh overran its time limit and was killed."""
+
+
 class MeshingFailed(DesignError):
     """gmsh could not tetrahedralise the generated surface (the caller may fall back to voxels)."""
 
@@ -43,48 +51,33 @@ AREA_TOL = 0.10
 COVER_MIN = 0.5  # bounding-box domain: at least half of a loaded face must stay exposed
 
 
-def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True, angle: float = 40.0):
+def tet_mesh(P: np.ndarray, I: np.ndarray, size: float, remesh: bool = True, angle: float = 40.0,
+             timeout: float = MESH_TIMEOUT_S):
     """Tetrahedralise the closed surface (P, I) with target element size `size`.
 
     `remesh=True`: gmsh splits the triangulation into patches at creases sharper than `angle`
     degrees, parametrises them and re-meshes the surface at the target size (so the tetrahedra
     don't inherit the marching-cubes triangles). `remesh=False` keeps the given triangles as
-    the boundary. Returns (vertices, tets, boundary triangles)."""
-    import gmsh
+    the boundary. gmsh runs in a child process (`_gmsh_worker.py`) that is killed after
+    `timeout` seconds — its surface classification can run for minutes on some triangulations
+    (`MeshTimeout`). Returns (vertices, tets, boundary triangles)."""
+    import subprocess
+    import sys
 
+    worker = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_gmsh_worker.py")
     with tempfile.TemporaryDirectory() as td:
-        path = os.path.join(td, "generated.stl")
-        with open(path, "wb") as fh:
+        stl, out = os.path.join(td, "generated.stl"), os.path.join(td, "mesh.npz")
+        with open(stl, "wb") as fh:
             fh.write(stl_bytes(P, I))
-        gmsh.initialize(interruptible=False)
         try:
-            gmsh.option.setNumber("General.Terminal", 0)
-            gmsh.model.add("generated")
-            gmsh.merge(path)
-            if remesh:
-                gmsh.model.mesh.classifySurfaces(math.radians(angle), True, True, math.pi)
-                gmsh.model.mesh.createGeometry()
-            else:
-                gmsh.model.mesh.createTopology()
-            surfs = [s for _, s in gmsh.model.getEntities(2)]
-            loop = gmsh.model.geo.addSurfaceLoop(surfs)
-            gmsh.model.geo.addVolume([loop])
-            gmsh.model.geo.synchronize()
-            gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
-            gmsh.option.setNumber("Mesh.Optimize", 1)
-            gmsh.option.setNumber("Mesh.MeshSizeMax", size)
-            gmsh.option.setNumber("Mesh.MeshSizeMin", size / 4)
-            gmsh.model.mesh.generate(3)
-            tags, coords, _ = gmsh.model.mesh.getNodes()
-            X = coords.reshape(-1, 3)
-            idx = np.full(int(tags.max()) + 1, -1, dtype=np.int64)
-            idx[tags.astype(np.int64)] = np.arange(len(tags))
-            types, _, enodes = gmsh.model.mesh.getElements(3)
-            if 4 not in list(types):
-                raise DesignError("The mesher produced no tetrahedra for the generated shape.")
-            tets = idx[np.asarray(enodes[list(types).index(4)], dtype=np.int64)].reshape(-1, 4)
-        finally:
-            gmsh.finalize()
+            r = subprocess.run([sys.executable, worker, stl, out, repr(float(size)), "1" if remesh else "0", repr(float(angle))],
+                               capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise MeshTimeout(f"gmsh did not finish within {timeout:.0f} s") from None
+        if r.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError((r.stderr or "gmsh failed").strip().splitlines()[-1][:300])
+        with np.load(out) as d:
+            X, tets = d["X"], d["tets"]
     used = np.unique(tets)
     remap = -np.ones(len(X), dtype=np.int64)
     remap[used] = np.arange(len(used))
@@ -179,9 +172,9 @@ def verify_voxels(pp: PartProblem, clean: np.ndarray, case: int = 0) -> dict:
 def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, original: dict | None = None,
            coarse_mesh=None) -> dict:
     """Analyse the reconstructed mesh (`reconstruct()` output) under the problem's supports and
-    loads with the P2-tet FEA, next to the original part under the same load. `coarse_mesh`: a
-    function returning a coarser reconstruction of the same design, used as the tet mesh's
-    boundary if gmsh can't re-mesh the fine one."""
+    loads with the P2-tet FEA, next to the original part under the same load. `coarse_mesh(k)`: a
+    function returning a reconstruction of the same design on cells k voxels wide, used as the
+    tet mesh's boundary if gmsh can't re-mesh the fine one."""
     t0 = time.perf_counter()
     P, I = mesh["P"], mesh["I"]
     mat = pp.material
@@ -198,42 +191,60 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
     h = max(h, math.sqrt(surf_area / (0.866 * 0.7 * budget)))
     wall = mesh["checks"].get("wall_p05_mm") or h
     h = max(min(h, 1.2 * wall, float(size.max()) / 6), 0.35 * pp.h)  # about one element across a typical member
-    # gmsh's patch parametrisation depends on where the creases fall and refuses some patch
-    # topologies, so a few crease angles are tried (measured on a draft bracket: 40° fails,
-    # 60° and 80° work). Last resort: keep a coarser reconstruction's own triangles as the
-    # boundary. If nothing fits the budget the caller falls back to the voxel check.
-    attempts: list[tuple[bool, float]] = [(True, 40.0), (True, 60.0), (True, 80.0), (True, 25.0)]
-    if coarse_mesh is not None:
-        attempts.append((False, 0.0))
-    best, err, used_angle = None, None, None
-    for remesh, angle in attempts:
-        hh = h
-        src_P, src_I = P, I
-        if not remesh:
+    # 1. Re-mesh the exported surface with gmsh. Its patch parametrisation depends on where the
+    #    creases fall and refuses some patch topologies, so a second crease angle is tried when
+    #    the first fails quickly (measured on a draft bracket: 40° fails, 60° works). On plates
+    #    with many holes the classification doesn't finish at all: a timeout ends this route.
+    # 2. Otherwise mesh the same design directly on coarser cells (marching cubes with the same
+    #    exact surfaces) and use those triangles as the tetrahedral mesh's boundary.
+    # 3. If nothing fits the budget, the caller falls back to the labelled voxel check.
+    best, err, used_angle, source = None, None, None, "gmsh re-mesh of the exported surface"
+    t_start = time.perf_counter()
+    for angle in (40.0, 60.0, 80.0):
+        if time.perf_counter() - t_start > MESH_DEADLINE_S:
+            break
+        hh, timed_out = h, False
+        for _ in range(4):
             try:
-                cm = coarse_mesh()
-            except Exception as e:  # noqa: BLE001
-                err = str(e)
-                continue
-            if not cm["checks"]["ok"] or cm["triangles"] > 5 * budget:
-                continue
-            src_P, src_I = cm["P"], cm["I"]
-        for _ in range(4 if remesh else 1):
-            try:
-                X, tets, btri = tet_mesh(src_P, src_I, hh, remesh=remesh, angle=angle)
-            except DesignError:
-                raise
+                X, tets, btri = tet_mesh(P, I, hh, remesh=True, angle=angle)
+            except MeshTimeout as e:
+                err, timed_out = str(e), True
+                break
             except Exception as e:  # noqa: BLE001 — gmsh reports failures as plain exceptions
                 err = str(e)
                 break
             if best is None or len(X) < len(best[0]):
-                best = (X, tets, btri, hh, remesh)
-                used_angle = angle if remesh else None
+                best, used_angle = (X, tets, btri, hh, True), angle
             if len(X) <= budget * 1.25:
                 break
             hh *= max(1.15, (len(X) / budget) ** 0.5)  # thin shapes are mostly surface: count ∝ size⁻²
-        if best is not None and len(best[0]) <= budget * 2:
+        if timed_out or (best is not None and len(best[0]) <= budget * 2):
             break
+    if (best is None or len(best[0]) > budget * 2) and coarse_mesh is not None:
+        best_c = None
+        for k in (1, 2, 3, 4):  # cells k voxels wide, until the surface is light enough
+            if k * pp.h > 1.5 * h:
+                break
+            try:
+                cm = coarse_mesh(k)
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+                continue
+            if not cm["checks"]["ok"]:
+                err = "the coarse reconstruction failed its mesh checks"
+                continue
+            if cm["triangles"] > 6 * budget:
+                continue
+            try:
+                X, tets, btri = tet_mesh(cm["P"], cm["I"], h, remesh=False)
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+                continue
+            best_c = (X, tets, btri, k * pp.h, False)
+            break
+        if best_c is not None and (best is None or len(best_c[0]) < len(best[0])):
+            best, used_angle = best_c, None
+            source = f"marching-cubes surface on {best_c[3]:.2f} mm cells"
     if best is None or len(best[0]) > budget * 3:
         raise MeshingFailed("The generated surface could not be tet-meshed for verification"
                             + (f" ({err})" if err else "") + ".")
@@ -284,7 +295,8 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
         "method": "p2-tet",
         "label": "independent FEA: gmsh tetrahedra, 10-node quadratic elements",
         "material": a["material"],
-        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed, "crease_angle_deg": used_angle},
+        "mesh": {**a["mesh"], "size_mm": round(hh, 3), "surface_remeshed": remeshed, "crease_angle_deg": used_angle,
+                 "boundary": source},
         "results": res,
         "surface": a["surface"],
         "deform_scale": a["deform_scale"],

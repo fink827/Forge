@@ -343,6 +343,9 @@ The suite covers:
   question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
   assemblies; dimensioned drawings; a guided 60-second demo.
 - Load-driven sizing (strength and optional stiffness), physical FEA presets, FEA in the PDF.
+- **Vibration and load cases** (FEA tab): natural frequencies and animated mode shapes, within
+  0.4 % of beam theory on a test beam; several load cases analysed on one mesh with the
+  governing case and a stress envelope.
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the

@@ -5,6 +5,67 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### FEA depth: vibration modes and load cases (2026-11-10, branch `matthew/fea-depth`, task A4)
+
+Two additions to the FEA tab's Analyse mode. Both are deterministic engineering code, not AI.
+
+**Vibration** (FEA → Analyse → Vibration). Pick the fixed faces (or none: the part is then free
+in space), press *Find natural frequencies*. FORGE returns the six lowest natural frequencies,
+which directions each mode moves in, and the effective modal mass per direction; the picked
+mode is animated on the part. `fea.modal(spec, setup)`, `POST /api/fea/modal`.
+
+- Method: the static analysis's quadratic-tetrahedron stiffness matrix plus the consistent mass
+  matrix, K φ = ω² M φ, solved by shift-invert Lanczos (`scipy.sparse.linalg.eigsh`) on a
+  sparse factorisation. With nothing held, a small negative shift keeps the matrix positive
+  definite and the six rigid-body modes are dropped.
+- Validation (`backend/tests/test_fea_depth.py`), 120 × 6 × 4 mm PLA beam against
+  Euler–Bernoulli theory:
+
+  | Case | FORGE | Theory | Error |
+  |---|---|---|---|
+  | Clamped–free, 1st bending (thin direction) | 75.61 Hz | 75.39 Hz | +0.30 % |
+  | Clamped–free, 1st bending (wide direction) | 113.20 Hz | 113.08 Hz | +0.11 % |
+  | Clamped–free, 2nd bending (thin direction) | 471.35 Hz | 472.45 Hz | −0.23 % |
+  | Free–free, 1st bending (thin direction) | 477.8 Hz | 479.71 Hz | −0.40 % |
+  | Free–free, 1st bending (wide direction) | 713.1 Hz | 719.57 Hz | −0.90 % |
+
+  Effective modal mass of the cantilever's first and second bending modes: 61.2 % and 18.9 % of
+  the beam's mass (closed form: 61.3 % and 18.8 %). The free–free modes carry no net momentum
+  (effective mass below 1e-8). The frequency ratio between aluminium and PLA follows
+  √(E/ρ) within 0.5 %. The done-criterion was 2 % of beam theory.
+- Mesh: the frequency analysis uses its own, coarser mesh levels, because the eigen-solve needs
+  a sparse factorisation whose cost grows roughly with the square of the mesh size. An
+  AMG-preconditioned iterative eigen-solve was measured at 40–120 s where this takes 1–13 s.
+  The price, measured on the default bracket: the normal level reads 2 % above the fine level
+  and 3 % above the static analysis's fine mesh (447 Hz against 438 Hz and 433 Hz). On the
+  slender beam all three levels are within 0.4 % of theory.
+- Run times at the normal level on an Apple M1 (mesh + solve): bracket 4 s, mounting plate 1 s,
+  bearing housing 1.5 s, enclosure 9 s, wheel 2.5 s, timing pulley 19 s, shaft coupler 11.5 s,
+  spur gear 40 s (60,780 unknowns; the limit is 75,000).
+
+**Load cases with an envelope** (FEA → Analyse → Stress and deflection → *Add a load case*).
+Up to three more loads on the same faces, each analysed on its own on the same mesh and
+supports. The result lists every case, marks the governing one (lowest safety factor), and adds
+an envelope: the highest stress of any case at each point. Click a row to show that case, or
+the envelope, on the part. `run_fea` takes `setup["cases"]` (up to 8, any faces per case in the
+API); without `cases` its result is unchanged.
+
+- The stiffness matrix and its multigrid preconditioner are built once: two cases on the bracket
+  take 7.1 s of solving against 4.1 s for one.
+- Validation (`test_fea_depth.py`): each case equals its own single-case run to 1e-6; halving a
+  load halves its stress exactly; both loads applied at once displace every surface point by
+  the sum of the two cases (to 1e-4); the envelope field is the per-point maximum; the envelope
+  safety factor is never above any case's.
+- Self-weight, when ticked, acts in every case. The PDF report and the stored run use the
+  governing case and say which it was.
+
+Limits: undamped, linear, ideal (fully fixed) supports, solid isotropic material — a printed
+part with infill is less stiff, so real frequencies are lower. No pin, hinge or sliding
+supports yet (roadmap idea 9 mentions them; they were not in A4's done-criterion). Cases are
+not combined with factors (no "1.2 × A + 1.6 × B"); they are analysed separately. The vibration
+result is not in the PDF report. Screenshots: `docs/screenshots/21-fea-load-cases.png`,
+`22-vibration-modes.png`.
+
 ### Generative Design Studio (2026-11-10, branch `matthew/generative-design`)
 
 Pick the faces that are bolted down and the faces that carry the load, set a mass target, press

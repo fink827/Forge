@@ -79,3 +79,52 @@ test("sizing from plain language: lightest bracket for 5 kg at SF 2, saved as a 
   await page.getByRole("button", { name: "Assistant", exact: true }).click();
   await expect(page.getByText(/finite-element runs:/)).toBeVisible();
 });
+
+test("FEA: two load cases on a bracket, the governing one and the envelope", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByRole("button", { name: "Suggest" }).click();
+  await page.getByTestId("fea-add-case").click();  // 25 N sideways (+Y) on the same faces
+  await page.getByRole("button", { name: "Run analysis (2 load cases)" }).click();
+  const table = page.getByTestId("fea-case-table");
+  await expect(table).toBeVisible({ timeout: 90_000 });
+  await expect(table.locator("tbody tr")).toHaveCount(3);  // two cases and the envelope
+  await expect(page.getByTestId("fea-case-0")).toContainText("50 N −Z");
+  await expect(page.getByTestId("fea-case-1")).toContainText("25 N +Y");
+  await expect(table.getByText("governs")).toHaveCount(1);
+  // the headline tiles are the governing case; its reactions balance its own load
+  await expect(page.getByTestId("fea-shown-case")).toContainText("load case “50 N −Z”");
+  await expect(page.getByTestId("fea-results").getByText(/reactions -?0\.0 \/ -?0\.0 \/ 50\.0 N/)).toBeVisible();
+  await page.getByTestId("fea-case-1").click();
+  await expect(page.getByTestId("fea-results").getByText(/reactions -?0\.0 \/ -25\.0 \/ -?0\.0 N/)).toBeVisible();
+  await expect(page.getByTestId("fea-legend-case")).toHaveText("Load case: 25 N +Y");
+  await page.getByTestId("fea-case-envelope").click();
+  await expect(page.getByTestId("fea-legend-case")).toHaveText("Envelope of 2 load cases");
+  await expect(page.getByText(/2 load cases on the same supports/)).toBeVisible();
+});
+
+test("FEA: vibration modes of a bolted bracket", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByTestId("fea-kind-modal").click();
+  await expect(page.getByTestId("modal-support-note")).toContainText("free in space");
+  await page.getByRole("button", { name: "Suggest" }).click();
+  await expect(page.getByTestId("modal-support-note")).toContainText("2 fixed faces");
+  await page.getByTestId("modal-run").click();
+  const results = page.getByTestId("modal-results");
+  await expect(results).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId("modal-table").locator("tbody tr")).toHaveCount(6);
+  const f1 = await page.getByTestId("modal-f1").innerText();
+  expect(f1).toMatch(/^\d{3} Hz$/);  // a few hundred hertz for a bolted PETG bracket
+  await expect(page.getByTestId("modal-legend")).toContainText(`Mode 1 · ${f1}`);
+  await page.getByTestId("modal-row-3").click();
+  await expect(page.getByTestId("modal-legend")).toContainText("Mode 3 ·");
+  await page.getByTestId("modal-animate").uncheck();
+  await expect(results).toContainText("Fixed faces are held rigidly");
+});

@@ -1,7 +1,7 @@
 // FEA, convergence and sizing state and actions.
 import type { StateCreator } from "zustand";
 import { api } from "../api";
-import type { ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, OptimizeEval, OptimizeResult, OptimizeStart, Spec } from "../types";
+import type { ConvergenceResult, ConvergenceRow, FeaExtraCase, FeaLoad, FeaResult, LoadDir, ModalResult, OptimizeEval, OptimizeResult, OptimizeStart, Spec } from "../types";
 import type { ForgeState } from "./index";
 import { errOf } from "./util";
 
@@ -25,17 +25,75 @@ export interface SimState {
   field: "stress" | "displacement";
   deform: number; // × the auto exaggeration
   show: boolean;
+  /** more loads on the same faces, each analysed on its own (a load-case envelope) */
+  extraCases: FeaExtraCase[];
+  /** which load case the viewport shows: an index, the envelope, or (null) the governing case */
+  caseView: number | "envelope" | null;
+  /** static stress analysis, or natural frequencies */
+  kind: "static" | "modal";
+  modal: { running: boolean; result: ModalResult | null; error: string | null; hash: string | null;
+           /** index into result.modes */ selected: number; animate: boolean };
 }
 export const SIM0: SimState = {
   component: null, fixtures: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
   pick: null, running: false, result: null, resultHash: null, error: null, setupText: null, opt: null, gravity: 0, conv: null,
-  field: "stress", deform: 1, show: true,
+  field: "stress", deform: 1, show: true, extraCases: [], caseView: null, kind: "static",
+  modal: { running: false, result: null, error: null, hash: null, selected: 0, animate: true },
 };
+
+const DIR_NAME: Record<string, string> = { normal: "into face", "0,0,-1": "−Z", "0,0,1": "+Z", "1,0,0": "+X", "-1,0,0": "−X", "0,1,0": "+Y", "0,-1,0": "−Y" };
+/** "50 N −Z": how a load case is named in requests, tables and the legend. */
+export const caseName = (force_n: number, direction: LoadDir) =>
+  `${force_n} N ${DIR_NAME[direction === "normal" ? "normal" : direction.join(",")] ?? "custom"}`;
+
+/** The load cases an analysis will run: the main load, then each extra one on the same faces. */
+export function simCases(sim: SimState): { name: string; load: FeaLoad }[] {
+  const extra = sim.extraCases.filter((c) => c.force_n !== 0);
+  if (!extra.length || !sim.load.faces.length || !sim.load.force_n) return [];
+  const out: { name: string; load: FeaLoad }[] = [];
+  for (const c of [sim.load, ...extra]) {
+    let name = caseName(c.force_n, c.direction);
+    for (let k = 2; out.some((o) => o.name === name); k++) name = `${caseName(c.force_n, c.direction)} (${k})`;
+    out.push({ name, load: { faces: sim.load.faces, force_n: c.force_n, direction: c.direction } });
+  }
+  return out;
+}
 
 export function feaBody(spec: Spec, sim: SimState) {
   const loads = sim.load.faces.length && sim.load.force_n ? [sim.load] : [];
-  return { spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads, quality: sim.quality,
-           gravity: sim.gravity > 0 ? { g: sim.gravity, direction: [0, 0, -1] as [number, number, number] } : undefined };
+  const gravity = sim.gravity > 0 ? { g: sim.gravity, direction: [0, 0, -1] as [number, number, number] } : undefined;
+  const cases = simCases(sim);
+  return { spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads, quality: sim.quality, gravity,
+           // self-weight, when on, acts in every case
+           cases: cases.length ? cases.map((c) => ({ name: c.name, loads: [c.load], gravity })) : undefined };
+}
+
+/** What the viewport, the legend and the headline tiles show for a static result: one load
+ *  case (the governing one unless another is picked) or the envelope of all of them. */
+export interface FeaView {
+  label: string | null; envelope: boolean;
+  von_mises: string; displacement: string | null; displacement_magnitude: string | null; deform_scale: number;
+  sf_p99: number; sf_peak: number; p99: number; peak: number; max_disp: number;
+  results: FeaResult["results"] | null;
+}
+export function feaView(sim: SimState): FeaView | null {
+  const r = sim.result;
+  if (!r) return null;
+  const of = (label: string | null, x: { results: FeaResult["results"]; von_mises: string; displacement: string; deform_scale: number }): FeaView => ({
+    label, envelope: false, von_mises: x.von_mises, displacement: x.displacement, displacement_magnitude: null, deform_scale: x.deform_scale,
+    sf_p99: x.results.safety_factor_p99, sf_peak: x.results.safety_factor, p99: x.results.p99_von_mises_mpa,
+    peak: x.results.max_von_mises_mpa, max_disp: x.results.max_displacement_mm, results: x.results });
+  if (r.cases && r.envelope) {
+    if (sim.caseView === "envelope") {
+      const e = r.envelope;
+      return { label: "Envelope", envelope: true, von_mises: e.von_mises, displacement: null, displacement_magnitude: e.displacement_magnitude,
+               deform_scale: 0, sf_p99: e.safety_factor_p99, sf_peak: e.safety_factor, p99: e.p99_von_mises_mpa, peak: e.max_von_mises_mpa,
+               max_disp: e.max_displacement_mm, results: null };
+    }
+    const c = r.cases[typeof sim.caseView === "number" ? sim.caseView : r.envelope.governing_index] ?? r.cases[r.envelope.governing_index];
+    return of(c.name, c);
+  }
+  return of(null, { results: r.results, von_mises: r.surface.von_mises, displacement: r.surface.displacement, deform_scale: r.deform_scale });
 }
 
 export interface SimSlice {
@@ -47,6 +105,8 @@ export interface SimSlice {
   runSim: () => Promise<void>;
   /** the current analysis on coarse, normal and fine meshes, to show the mesh is fine enough */
   runConvergence: () => Promise<void>;
+  /** natural frequencies and mode shapes with the current fixed faces (none: free in space) */
+  runModal: () => Promise<void>;
   simulateFromChat: (projectId: string, loadN: number) => Promise<void>;
 }
 
@@ -60,9 +120,12 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     if (component !== comp) return; // analyses run on one component at a time
     const flip = (arr: number[]) => (arr.includes(faceId) ? arr.filter((f) => f !== faceId) : [...arr, faceId]);
     if (sim.pick === "fixture") {
-      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, conv: null, setupText: null } });
+      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, conv: null, setupText: null,
+                   modal: { ...sim.modal, result: null, error: null } } });
     } else {
-      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures: sim.fixtures.filter((f) => f !== faceId), result: null, conv: null, setupText: null } });
+      const fixtures = sim.fixtures.filter((f) => f !== faceId);
+      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures, result: null, conv: null, setupText: null,
+                   modal: fixtures.length === sim.fixtures.length ? sim.modal : { ...sim.modal, result: null, error: null } } });
     }
   },
   autoSim: async () => {
@@ -74,7 +137,8 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
       const g = await api.feaSuggest(b.spec);
       set({ sim: { ...get().sim, component: g.component, fixtures: g.fixtures,
                    load: { faces: g.load_faces, force_n: get().sim.load.force_n || 50, direction: g.direction },
-                   setupText: g.description, pick: null, result: null, conv: null, error: null } });
+                   setupText: g.description, pick: null, result: null, conv: null, error: null,
+                   modal: { ...get().sim.modal, result: null, error: null } } });
     } catch (e) {
       set({ sim: { ...get().sim, error: errOf(e).message } });
     }
@@ -82,7 +146,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
   optimizeFromChat: async (projectId, loadN, targetSf, maxDeflection) => {
     const b = get().build;
     if (!b) return;
-    set({ rightTab: "simulate", gen: { ...get().gen, open: false }, sim: { ...get().sim, opt: { running: true, result: null, error: null, start: null, runs: [] } },
+    set({ rightTab: "simulate", gen: { ...get().gen, open: false }, sim: { ...get().sim, kind: "static", opt: { running: true, result: null, error: null, start: null, runs: [] } },
           busy: { kind: "build", label: "Sizing with repeated FEA" } });
     let text: string;
     const live = (p: Partial<NonNullable<SimState["opt"]>>) => {
@@ -138,7 +202,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     const keep = sim.fixtures.length > 0 && sim.load.faces.length > 0;
     set({ sim: { ...sim, load: { ...sim.load, force_n: loadN } } });
     if (!keep) await get().autoSim();
-    set({ sim: { ...get().sim, load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate", gen: { ...get().gen, open: false } });
+    set({ sim: { ...get().sim, kind: "static", load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate", gen: { ...get().gen, open: false } });
     await get().runSim();
     const s2 = get().sim;
     let text: string;
@@ -172,9 +236,23 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
       const result = await api.fea({ ...feaBody(build.spec, sim),
                                      project_id: project?.id, version_id: project?.head_version_id ?? undefined,
                                      description: sim.setupText ? sim.setupText + (sim.gravity ? ` Plus self-weight at ${sim.gravity} g.` : "") : undefined });
-      set({ sim: { ...get().sim, running: false, result, resultHash: build.spec_hash, show: true } });
+      set({ sim: { ...get().sim, running: false, result, resultHash: build.spec_hash, show: true, caseView: null } });
     } catch (e) {
       set({ sim: { ...get().sim, running: false, error: errOf(e).message } });
+    }
+  },
+
+  runModal: async () => {
+    const { build, sim } = get();
+    if (!build) return;
+    const hash = build.spec_hash;
+    set({ sim: { ...sim, pick: null, modal: { ...sim.modal, running: true, error: null, hash } } });
+    try {
+      const result = await api.feaModal({ spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures,
+                                          quality: sim.quality, modes: 6 });
+      set({ sim: { ...get().sim, show: true, modal: { ...get().sim.modal, running: false, result, hash, selected: 0 } } });
+    } catch (e) {
+      set({ sim: { ...get().sim, modal: { ...get().sim.modal, running: false, result: null, error: errOf(e).message } } });
     }
   },
 

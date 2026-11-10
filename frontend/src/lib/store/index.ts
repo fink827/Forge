@@ -20,6 +20,7 @@ export const useForge = create<ForgeState>()((...a) => ({
 
 export { fmtArea, fmtLen, fmtVol } from "./core";
 export type { CameraPreset, MeasurePoint, RightTab, Selection, SidebarSection, Tool, ViewSettings } from "./core";
-export type { SimState } from "./sim";
+export { caseName, feaView, simCases } from "./sim";
+export type { FeaView, SimState } from "./sim";
 export { genActive, genKey } from "./generative";
 export type { GenState } from "./generative";

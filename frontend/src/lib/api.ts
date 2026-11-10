@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -89,8 +89,9 @@ async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void, s
   if (buf.trim()) onEvent(JSON.parse(buf) as T);
 }
 
+type FeaGravity = { g: number; direction?: [number, number, number] };
 type FeaBody = { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
-                gravity?: { g: number; direction?: [number, number, number] } };
+                gravity?: FeaGravity; cases?: { name: string; loads: FeaLoad[]; gravity?: FeaGravity }[] };
 
 export const api = {
   health: () => req<Health>("/health"),
@@ -118,6 +119,9 @@ export const api = {
   },
   fea: (body: FeaBody & { project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
+  /** Natural frequencies and mode shapes; no fixtures means the part is free in space. */
+  feaModal: (body: { spec: Spec; component?: string; fixtures: number[]; quality: string; modes?: number }) =>
+    post<ModalResult>("/fea/modal", body),
   /** The same analysis on coarse, normal and fine meshes; `onRow` sees each as it finishes. */
   feaConvergence: async (body: FeaBody, onRow: (r: ConvergenceRow) => void): Promise<ConvergenceResult> => {
     let result: ConvergenceResult | null = null;

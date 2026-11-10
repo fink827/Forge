@@ -24,7 +24,10 @@ gaps you find.
     preview.
   - `fea.py`: linear-static FEA (gmsh → P2 tets → vectorised stiffness → pyamg-preconditioned
     CG, direct fallback); faces matched to gmsh surfaces by centroid/area; validated in
-    `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). Each has typed and bounded `Param`s,
+    `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). `_Model` holds
+    the mesh, stiffness and mass; `run_fea(setup["cases"])` adds load cases with an envelope
+    and `modal()` (`/api/fea/modal`) natural frequencies by shift-invert Lanczos on its own
+    coarser mesh levels (`tests/test_fea_depth.py`; notes in `docs/streams/a.md`). Each has typed and bounded `Param`s,
     `validate`, `build`, `feature_tree`, `checks` and `derived`. `build` records a `History`:
     the solid after each named step, whose names must equal `FeatureNode` names. The engine
     uses it for feature → face attribution, and a test enforces that every face maps to a node.
@@ -175,8 +178,10 @@ working drawer.
      as one node; there is no per-instance selection.
    - Optimiser: one sizing parameter per template, monotonic bisection (no multi-parameter or
      shape optimisation); ~30–40 s per request.
-   - FEA: single load case (a face load plus optional self-weight/acceleration along −Z),
-     uniform traction or pressure, fixed supports only (no pins, contact or bolt preload).
+   - FEA: uniform traction or pressure on faces plus optional self-weight/acceleration along
+     −Z; several load cases are analysed separately with an envelope (no factored
+     combinations); natural frequencies are undamped; fixed supports only (no pins, contact
+     or bolt preload).
    - Motion is a rigid-rotation preview; belts are a back band without teeth.
 
 ## Done in session 2 (2026-11-07)

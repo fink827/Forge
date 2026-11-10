@@ -9,7 +9,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { decodeF32, decodeU32 } from "@/lib/api";
 import { turbo } from "@/lib/colormap";
-import { fmtLen, useForge } from "@/lib/store";
+import { feaView, fmtLen, useForge } from "@/lib/store";
 import type { BuildComponent } from "@/lib/types";
 
 // CAD convention: Z is up.
@@ -74,26 +74,26 @@ function subGeometry(geo: Geo, faceIds: number[]): THREE.BufferGeometry | null {
 function FeaResultMesh() {
   const sim = useForge((s) => s.sim);
   const r = sim.result!;
-  const base = useMemo(() => {
-    const P = decodeF32(r.surface.positions), I = decodeU32(r.surface.indices);
-    const vm = decodeF32(r.surface.von_mises), D = decodeF32(r.surface.displacement);
-    return { P, I, vm, D };
-  }, [r]);
+  const v = feaView(sim)!;
+  const base = useMemo(() => ({ P: decodeF32(r.surface.positions), I: decodeU32(r.surface.indices) }), [r]);
   const geometry = useMemo(() => {
-    const { P, I, vm, D } = base;
+    const { P, I } = base;
+    const vm = decodeF32(v.von_mises);
+    const D = v.displacement ? decodeF32(v.displacement) : null;  // the envelope has no single deformed shape
+    const mag = v.displacement_magnitude ? decodeF32(v.displacement_magnitude) : null;
     const n = P.length / 3;
-    const k = r.deform_scale * sim.deform;
+    const k = v.deform_scale * sim.deform;
     const pos = new Float32Array(P.length);
     const col = new Float32Array(P.length);
-    const dmax = Math.max(r.results.max_displacement_mm, 1e-12);
-    const smax = Math.max(r.results.p99_von_mises_mpa, 1e-12);
+    const dmax = Math.max(v.max_disp, 1e-12);
+    const smax = Math.max(v.p99, 1e-12);
     for (let i = 0; i < n; i++) {
-      pos[3 * i] = P[3 * i] + k * D[3 * i];
-      pos[3 * i + 1] = P[3 * i + 1] + k * D[3 * i + 1];
-      pos[3 * i + 2] = P[3 * i + 2] + k * D[3 * i + 2];
-      const v = sim.field === "stress" ? vm[i] / smax
-        : Math.hypot(D[3 * i], D[3 * i + 1], D[3 * i + 2]) / dmax;
-      const [cr, cg, cb] = turbo(v);
+      pos[3 * i] = P[3 * i] + (D ? k * D[3 * i] : 0);
+      pos[3 * i + 1] = P[3 * i + 1] + (D ? k * D[3 * i + 1] : 0);
+      pos[3 * i + 2] = P[3 * i + 2] + (D ? k * D[3 * i + 2] : 0);
+      const t = sim.field === "stress" ? vm[i] / smax
+        : (D ? Math.hypot(D[3 * i], D[3 * i + 1], D[3 * i + 2]) : mag ? mag[i] : 0) / dmax;
+      const [cr, cg, cb] = turbo(t);
       col[3 * i] = cr; col[3 * i + 1] = cg; col[3 * i + 2] = cb;
     }
     const g = new THREE.BufferGeometry();
@@ -102,9 +102,55 @@ function FeaResultMesh() {
     g.setIndex(new THREE.BufferAttribute(I, 1));
     g.computeVertexNormals();
     return g;
-  }, [base, r, sim.deform, sim.field]);
+    // v is derived from (r, sim.caseView)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, r, sim.caseView, sim.deform, sim.field]);
+  useEffect(() => () => { geometry.dispose(); }, [geometry]);
   return (
     <mesh geometry={geometry} raycast={() => null}>
+      <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** A vibration mode: the analysis surface swinging through its mode shape (exaggerated; a mode
+ *  has no amplitude of its own), coloured by how much each point moves. */
+function ModalMesh() {
+  const sim = useForge((s) => s.sim);
+  const r = sim.modal.result!;
+  const mode = r.modes[sim.modal.selected] ?? r.modes[0];
+  const data = useMemo(() => {
+    const P = decodeF32(r.surface.positions), D = decodeF32(mode.displacement);
+    const col = new Float32Array(P.length);
+    for (let i = 0; i < P.length / 3; i++) {
+      const [cr, cg, cb] = turbo(Math.hypot(D[3 * i], D[3 * i + 1], D[3 * i + 2]));
+      col[3 * i] = cr; col[3 * i + 1] = cg; col[3 * i + 2] = cb;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(decodeU32(r.surface.indices), 1));
+    return { P, D, g };
+  }, [r, mode]);
+  useEffect(() => () => { data.g.dispose(); }, [data]);
+  const phase = useRef(Math.PI / 2);  // paused: shown at full swing
+  const drawn = useRef<number | null>(null);
+  useFrame((_, dt) => {
+    if (sim.modal.animate) phase.current += dt * 2 * Math.PI * 0.8;  // 0.8 swings a second on screen, whatever the real frequency
+    else phase.current = Math.PI / 2;
+    const k = r.deform_scale * sim.deform * Math.sin(phase.current);
+    if (drawn.current === k) return;
+    drawn.current = k;
+    const { P, D, g } = data;
+    const pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const a = pos.array as Float32Array;
+    for (let i = 0; i < a.length; i++) a[i] = P[i] + k * D[i];
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+  });
+  useEffect(() => { drawn.current = null; }, [data, sim.deform]);
+  return (
+    <mesh geometry={data.g} raycast={() => null} frustumCulled={false}>
       <meshStandardMaterial vertexColors metalness={0} roughness={0.75} envMapIntensity={0.3} toneMapped={false} />
     </mesh>
   );
@@ -419,7 +465,8 @@ function ThinMarkers() {
 function Dimensions() {
   const { build, view, units, sim } = useForge();
   if (!build || !view.dims) return null;
-  if (sim.result && sim.show && sim.resultHash === build.spec_hash) return null; // deformed results: no CAD dims
+  if (sim.kind === "static" && sim.result && sim.show && sim.resultHash === build.spec_hash) return null; // deformed results: no CAD dims
+  if (sim.kind === "modal" && sim.modal.result && sim.show && sim.modal.hash === build.spec_hash) return null;
   const { min, max } = build.analysis.totals.bbox;
   const off = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.08;
   const segs: { a: number[]; b: number[]; label: string }[] = [
@@ -495,8 +542,10 @@ function Scene() {
   const genGhost = genOn && (gen.running || gen.show === "both");
   const genHide = genOn && !gen.running && gen.show === "generated";
   const genMesh = genOn && (gen.running || gen.show !== "original");
-  const showResult = !!(sim.result && sim.show && sim.resultHash === build?.spec_hash) && !genTab;
-  const showSetup = rightTab === "simulate" && (genTab ? !genOn : !showResult);
+  const modalOn = sim.kind === "modal" && !genTab;
+  const showResult = !!(sim.result && sim.show && sim.resultHash === build?.spec_hash) && !genTab && !modalOn;
+  const showModal = modalOn && !!(sim.modal.result && sim.show && sim.modal.hash === build?.spec_hash);
+  const showSetup = rightTab === "simulate" && (genTab ? !genOn : !showResult && !showModal);
   const { gl } = useThree();
   useEffect(() => { gl.localClippingEnabled = true; }, [gl]);
   const bb = build?.analysis.totals.bbox;
@@ -520,13 +569,15 @@ function Scene() {
         <Lightformer intensity={0.6} color="#ffd7b5" position={[-10, 5, 2]} rotation={[0, -Math.PI / 2, 0]} scale={[20, 2, 1]} />
       </Environment>
       <group onPointerMissed={() => tool === "select" && select(null)}>
-        {geos.map((g, i) => (showResult && g.name === sim.result!.component) || (genHide && g.name === simComp) ? null
+        {geos.map((g, i) => (showResult && g.name === sim.result!.component) || (showModal && g.name === sim.modal.result!.component)
+          || (genHide && g.name === simComp) ? null
           : genGhost && g.name === simComp ? <OriginalGhost key={`gen-ghost-${g.name}`} geo={g} />
           : <Spin key={`${build?.spec_hash}-${g.name}`} kin={build?.kinematics?.find((k) => k.component === g.name)}>
               <Part geo={g} index={i} />
             </Spin>)}
         {showSetup && geos.filter((g) => g.name === simComp).map((g) => <SimMarkers key={`sim-${g.name}`} geo={g} />)}
-        {showResult && <FeaResultMesh />}
+        {showResult && <FeaResultMesh key="static" />}
+        {showModal && <ModalMesh key={`modal-${sim.modal.selected}`} />}
         {genMesh && <GenerativeMesh />}
       </group>
       <Ghost />

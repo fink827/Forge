@@ -26,13 +26,22 @@ class FeaGravity(BaseModel):
     direction: list[float] = Field(default=[0.0, 0.0, -1.0], min_length=3, max_length=3)
 
 
+class FeaCase(BaseModel):
+    name: str = Field(default="", max_length=60)
+    loads: list[FeaLoad] = Field(default=[], max_length=8)
+    gravity: FeaGravity | None = None
+
+
 class FeaRequest(BaseModel):
     spec: dict[str, Any]
     component: str | None = Field(default=None, max_length=120)
     fixtures: list[int] = Field(max_length=64)
-    loads: list[FeaLoad] = Field(max_length=8)
+    loads: list[FeaLoad] = Field(default=[], max_length=8)
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
     gravity: FeaGravity | None = None
+    # several load cases on the same supports (replaces loads/gravity); the result gains
+    # `cases` and `envelope`
+    cases: list[FeaCase] | None = Field(default=None, max_length=8)
     # when given (and owned), the run's summary is stored with that version for its PDF report
     project_id: str | None = Field(default=None, max_length=40)
     version_id: str | None = Field(default=None, max_length=40)
@@ -69,12 +78,34 @@ async def optimize_stream(req: OptimizeRequest):
 
 
 def _fea_setup(req: FeaRequest) -> dict:
-    for ld in req.loads:
+    def grav(g: FeaGravity | None) -> dict | None:
+        return g.model_dump() if g and g.g > 0 else None
+
+    for ld in [*req.loads, *(ld for c in req.cases or [] for ld in c.loads)]:
         if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
             raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
-    return {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
-            "loads": [ld.model_dump() for ld in req.loads],
-            "gravity": req.gravity.model_dump() if req.gravity and req.gravity.g > 0 else None}
+    setup = {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
+             "loads": [ld.model_dump() for ld in req.loads], "gravity": grav(req.gravity)}
+    if req.cases:
+        setup["cases"] = [{"name": c.name.strip(), "loads": [ld.model_dump() for ld in c.loads],
+                           "gravity": grav(c.gravity)} for c in req.cases]
+    return setup
+
+
+class ModalRequest(BaseModel):
+    spec: dict[str, Any]
+    component: str | None = Field(default=None, max_length=120)
+    fixtures: list[int] = Field(default=[], max_length=64)  # none: the part is free in space
+    quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
+    modes: int = Field(default=6, ge=1, le=12)
+
+
+@router.post("/api/fea/modal")
+async def fea_modal(req: ModalRequest):
+    """Natural frequencies and mode shapes (see `fea.modal`)."""
+    return await POOL.run("fea_modal", _validate_spec(req.spec),
+                          {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
+                           "modes": req.modes}, timeout=max(TIMEOUT_S, 120))
 
 
 @router.post("/api/fea/convergence")
@@ -84,6 +115,13 @@ async def fea_convergence(req: FeaRequest):
     spec, setup = _validate_spec(req.spec), _fea_setup(req)
 
     return ndjson(POOL.stream("fea_convergence", spec, setup, timeout=max(TIMEOUT_S, 300)))
+
+
+def _governing_loads(req: FeaRequest, res: dict) -> list[FeaLoad]:
+    """The loads behind the headline numbers: the governing case's when there are cases."""
+    if not req.cases:
+        return req.loads
+    return req.cases[res["envelope"]["governing_index"]].loads
 
 
 @router.post("/api/fea")
@@ -100,8 +138,9 @@ async def fea(req: FeaRequest, owner: str = Depends(client_id)):
             db.add_fea_run(req.project_id, req.version_id, {
                 "component": res["component"], "material": res["material"], "mesh": res["mesh"],
                 "results": res["results"], "notes": res["notes"], "quality": req.quality,
-                "load_n": sum(abs(ld.force_n) for ld in req.loads),
+                "load_n": sum(abs(ld.force_n) for ld in _governing_loads(req, res)),
                 "gravity_g": res["results"].get("gravity_g", 0),
-                "setup": req.description or f"{len(req.fixtures)} fixed face(s), load on "
-                                            f"{sum(len(ld.faces) for ld in req.loads)} face(s)"})
+                "setup": (req.description or f"{len(req.fixtures)} fixed face(s), load on "
+                                             f"{sum(len(ld.faces) for ld in _governing_loads(req, res))} face(s)")
+                         + (f" Governing case of {len(req.cases)}: {res['results'].get('case')}." if req.cases else "")})
     return res

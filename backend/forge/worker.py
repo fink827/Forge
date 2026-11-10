@@ -43,6 +43,9 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
         if kind == "fea":
             from . import fea
             return "ok", fea.run_fea(*args)
+        if kind == "fea_modal":
+            from . import fea
+            return "ok", fea.modal(*args)
         if kind == "fea_suggest":
             from . import fea
             return "ok", fea.suggest(*args)

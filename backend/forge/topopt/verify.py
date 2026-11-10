@@ -101,9 +101,12 @@ def _tri_area_normal(X: np.ndarray, tri: np.ndarray):
     return a2 / 2, n / np.maximum(a2, 1e-20)[:, None], X[tri].mean(axis=1)
 
 
-def map_faces(X: np.ndarray, btri: np.ndarray, samples: dict, tol: float) -> np.ndarray:
+def map_faces(X: np.ndarray, btri: np.ndarray, samples: dict, tol: float, others: np.ndarray | None = None) -> np.ndarray:
     """Boundary triangles lying on an original face: centroid within `tol` of the face's sample
-    points and the outward normal within 60° of the face's there."""
+    points, the outward normal within 60° of the face's there, and — when `others` (sample
+    points of the part's remaining faces) is given — not nearer to another face. Without that
+    last rule a small face collects a fringe of its neighbours (a fillet next to it added 11 %
+    to a 104 mm² face)."""
     from scipy.spatial import cKDTree
 
     if not len(samples["points"]):
@@ -113,6 +116,10 @@ def map_faces(X: np.ndarray, btri: np.ndarray, samples: dict, tol: float) -> np.
     ok = np.isfinite(d)
     out = np.zeros(len(btri), bool)
     out[ok] = np.einsum("ij,ij->i", nrm[ok], samples["normals"][j[ok]]) > 0.5
+    if others is not None and len(others) and out.any():
+        sel = np.flatnonzero(out)
+        d_other = cKDTree(others).query(cen[sel], distance_upper_bound=tol)[0]
+        out[sel[d_other < d[sel] - 1e-9]] = False
     return out
 
 
@@ -253,14 +260,16 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int = 0, 
 
     tol = max(0.75 * pp.h, 0.6 * hh)
     area, _, _ = _tri_area_normal(X, btri)
-    fix = map_faces(X, btri, pp.samples["fixtures"], tol)
+    own, others = pp.face_samples(setup.get("fixtures") or [])
+    fix = map_faces(X, btri, own, tol, others)
     if not fix.any():
         raise DesignError("None of the fixed faces is left on the generated shape — nothing to hold it by.")
     mesh_loads, load_area, orig_area = [], 0.0, 0.0
     grown = pp.problem.meta.get("domain") == "bbox"
     extra_notes: list[str] = []
     for ld, smp in zip(loads, pp.samples["loads"][case]):
-        sel = map_faces(X, btri, smp, tol) & ~fix
+        own, others = pp.face_samples(ld["faces"])
+        sel = map_faces(X, btri, own, tol, others) & ~fix
         a_new, a_old = float(area[sel].sum()), float(smp["areas"].sum())
         load_area += a_new
         orig_area += a_old

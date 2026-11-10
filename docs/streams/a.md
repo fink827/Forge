@@ -5,4 +5,99 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Generative Design Studio (2026-11-10, branch `matthew/generative-design`)
+
+Pick the faces that are bolted down and the faces that carry the load, set a mass target, press
+**Generate**. A 3D topology optimiser carves the part into the lightest shape that still carries
+the load, and you watch the material dissolve. FORGE turns the result into a watertight,
+printable mesh and then **checks it with a different solver**: its existing, separately
+validated finite-element analysis. Mass saved, stress, safety factor, deflection and stiffness are reported next
+to the original part's under the same load.
+
+It is deterministic engineering code: an optimiser, a mesher and a solver. **None of it is AI**
+and it needs no API key.
+
+#### How to use it
+
+1. Open or create a part (the L-bracket is a good first one).
+2. **FEA** tab → **Generative design**.
+3. **Suggest** fills in sensible fixed and loaded faces (or pick them in the viewport, exactly
+   as in the FEA mode: the two modes share one set-up). Set the force.
+4. Set the **mass target** (grams and % of the original), the **minimum member** size, the
+   **design space** and the **resolution**:
+   - *Part*: material is only removed from the part as it is.
+   - *Box*: material may also grow anywhere in the part's bounding box. Bolt holes stay
+     clear, with room for a bolt head. This is where the organic shapes come from.
+   - *Draft* 8k voxels, *Fast* 30k, *High* 120k.
+5. **Generate**. The panel shows the phase, the iteration and a live chart; the viewport shows
+   the shape forming inside a ghost of the original. **Cancel** stops the run on the server.
+6. The result card shows the verified numbers. Switch between *original*, *before + after* and
+   *generated*, tick *stress* for the verification stress map, and download **STL** or **3MF**.
+
+From code: `forge.topopt.pipeline.run(spec, setup, options, on_event)`;
+over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/export.stl|3mf`.
+
+#### What is in it
+
+| Piece | File | What it does |
+|---|---|---|
+| Optimiser | `topopt/solver.py` | 3D SIMP on a voxel grid: H8 elements, density filter, Heaviside projection with β-continuation, optimality-criteria update, keep and keep-out regions, several load cases, live events, cancellation |
+| Linear solver | `topopt/multigrid.py` | CG preconditioned by a geometric multigrid with exact, element-wise Galerkin coarse operators |
+| Part → problem | `topopt/problem.py` | Voxelises the B-rep, maps the FEA set-up's faces to grid nodes, keeps material around supports, loads and holes |
+| Field → mesh | `topopt/reconstruct.py` | Removes and reports unconnected islands, marching cubes, Taubin smoothing, exact original faces and bores, mesh checks, STL/3MF |
+| Verification | `topopt/verify.py` | gmsh tet mesh of the result, supports and loads mapped by geometry, the P2 FEA from `fea.py`, comparison with the original part |
+| Pipeline + API | `topopt/pipeline.py`, `routes/generative.py`, `worker.py` | The streamed run, downloads, one run per workspace, cancellation |
+| UI | `components/Generative.tsx`, `store/generative.ts` | The Generative design mode of the FEA tab |
+
+#### Validation (all in the test suite unless a file is named)
+
+| Check | Result |
+|---|---|
+| Element: symmetric, positive semi-definite, exactly 6 rigid-body modes; patch test | passes for ν = 0, 0.3, 0.45; uniform-strain energy exact to 1e-10 |
+| Solid voxel cantilever vs Timoshenko beam theory (100×10×10 mm, PLA) | −5.3 %, −3.1 %, −2.2 % with 4, 6, 8 voxels through the depth (−1.6 % with 12): converges from the stiff side |
+| Voxel solver vs FORGE's quadratic-tetrahedron FEA, same box | 11.267 mm vs 11.424 mm: −1.4 % |
+| Analytic sensitivities vs central finite differences, through filter and projection | relative error < 1e-4 |
+| Multigrid coarse operators vs the Galerkin product PᵀKP | equal to 1e-12 or better on every level, on random domains with rollers |
+| Direct, multigrid and pyamg solvers on the same problem | agree to 1e-6 |
+| Volume constraint | within 1e-7 of the target |
+| MBB beam mirror symmetry | 2.2e-5 with the iterative solver, 3.5e-10 with the direct one |
+| Optimised vs the same material spread uniformly | compliance × 0.13 (MBB), × 0.07 (cantilever) |
+| Voxelised volume of the default bracket vs its exact B-rep | +0.05 % |
+| Voxel inside/outside vs OpenCascade's solid classifier | 300 random points, at most 1 differs |
+| Reconstructing an untouched solid part | volume within 1 % of the B-rep; Ø8 bore within 0.02 mm of the true cylinder |
+| Reconstructed meshes | watertight, consistently oriented, one shell, volume within 3 % of the voxels; STL and 3MF read back identical |
+| Verified deflection vs the optimiser's own prediction (cantilever, 50 % mass) | −5.3 % (limit 15 %); the 0/1 voxel model agrees too |
+| Verified mass | mesh volume × density, exactly |
+| Run time on an Apple M1 (`docs/evidence/generative/benchmarks.json`) | optimiser alone: 12k voxels 22 s, 64k voxels 129 s |
+
+<!-- HERO-NUMBERS -->
+
 ## Known limits
+
+Generative design:
+
+- **Linear elastic, isotropic, small deflections**, the same assumptions as the FEA tab.
+  FDM prints are weaker across layers; nothing here models that.
+- **Stiffness-driven, not stress-constrained.** The optimiser minimises compliance for a given
+  mass. It can leave a stress concentration; the verified safety factor is the check. If it is
+  too low, raise the mass target or the minimum member size.
+- **Ideal supports.** A fixed face is fully fixed. One fully fixed bolt hole can carry a moment
+  on its own, so the optimiser may leave a second bolt hole unconnected. It is then removed as
+  an island and the result says which hole was lost.
+- **Self-weight is not supported** in generative runs (the request is refused with the reason).
+- **Mesh output, not B-rep.** STL and 3MF only. No STEP and no parameters: a generated part
+  can't be edited afterwards, only regenerated.
+- **Voxel resolution.** New free-form surfaces follow the voxels to about half a voxel. Faces
+  shared with the original part and round bores are exact. The straight middle of a *slotted*
+  hole is not kept clear when growing into the bounding box.
+- **Minimum member size is approximate.** It sets the filter radius; the thinnest wall actually
+  produced is measured by ray casting and shown with the result.
+- **Print orientation, overhangs and supports are not considered.**
+- **Verification mesh.** gmsh re-meshes the exported surface when it can. When it can't (it
+  times out on plates with many holes) the same design is meshed on coarser cells for the
+  check, and the result says so. If that fails too, the check falls back to the voxel model
+  and is labelled as weaker evidence.
+- **One run per workspace**, and one at a time per server with the default two workers.
+  Finished meshes are held in the API process's memory (last 16): a download link dies with a
+  server restart.
+- Not available on Linux arm64 (no gmsh/pyamg wheels), like the FEA.

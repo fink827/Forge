@@ -2,17 +2,23 @@
 import clsx from "clsx";
 import { Activity, AlertTriangle, Box, CheckCircle2, Download, Hexagon, Loader2, ShieldCheck, Square, Wand2 } from "lucide-react";
 import { genActive, genKey, useForge } from "@/lib/store";
-import type { GenIter, GenPhase, GenResolution } from "@/lib/types";
+import type { GenIter, GenPhase, GenPrintDir, GenResolution } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
 import { Elapsed } from "./Assistant";
 import SimulatePanel, { SupportsAndLoad } from "./Simulate";
 
-// Measured on an Apple M1 with the default bracket (docs/evidence/generative); they scale with
-// the part and the machine, so they are shown as rough guides.
+// Whole-run times measured on an Apple M1 with the default bracket (optimise + mesh + verify:
+// draft 33 s; fast about 70 s; high 172 s in the part, 305 s in the bounding box — see
+// docs/evidence/generative). They scale with the part and the machine: rough guides only.
 const RES: { id: GenResolution; label: string; voxels: string; time: string }[] = [
-  { id: "draft", label: "Draft", voxels: "8k voxels", time: "≈ 30 s" },
-  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1½ min" },
-  { id: "high", label: "High", voxels: "120k voxels", time: "≈ 6 min" },
+  { id: "draft", label: "Draft", voxels: "8k voxels", time: "≈ ½ min" },
+  { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1 min" },
+  { id: "high", label: "High", voxels: "120k voxels", time: "≈ 3–5 min" },
+];
+const PRINT_DIRS: { v: GenPrintDir; label: string }[] = [
+  { v: "+z", label: "building up +Z" }, { v: "-z", label: "building along −Z" },
+  { v: "+x", label: "building along +X" }, { v: "-x", label: "building along −X" },
+  { v: "+y", label: "building along +Y" }, { v: "-y", label: "building along −Y" },
 ];
 const PHASES: { id: GenPhase; label: string }[] = [
   { id: "voxelise", label: "Voxelising the part" },
@@ -181,6 +187,16 @@ export default function GenerativePanel() {
         {gen.domain === "part" ? "Part: the optimiser only removes material from the part as it is."
           : "Box: material may also grow anywhere in the part's bounding box (bolt holes and a bolt-head column stay clear)."}
       </div>
+      <label className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500"
+        title="Adds the 45° overhang rule to the optimisation: every voxel must rest on material in the layer below, so the part prints along this direction without supports. The material kept around supports, loads and holes is exempt.">
+        Print without supports
+        <select value={gen.printDir ?? ""} disabled={running} data-testid="gen-print-dir"
+          onChange={(e) => setGen({ printDir: (e.target.value || null) as GenPrintDir | null })}
+          className="rounded-md bg-white/[0.04] px-2 py-1 text-[11.5px] text-slate-100 ring-1 ring-white/10 focus:outline-none">
+          <option value="">off</option>
+          {PRINT_DIRS.map((d) => <option key={d.v} value={d.v}>{d.label}</option>)}
+        </select>
+      </label>
       <div className="mt-2 flex items-center gap-1.5">
         <span className="text-[10.5px] text-slate-500">Resolution</span>
         {RES.map((o) => (
@@ -305,6 +321,15 @@ export default function GenerativePanel() {
             {" "}{r.optimisation.iterations} iterations on {r.problem.voxels.toLocaleString()} voxels{r.optimisation.converged ? " (converged)" : ""} ·
             {" "}{r.timing_s.optimise?.toFixed(0)} s optimise + {r.timing_s.reconstruct?.toFixed(0)} s mesh + {r.timing_s.verify?.toFixed(0)} s verify
           </div>
+          {r.overhang && (
+            <div className={clsx("mt-1.5 rounded-md px-2 py-1.5 text-[11px] leading-snug ring-1",
+              r.overhang.unsupported_voxels === 0 ? "bg-emerald-500/10 text-emerald-200 ring-emerald-500/20" : "bg-amber-500/10 text-amber-200 ring-amber-500/20")} data-testid="gen-overhang">
+              Print direction {r.overhang.direction}: {r.overhang.unsupported_voxels} of {r.overhang.solid_voxels.toLocaleString()} solid voxels
+              lack material below them. On the mesh, {r.overhang.overhang_area_mm2.toFixed(0)} mm²
+              ({(100 * r.overhang.overhang_area_mm2 / r.overhang.surface_area_mm2).toFixed(1)} % of the surface) faces down
+              within {r.overhang.limit_deg}° of horizontal; bed contact {r.overhang.plate_contact_mm2.toFixed(0)} mm².
+            </div>
+          )}
           <GenChart iters={r.optimisation.history} target={r.problem.volume_fraction} />
           {(r.notes.length > 0 || v.notes.length > 0) && (
             <ul className="mt-2 space-y-1 text-[11px] leading-snug text-slate-400" data-testid="gen-notes">

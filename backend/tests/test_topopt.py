@@ -264,3 +264,39 @@ def test_cancel_and_ill_posed_problems():
     solid[6:] = False
     with pytest.raises(TopoptError, match="mass target"):
         optimize(cantilever(12, 2, 6, volfrac=0.3, solid=solid))
+
+
+@pytest.mark.parametrize("make", [lambda **k: cantilever(10, 5, 7, **k), lambda **k: mbb(12, 3, 6, **k)])
+def test_multigrid_coarse_operators_are_exact_galerkin_products(make):
+    """The preconditioner builds each coarse matrix element by element (a coarse voxel = the sum of
+    its eight children). That must equal the sparse triple product PᵀKP on every level — here on
+    odd grid sizes, a random domain with holes, random densities and (MBB) roller supports."""
+    from scipy.sparse.linalg import LinearOperator, cg, spsolve
+
+    from forge.topopt.multigrid import Multigrid
+
+    rng = np.random.default_rng(0)
+    p = make(linear_solver="mg")
+    p.domain = rng.uniform(size=p.shape) > 0.15
+    s = Simp(p)
+    Ee = s.moduli(rng.uniform(0.01, 1, s.n))
+    K = s.assemble(Ee)
+    mg = Multigrid(p.shape, s.act, s.ern, s.free_nodes, s.pfix, s.KE, coarse_dofs=50)
+    mg.setup(Ee, K, s.pat.diag)
+    assert len(mg.levels) >= 3
+    A = K
+    for lv in mg.levels:
+        galerkin = (lv.P.T @ A @ lv.P).toarray()
+        built = lv.A.toarray()
+        if lv.zero is not None:  # dofs with no stiffness under them get a unit diagonal instead
+            z = lv.zero.ravel()
+            built[z, z] = 0.0
+        assert np.abs(galerkin - built).max() < 1e-12 * np.abs(galerkin).max()
+        A = lv.A
+    # and the V-cycle is a working preconditioner: CG reaches the direct solution
+    its = []
+    x, info = cg(K, s.F[:, 0], rtol=1e-9, maxiter=200, M=LinearOperator(K.shape, matvec=mg.apply),
+                 callback=lambda _x: its.append(1))
+    assert info == 0 and len(its) < 60
+    exact = spsolve(K.tocsc(), s.F[:, 0])
+    assert np.abs(x - exact).max() < 1e-6 * np.abs(exact).max()

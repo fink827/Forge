@@ -16,6 +16,7 @@ and returns the full result (see `run`). Every number in it is computed here, in
 from __future__ import annotations
 
 import base64
+import math
 import time
 import warnings
 from typing import Callable
@@ -77,6 +78,29 @@ def preview_mesh(shape, step: int, data: str, h: float, origin, max_triangles: i
     return {"positions": base64.b64encode(np.ascontiguousarray(P, np.float32).tobytes()).decode(),
             "indices": base64.b64encode(np.ascontiguousarray(t, np.uint32).tobytes()).decode(),
             "vertex_count": int(len(P)), "triangle_count": int(len(t))}
+
+
+def mesh_overhang(P: np.ndarray, I: np.ndarray, direction: str, limit_deg: float = 40.0) -> dict:
+    """Area of the mesh that faces down more steeply than a printer bridges: triangles whose
+    normal is within `limit_deg` of straight down (5° stricter than the 45° rule, so faces that
+    sit exactly on the rule's limit don't flicker in and out), excluding the build-plate face."""
+    from . import amfilter
+
+    axis, sign = amfilter.DIRECTIONS[direction]
+    up = np.zeros(3)
+    up[axis] = sign
+    v0, v1, v2 = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
+    cr = np.cross(v1 - v0, v2 - v0)
+    a2 = np.linalg.norm(cr, axis=1)
+    n = cr / np.maximum(a2, 1e-20)[:, None]
+    area = a2 / 2
+    height = ((v0 + v1 + v2) / 3) @ up
+    base = float((P @ up).min())
+    down = -(n @ up)
+    on_plate = (down > 0.999) & (height - base < 0.05)
+    over = (down > math.cos(math.radians(limit_deg))) & ~on_plate
+    return {"overhang_area_mm2": float(area[over].sum()), "surface_area_mm2": float(area.sum()),
+            "plate_contact_mm2": float(area[on_plate].sum()), "limit_deg": limit_deg}
 
 
 def simp_prediction(pp: PartProblem, opt: dict) -> dict:
@@ -152,6 +176,16 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     times["optimise"] = time.perf_counter() - t
     check()
 
+    overhang = None
+    if p.overhang:  # how well the result obeys the print rule, counted on the voxels
+        from . import amfilter
+
+        solid_v = opt["density"] > 0.5
+        kept = p.solid if p.solid is not None else np.zeros(p.shape, bool)
+        overhang = {"direction": p.overhang, "solid_voxels": int(solid_v.sum()),
+                    "unsupported_voxels": int(amfilter.unsupported(solid_v, p.overhang, exempt=kept).sum()),
+                    "unsupported_kept_voxels": int((amfilter.unsupported(solid_v, p.overhang) & kept).sum())}
+
     # ---- 3. density field → mesh
     emit({"type": "phase", "phase": "reconstruct"})
     t = time.perf_counter()
@@ -199,6 +233,19 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     emit({"type": "verify", "method": ver["method"], "results": ver["results"], "comparison": ver["comparison"],
           "seconds": round(times["verify"], 2)})
 
+    if overhang is not None:
+        overhang.update(mesh_overhang(mesh["P"], mesh["I"], p.overhang))
+        if overhang["unsupported_voxels"] == 0:
+            notes.append(f"Designed to print along {p.overhang} without supports: every solid voxel of the optimised "
+                         "design rests on material in the layer below (the 45° rule on the voxel grid).")
+        else:
+            notes.append(f"{overhang['unsupported_voxels']} of {overhang['solid_voxels']} solid voxels have nothing "
+                         f"below them along {p.overhang}; the print rule was not fully met.")
+        if overhang["unsupported_kept_voxels"]:
+            notes.append(f"The material kept around supports, loads and holes is exempt from the print rule: "
+                         f"{overhang['unsupported_kept_voxels']} of its voxels hang free and need supports "
+                         "(or a different print direction).")
+
     # ---- result
     density = float(pp.material["density"])
     mass = checks["volume_mm3"] * density / 1000
@@ -237,6 +284,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         "mass": {"original_g": pp.original_mass_g, "target_g": pp.target_mass_g, "generated_g": mass,
                  "saved_pct": 100 * (1 - mass / pp.original_mass_g)},
         "verification": ver,
+        "overhang": overhang,
         "limits": LIMITS,
         "notes": notes,
         "timing_s": {k: round(v, 2) for k, v in times.items()},

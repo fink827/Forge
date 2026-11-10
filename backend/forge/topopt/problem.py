@@ -20,6 +20,9 @@
 - **Minimum member:** sets the density-filter radius (≥ 0.8 mm = two 0.4 mm nozzle lines, and
   ≥ 1.5 voxels so the filter can act). It is approximate; the measured minimum wall of the
   result is reported after reconstruction.
+- **Print direction** (optional): adds the overhang filter (`amfilter.py`), so the design can be
+  printed layer by layer along that axis without supports; the first layer of the grid in that
+  direction is the build plate. Keep regions are exempt (they stay whatever the rule says).
 - **Self-weight** is rejected: design-dependent body forces need a different interpolation
   (RAMP) to be trustworthy, which this version doesn't implement.
 
@@ -67,6 +70,7 @@ class PartProblem:
     holes: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     bbox_max: tuple = (0.0, 0.0, 0.0)  # the part's bounding-box maximum (its minimum is problem.origin)
+    _all_faces: tuple | None = None  # (points, face id per point) over the whole original surface, built on demand
 
     @property
     def h(self) -> float:
@@ -84,6 +88,27 @@ class PartProblem:
         P, I, ranges = self.tess
         pts, _, nrm = sample_faces(P, I, ranges, list(ranges), p.h / upsample / 2, max_div=800)
         return {"kind": "part", "points": pts, "normals": nrm, "inside": self.inside}
+
+    def face_samples(self, faces) -> tuple[dict, np.ndarray]:
+        """For mapping supports and loads onto a generated mesh: fine sample points (with
+        normals) on the original faces `faces`, and the sample points of every *other* face —
+        what a boundary triangle must not be nearer to if it is to count as lying on `faces`.
+        The spacing (≤ 0.25 mm) is independent of the voxel size, so a face's outline is
+        resolved equally well on a coarse grid."""
+        if self._all_faces is None:
+            P, I, ranges = self.tess
+            area = float(sum(f for f in (0.5 * np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1)).tolist()))
+            spacing = max(min(self.problem.h / 2, 0.25), math.sqrt(area / 600_000))  # at most ~1.2M points
+            pts, nrm, ids = [], [], []
+            for fid in ranges:
+                q, _, n = sample_faces(P, I, ranges, [fid], spacing, max_div=2000)
+                pts.append(q)
+                nrm.append(n)
+                ids.append(np.full(len(q), fid))
+            self._all_faces = (np.concatenate(pts), np.concatenate(nrm), np.concatenate(ids))
+        pts, nrm, ids = self._all_faces
+        own = np.isin(ids, [int(f) for f in faces])
+        return {"points": pts[own], "normals": nrm[own]}, pts[~own]
 
     def summary(self) -> dict:
         p = self.problem
@@ -238,7 +263,8 @@ def _cases(setup: dict) -> list[dict]:
 def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> PartProblem:
     """Build the optimisation problem. `setup` is the FEA setup ({component?, fixtures, loads});
     `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: draft|fast|high,
-    voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?}."""
+    voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?,
+    overhang?: print direction ("+z", "-x", …) for a design that prints without supports}."""
     from scipy.spatial import cKDTree
 
     from ..fea import _faces_info
@@ -445,6 +471,12 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     prob = Problem(shape=gshape, h=float(h), E=E, nu=nu, fixed=fixed, loads=load_cases, volfrac=float(volfrac),
                    rmin=float(rmin), origin=origin, domain=domain, solid=solid_g, void=void_g,
                    meta={"domain": domain_kind})
+    if options.get("overhang"):  # print direction: the design must be printable without supports
+        from . import amfilter
+
+        if options["overhang"] not in amfilter.DIRECTIONS:
+            raise DesignError("The print direction must be one of " + ", ".join(amfilter.DIRECTIONS) + ".")
+        prob.overhang = options["overhang"]
     # a longer last stage than the solver's default: most runs then settle (max change < 0.01)
     # instead of stopping at the cap
     prob.stage_iters = (25, 20, 20, 40)

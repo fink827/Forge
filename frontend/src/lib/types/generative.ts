@@ -5,11 +5,14 @@ import type { Spec } from "./common";
 export type GenResolution = "draft" | "fast" | "high";
 export type GenDomain = "part" | "bbox";
 export type GenPhase = "voxelise" | "optimise" | "reconstruct" | "verify";
+/** Print direction for the overhang rule: the design must print along it without supports. */
+export type GenPrintDir = "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
 
 export interface GenRequest {
   spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[];
   target_fraction?: number; target_mass_g?: number; min_member_mm: number;
   resolution: GenResolution; domain: GenDomain; verify_quality?: "coarse" | "normal" | "fine";
+  overhang?: GenPrintDir;
 }
 
 /** A triangle mesh as base64 buffers (float32 positions, uint32 indices). */
@@ -62,6 +65,9 @@ export interface GenResult {
   checks: GenChecks; report: GenReport;
   mass: { original_g: number; target_g: number; generated_g: number; saved_pct: number };
   verification: GenVerification;
+  /** present when a print direction was set: how well the result obeys the overhang rule */
+  overhang: null | { direction: GenPrintDir; solid_voxels: number; unsupported_voxels: number; unsupported_kept_voxels: number;
+                     overhang_area_mm2: number; surface_area_mm2: number; plate_contact_mm2: number; limit_deg: number };
   limits: string[]; notes: string[]; timing_s: Record<string, number>;
 }
 

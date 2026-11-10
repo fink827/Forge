@@ -35,6 +35,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
+from . import amfilter
 from .multigrid import BlockPattern, Multigrid
 
 # local corner offsets of a hexahedron, in the order of its shape functions
@@ -127,6 +128,9 @@ class Problem:
     linear_solver: str = "auto"  # auto (direct when small, else mg) | direct | mg | amg
     cg_rtol: float = 1e-6  # during the iterations; the final analysis always uses ≤ 1e-8
     amg_rebuild: int = 5  # linear_solver="amg" only: reuse the hierarchy for at most n solves
+    # print direction ("+z", "-x", …) for the overhang filter: the design must be printable layer
+    # by layer without supports, the grid's first layer in that direction on the build plate
+    overhang: str | None = None
     meta: dict = field(default_factory=dict)
 
     @property
@@ -195,6 +199,13 @@ class Simp:
         self.design = ~self.passive
         if not self.design.any():
             raise TopoptError("Nothing is left to optimise: every voxel is a keep or keep-out region.")
+        self.am = prob.overhang
+        if self.am is not None:
+            if self.am not in amfilter.DIRECTIONS:
+                raise TopoptError("The print direction must be one of " + ", ".join(amfilter.DIRECTIONS) + ".")
+            fixed = np.ones(int(np.prod(prob.shape)), bool)  # outside the domain, kept or kept out
+            fixed[self.act] = self.passive
+            self._am_fixed = np.ascontiguousarray(amfilter.oriented(fixed.reshape(prob.shape), self.am))
 
         # loads → reduced right-hand sides
         if not prob.loads:
@@ -303,11 +314,29 @@ class Simp:
         eta = self.p.eta
         return beta * (1 - np.tanh(beta * (xt - eta)) ** 2) / (math.tanh(beta * eta) + math.tanh(beta * (1 - eta)))
 
+    def _printed(self, xb: np.ndarray):
+        """Overhang filter on projected densities xb (active voxels): (printed densities, cache)."""
+        g = np.zeros(int(np.prod(self.p.shape)))
+        g[self.act] = xb
+        xi, cache = amfilter.forward(np.ascontiguousarray(amfilter.oriented(g.reshape(self.p.shape), self.am)),
+                                     self._am_fixed)
+        return amfilter.oriented(xi, self.am, inverse=True).ravel()[self.act], cache
+
+    def _printed_adjoint(self, d_rho: np.ndarray, cache: dict) -> np.ndarray:
+        """∂/∂xb from ∂/∂(printed density), on the active voxels."""
+        g = np.zeros(int(np.prod(self.p.shape)))
+        g[self.act] = d_rho
+        d = amfilter.adjoint(np.ascontiguousarray(amfilter.oriented(g.reshape(self.p.shape), self.am)), cache)
+        return amfilter.oriented(d, self.am, inverse=True).ravel()[self.act]
+
     def physical(self, x: np.ndarray, beta: float) -> np.ndarray:
-        """Design variables → physical densities (filter, projection, passive regions)."""
+        """Design variables → physical densities (filter, projection, passive regions, and the
+        overhang filter when a print direction is set)."""
         rho = self.project(self.filtered(x), beta)
         rho[self.solid] = 1.0
         rho[self.void] = 0.0
+        if self.am is not None:
+            rho = self._printed(rho)[0]
         return rho
 
     # ------------------------------------------------------------------ linear solve
@@ -425,6 +454,9 @@ class Simp:
         rho = self.project(xt, beta)
         rho[self.solid] = 1.0
         rho[self.void] = 0.0
+        cache = None
+        if self.am is not None:
+            rho, cache = self._printed(rho)
         U = self.solve(rho)
         c = float(np.sum(self.weights * np.einsum("ic,ic->c", self.F, U)))
         if not grad:
@@ -432,10 +464,14 @@ class Simp:
         ce = self.element_energy(U)
         emin = p.e_min_ratio * p.E
         dc_rho = -p.penal * rho ** (p.penal - 1) * (p.E - emin) * ce
+        dv_rho = np.full(self.n, 1.0 / self.n)
+        if cache is not None:  # back through the overhang filter
+            dc_rho = self._printed_adjoint(dc_rho, cache)
+            dv_rho = self._printed_adjoint(dv_rho, cache)
         dpr = self.dproject(xt, beta)
         dpr[self.passive] = 0.0  # passive densities don't depend on x
         dc = self.HT @ (dc_rho * dpr / self.Hs)
-        dv = self.HT @ (dpr / self.Hs) / self.n
+        dv = self.HT @ (dv_rho * dpr / self.Hs)
         return c, dc, dv, rho
 
     def oc_update(self, x: np.ndarray, dc: np.ndarray, dv: np.ndarray, beta: float, target: float,

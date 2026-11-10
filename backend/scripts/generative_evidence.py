@@ -301,15 +301,116 @@ def readme(doc: dict) -> str:
     return "\n".join(L)
 
 
+def print_plan(doc: dict) -> str | None:
+    """Physical-test plan for the bracket (docs/evidence/generative/print-test-plan.md). Every
+    predicted number is computed here from results.json."""
+    runs = doc["runs"]
+    if "bracket_box" not in runs:
+        return None
+    G = 9.80665
+
+    def row(name: str, label: str) -> list[str]:
+        r = runs[name]
+        v = r["verification"]
+        load = sum(abs(ld["force_n"]) for ld in r["setup"]["loads"])
+        out = []
+        for who, res, mass in (("original", v["original"], r["mass"]["original_g"]), (label, v["results"], r["mass"]["generated_g"])):
+            k = load / res["max_displacement_mm"]  # N/mm at the point of largest deflection
+            out.append(f"| {who} | {mass:.2f} g | {res['max_displacement_mm']:.3f} mm | {k:.0f} N/mm | "
+                       f"{res['max_displacement_mm'] / 5:.4f} mm | {load * res['safety_factor_p99']:.0f} N "
+                       f"({load * res['safety_factor_p99'] / G:.1f} kg) | {load * res['safety_factor']:.0f} N "
+                       f"({load * res['safety_factor'] / G:.1f} kg) |")
+        return out
+
+    b = runs["bracket_box"]
+    vb = b["verification"]
+    ratio_k = vb["comparison"]["stiffness_ratio"]
+    ratio_p99 = vb["results"]["safety_factor_p99"] / vb["original"]["safety_factor_p99"]
+    ratio_peak = vb["results"]["safety_factor"] / vb["original"]["safety_factor"]
+    rows = row("bracket_box", "generated, bounding box (`bracket_box.stl`)")
+    if "bracket_part" in runs:
+        rows += row("bracket_part", "generated, part only (`bracket_part.stl`)")[1:]
+    L = [
+        "# Print-test plan: does the generated bracket do what FORGE says?", "",
+        "Written by `backend/scripts/generative_evidence.py` from `results.json`. Nothing below has been "
+        "measured on a real part yet: the tables hold **predictions** from FORGE's linear FEA, and blank columns "
+        "for Matthew to fill in. This is roadmap item A7.", "",
+        "## What to print", "",
+        "1. The **original** default L-bracket (40 × 40 × 30 mm, 4 mm thick, PLA): in FORGE, Templates → L-Bracket → "
+        "Export → STL.",
+        "2. The **generated** bracket: `docs/evidence/generative/bracket_box.stl` (the same bracket, 60 % mass target, "
+        "free to grow in its bounding box).",
+        "3. Optional: `bracket_part.stl` (material only removed from the original shape).", "",
+        "Print all of them with the **same** settings, on the same printer, from the same spool:", "",
+        "- PLA, 0.4 mm nozzle, 0.2 mm layers, **100 % infill** (the FEA assumes solid material), 4 perimeters.",
+        "- Same orientation for all: wall face (the upright's back) on the bed, so the layers run along the "
+        "tie struts and the shelf's bending direction. Supports as the slicer needs; note where they were.",
+        "- Weigh each part on a 0.01 g scale before testing. The printed mass against the predicted mass is the first check "
+        "(a part printed at 100 % infill usually comes out a few percent light).", "",
+        "## Set-up (match the model)", "",
+        "- Bolt the bracket to a rigid vertical plate (steel or ≥ 18 mm plywood clamped to a bench) with two M4 bolts and "
+        "washers through the two upright holes. The model holds the walls of those two holes rigidly and has **no wall "
+        "behind the bracket**; a real wall also props the upright, which helps the original more than the generated part "
+        "(see \"Why the numbers may differ\").",
+        "- Load: the model presses on the whole shelf. Put a flat, stiff pad (about 30 × 30 mm) on the shelf and hang the "
+        "weights from it with a strap or wire, so the load is spread and its centre is at the middle of the shelf.",
+        "- Deflection: a dial indicator under the shelf's free edge, or a phone on a tripod photographing a steel rule "
+        "next to the edge (read the edge's position in pixels; 0.05 mm is realistic with a macro shot).", "",
+        "## Test 1: stiffness (non-destructive, do this first)", "",
+        "Load 1, 2, 3, 4, 5 kg, read the deflection at each step, unload and check it returns. Plot load against "
+        "deflection; the slope is the stiffness.", "",
+        "| Part | Predicted mass | Predicted deflection at 5 kg (49.05 N) | Predicted stiffness | Predicted deflection per kg | "
+        "Predicted first-yield load, p99 stress | Predicted first-yield load, peak stress |",
+        "|---|---|---|---|---|---|---|", *rows, "",
+        f"The headline prediction is a **ratio**: the generated bracket should be about **{ratio_k:.0f}× stiffer** than the "
+        f"original at {b['mass']['saved_pct']:.0f} % less mass. Ratios are much more trustworthy than the absolute numbers, "
+        "because the unknown properties of the printed PLA cancel.", "",
+        "| Load | Original: deflection | Generated: deflection |", "|---|---|---|",
+        *[f"| {k} kg | | |" for k in (1, 2, 3, 4, 5)], "| Measured stiffness (N/mm) | | |", "| Measured mass (g) | | |", "",
+        "## Test 2: failure (destructive)", "",
+        "Add weight in 0.5 kg steps (1 kg steps above 10 kg), hold each step for 30 s, until the part cracks, a bolt hole "
+        "tears out, or the deflection keeps growing under a constant load. Record the last load held and photograph "
+        "where it failed. Wear eye protection and keep feet clear of the weights.", "",
+        f"Predicted: the generated bracket's first-yield load is **{ratio_p99:.1f}×** the original's by the 99th-percentile "
+        f"stress and **{ratio_peak:.1f}×** by the peak stress. The peak sits at sharp corners and support edges, where linear "
+        "elasticity over-predicts stress, so the real ratio should lie between the two. The absolute loads in the table "
+        f"use the material table's {vb['material']['strength_mpa']:.0f} MPa for PLA.", "",
+        "| | Original | Generated |", "|---|---|---|", "| Last load held (kg) | | |", "| Where it failed | | |",
+        "| Highest-stress region in the FEA (write it down *before* testing: FEA tab for the original, "
+        "`bracket_box.png` or the stress view for the generated part) | | |", "",
+        "## Why the numbers may differ (decide before testing what counts as agreement)", "",
+        "- **Supports.** The FEA fixes the bore walls completely and has no wall contact. Bolted against a real wall the "
+        "original's upright is propped and will be stiffer and stronger than predicted; the generated part has little "
+        "upright left, so it changes less. Expect the measured stiffness ratio to be **lower** than predicted. To get "
+        "closer to the model, put a 2 mm washer between the bracket and the wall at each bolt so the upright stands clear.",
+        "- **Material.** Printed PLA is typically 2.3–3.5 GPa in stiffness and weaker across layers (often 50–70 % of the "
+        f"in-plane strength); FORGE uses E = {vb['material']['e_mpa']:.0f} MPa and {vb['material']['strength_mpa']:.0f} MPa, isotropic.",
+        "- **Linearity.** The original is predicted to deflect "
+        f"{vb['original']['max_displacement_mm']:.2f} mm at 5 kg; near its failure load that is several millimetres, beyond "
+        "small-deflection theory. PLA also creeps under a held load.",
+        "- **The optimiser maximised stiffness, not strength.** Its strength is a by-product that the verification FEA "
+        "reports; nothing constrained it.", "",
+        "A reasonable bar: the generated part is clearly stiffer (at least several times, in the predicted direction), "
+        "holds at least as much as the original before failing, and weighs within 5 % of its predicted mass. If it "
+        "fails *earlier* than the original, that is a real finding: record it and the failure location in "
+        "`docs/streams/a.md`, and do not quote the strength prediction on Devpost.", "",
+    ]
+    return "\n".join(L)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*", choices=["mbb", *PART_DEMOS])
     ap.add_argument("--resolution", default="high", choices=["draft", "fast", "high"])
     ap.add_argument("--verify", default="fine", choices=["coarse", "normal", "fine"])
+    ap.add_argument("--docs-only", action="store_true", help="rewrite README.md and print-test-plan.md from results.json")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "results.json")
     doc = json.load(open(path)) if os.path.exists(path) else {"runs": {}}
+    if args.docs_only:
+        write_docs(doc)
+        return
     for name in args.only or ["mbb", *PART_DEMOS]:
         t = time.perf_counter()
         doc["runs"][name] = run_mbb(args.resolution) if name == "mbb" else run_part(name, args.resolution, args.verify)
@@ -323,8 +424,16 @@ def main() -> None:
         with open(path, "w") as fh:
             json.dump(doc, fh, indent=1, default=float)
             fh.write("\n")
-        with open(os.path.join(OUT, "README.md"), "w") as fh:
-            fh.write(readme(doc))
+        write_docs(doc)
+
+
+def write_docs(doc: dict) -> None:
+    with open(os.path.join(OUT, "README.md"), "w") as fh:
+        fh.write(readme(doc))
+    plan = print_plan(doc)
+    if plan:
+        with open(os.path.join(OUT, "print-test-plan.md"), "w") as fh:
+            fh.write(plan)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import pytest
 
 from forge.ai import RuleInterpreter
 from forge.spec import default_spec, resolve
+from forge.templates import TEMPLATES
 
 R = RuleInterpreter()
 
@@ -60,8 +61,9 @@ CREATE = [
     ("Make a flange bearing housing for a 608, 4 bolts M4", "bearing_housing",
      {"bearing": "608", "style": "flange_round", "bolt_count": 4, "bolt_diameter": 4.5}),
     ("pillow block bearing 6204 with M6 holes", "bearing_housing", {"bearing": "6204", "style": "pillow_block"}),
-    ("Make a standoff 8mm diameter 20mm tall with a 3mm hole", "custom",
-     {"base_shape": "cylinder", "diameter": 8, "height": 20}),
+    # a standoff used to be built as a custom cylinder; the standoff template owns the word now
+    ("Make a standoff 8mm diameter 20mm tall with a 3mm hole", "standoff",
+     {"shape": "round", "across": 8, "length": 20, "kind": "spacer", "size": "m3"}),
     ("Make a spacer tube 12 mm OD, 6 mm ID, 15 mm long", "custom",
      {"base_shape": "tube", "diameter": 12, "inner_diameter": 6, "height": 15}),
     ("Design a washer 20 mm OD with an 8.4 mm hole, 2 mm thick", "custom",
@@ -182,3 +184,55 @@ def test_every_ui_suggestion_chip_works_offline(tid, chip):
     assert a.action in ("modify", "simulate", "optimize"), (chip, a.action, a.explanation)
     if a.action == "modify":
         assert res.changes and not res.errors, (chip, res.errors, a.explanation)
+
+
+# ----------------------------------------------------------------------------- refusals (P1)
+ALLIGATOR = "Create a lifelike alligator statue with segmented plates along its back and a long tail"
+
+
+def test_a_part_type_named_in_passing_does_not_decide_the_request():
+    """The original bug: "…segmented plates…" in a request for an alligator statue built a
+    mounting plate. (The exact wording wasn't recorded; this prompt has the same shape.)"""
+    for prompt in (ALLIGATOR, "alligator statue with segmented plates", "build me a dragon egg holder with a gear",
+                   "make a phone stand with a plate"):
+        res = R.interpret(prompt, None)
+        assert res.action.action == "unsupported" and res.spec is None, prompt
+        assert "only as a detail of something else" in res.action.explanation
+        assert "Offline rule-based parser" in res.action.explanation      # it never poses as the AI
+    exp = R.interpret(ALLIGATOR, None).action.explanation
+    assert "“lifelike alligator statue”" in exp and "lifelike, alligator, statue are not something FORGE knows" in exp
+    assert "“plate”" in exp and "Mounting Plate" in exp
+
+
+def test_an_unknown_word_next_to_a_real_part_is_built_and_reported():
+    res = R.interpret("make a gator bracket", None)
+    assert res.action.action == "create" and res.action.template == "bracket" and res.spec
+    assert res.action.assumptions == ["Not understood, so ignored: gator."]
+    res = R.interpret("Make a sturdy bracket 60 mm wide for my bookshelf", None)
+    assert res.action.template == "bracket" and res.spec["params"]["width"] == 60
+    assert "Not understood, so ignored: sturdy, bookshelf." in res.action.assumptions
+    # edits report unknown words too, and still apply what they understood
+    res = R.interpret("make it 10 mm wider and more gnarly", default_spec("bracket"))
+    assert res.action.action == "modify" and any("gnarly" in a for a in res.action.assumptions)
+
+
+def test_ordinary_requests_report_nothing_ignored():
+    from forge.ai import request_subject, unknown_words
+
+    for tpl in TEMPLATES.values():
+        res = R.interpret(tpl.example_prompt, None)
+        assert res.action.action == "create", (tpl.id, res.action.explanation)
+        assert not any(a.startswith("Not understood") for a in res.action.assumptions), (tpl.id, res.action.assumptions)
+    # across the whole create corpus only two prompts contain words the parser really has no use for
+    flagged = {}
+    for prompt, tid, _ in CREATE:
+        notes = [a for a in R.interpret(prompt, None).action.assumptions if a.startswith("Not understood")]
+        if notes:
+            flagged[prompt] = notes[0]
+    assert flagged == {
+        "Create a shelf bracket with 2 holes on each leg, M5": "Not understood, so ignored: shelf.",
+        "Make a project box for an Arduino Uno, 80x60x30mm, with a USB opening": "Not understood, so ignored: arduino, uno.",
+    }
+    assert request_subject(" make me a lifelike alligator statue with plates ") == "lifelike alligator statue"
+    assert request_subject(" i need a pulley for a 6 mm belt ") == "pulley"
+    assert unknown_words("a gear with 24 teeth and a d-shaft bore") == []

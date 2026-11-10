@@ -128,3 +128,18 @@ test("guided demo tour drives the real app end to end", async ({ page }) => {
   await expect(page.getByTestId("motion-rpm")).toContainText("Driven pulley 10 rpm", { timeout: 60_000 });
   await expect(cap).toContainText("Your turn", { timeout: 30_000 });
 });
+
+test("offline parser refuses a request about something else, and says what it ignored in one it can build", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Create a lifelike alligator statue with segmented plates along its back and a long tail");
+  await prompt.press("Enter");
+  await expect(page.getByText(/I can't build “lifelike alligator statue”/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/only as a detail of something else, so nothing was built/)).toBeVisible();
+  await expect(page.getByText("→ v1")).toHaveCount(0);  // no plate was made from the word "plates"
+  const again = page.getByPlaceholder(/Describe a part|Describe a change/).first();
+  await again.fill("make a gator bracket");
+  await again.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Not understood, so ignored: gator.")).toBeVisible();
+});

@@ -83,9 +83,28 @@ class StandoffTemplate(Template):
         if m:
             ctx.set("threads", "helical")
             ctx.consume(m)
-        # "m3 standoff 10 mm", "standoff 10 mm long", "10 mm standoff"
-        m = (ctx.find(r"(?:stand[\s-]?offs?|spacers?|pillars?)\s+(\d+(?:\.\d+)?)\s*mm(?:\s+(?:long|tall|high))?")
-             or ctx.find(r"(\d+(?:\.\d+)?)\s*mm\s+(?:long\s+|tall\s+|high\s+)?(?:hex\s+|round\s+)?(?:stand[\s-]?offs?|spacers?|pillars?)"))
+        num = r"(\d+(?:\.\d+)?)"
+        # "8 mm diameter", "7 mm across flats"
+        m = ctx.find(rf"{num}\s*mm\s+(?:in\s+)?(?:outer\s+|outside\s+)?(dia(?:meter)?|across(?:\s+flats)?|a/?f)\b")
+        if m:
+            ctx.set("across", float(m.group(1)))
+            if m.group(2).startswith("dia") and "shape" not in ctx.updates:
+                ctx.set("shape", "round")
+            ctx.consume(m)
+        # "a 3 mm hole": the metric screw of that diameter, as a clearance hole right through
+        m = ctx.find(rf"{num}\s*mm\s+(?:through[\s-]?)?hole")
+        if m:
+            size = f"m{float(m.group(1)):g}"
+            if size in SIZES:
+                ctx.set("size", size)
+                if "kind" not in ctx.updates:
+                    ctx.set("kind", "spacer", f"A {m.group(1)} mm hole: made as a clearance hole for {size.upper()} "
+                                              f"(Ø{METRIC_CLEARANCE[size]:g}), right through.")
+                ctx.consume(m)
+        # "m3 standoff 10 mm", "standoff 10 mm long", "10 mm standoff", "20 mm tall"
+        m = (ctx.find(rf"{num}\s*mm\s+(?:long|tall|high)\b")
+             or ctx.find(rf"(?:stand[\s-]?offs?|spacers?|pillars?)\s+{num}\s*mm\b(?!\s*(?:dia|across|wide|hole))")
+             or ctx.find(rf"{num}\s*mm\s+(?:hex\s+|round\s+)?(?:stand[\s-]?offs?|spacers?|pillars?)"))
         if m:
             ctx.set("length", float(m.group(1)))
             ctx.consume(m, " standoff ")

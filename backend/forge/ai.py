@@ -515,6 +515,90 @@ def _count(text: str, noun: str) -> int | None:
     return int(w) if w.isdigit() else NUM_WORDS.get(w)
 
 
+# ---- what the offline parser knows, and what a request is about ---------------------------
+STOPWORDS = frozenset("""
+a an the some any each every all both this that these those it its my your our their me you we they i he she
+is are was were be been being am do does did done have has had can could will would shall should may might must
+and or but nor not no yes so than then also too very just only more most less least much many few other another
+of in on at to by as with from for into onto over under about above below between through across around along
+near up down out off per via without within what which who whom whose when where why how if while because
+please thanks thank hello hi hey want need like make made making get give put use using used take let lets
+there here now new one two three four five six seven eight nine ten first second third next last
+good great nice simple small large big little tiny huge long short tall wide thin thick light heavy strong
+shape shaped size sized part parts piece pieces thing things something anything object objects item items
+kind sort type style look looks looking fit fits fitting hold holds holding go goes going around side sides
+""".split())
+_VOCAB: set[str] | None = None
+
+
+def _vocabulary() -> set[str]:
+    """Every word the offline parser can do something with: the words in its own rules (the
+    string literals of this module and forge/parsing.py) and in the part library's metadata
+    (names, keywords, parameters, options, descriptions, example prompts)."""
+    global _VOCAB
+    if _VOCAB is None:
+        import ast
+        import inspect
+
+        from . import parsing
+
+        words: set[str] = set(STOPWORDS)
+        for mod in (inspect.getmodule(_vocabulary), parsing):
+            tree = ast.parse(inspect.getsource(mod))
+            docs = {id(n.body[0].value) for n in ast.walk(tree)
+                    if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body
+                    and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+            for node in ast.walk(tree):  # the rules' own strings; docstrings are prose about them
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+                    words.update(re.findall(r"[a-z]{2,}", node.value.lower()))
+        for tpl in TEMPLATES.values():
+            text = " ".join([tpl.name, tpl.description, tpl.category, tpl.example_prompt, *tpl.keywords]
+                            + [" ".join([p.name, p.label, p.group, p.description, *p.options, *p.aliases]) for p in tpl.params])
+            words.update(re.findall(r"[a-z]{2,}", text.lower().replace("_", " ")))
+        words.update(MATERIAL_WORDS)
+        _VOCAB = words
+    return _VOCAB
+
+
+def _known(w: str, vocab: set[str]) -> bool:
+    if len(w) < 3 or w in vocab:
+        return True
+    forms = {w.rstrip("s"), w[:-2] if w.endswith(("es", "ed", "er", "ly")) else w, w[:-3] if w.endswith(("ing", "est")) else w,
+             w[:-1] if w.endswith(("d", "r", "y")) else w}
+    forms |= {f + "e" for f in forms} | {f[:-1] for f in forms if len(f) > 3 and f[-1] == f[-2]}
+    return any(f in vocab for f in forms)
+
+
+def unknown_words(text: str) -> list[str]:
+    """Words of a request that the offline parser has no rule or part for, in order, once each.
+    Plural and -ed/-ing/-er forms of known words count as known, and so does a hyphenated word
+    made of known ones ("d-shaped", "snap-fit")."""
+    vocab = _vocabulary()
+    out: list[str] = []
+    for w in re.findall(r"[a-z][a-z'-]*[a-z]|[a-z]", text.lower()):
+        w = w.replace("'s", "").replace("n't", "").strip("'-")
+        if w in out or _known(w, vocab) or all(_known(part, vocab) for part in re.split(r"[-']", w)):
+            continue
+        out.append(w)
+    return out
+
+
+_LEAD = re.compile(r"^\s*(?:please\s+|hey\s+|hi\s+|ok\s+)?(?:(?:can|could|would)\s+you\s+)?"
+                   r"(?:i(?:'d|\s+would)?\s+(?:need|want|like)\s+(?:you\s+)?(?:to\s+)?)?"
+                   r"(?:(?:design|create|generate|build|model|draw|make|produce|print|give|get|show)\s+)?(?:me\s+)?"
+                   r"(?:an?\s+|the\s+|some\s+|my\s+)?")
+_BOUND = re.compile(r"\s(?:with|that|which|having|featuring|including|for|onto|on|to|from|where|whose)\s|[,;:]|\.(?:\s|$)")
+
+
+def request_subject(t: str) -> str:
+    """The thing a create request asks for: what follows the verb and article, up to the first
+    'with', 'for', 'that', comma … — "a lifelike alligator statue with segmented plates" is
+    about a statue, whatever comes after 'with'."""
+    rest = t[_LEAD.match(t).end():]
+    m = _BOUND.search(rest)
+    return (rest[:m.start()] if m else rest).strip()
+
+
 class RuleInterpreter:
     """Deterministic parser covering the supported templates' common vocabulary."""
 
@@ -617,6 +701,24 @@ class RuleInterpreter:
             action, tid = "modify", current["template"]
             base = current["params"]
         elif mentioned_tpl:
+            # A part type named only in passing doesn't make the request about that part:
+            # "a lifelike alligator statue with segmented plates" is not a mounting plate.
+            # Refuse when the subject of the request names no part type and contains words
+            # the parser has no rule for.
+            subject = request_subject(t)
+            strange = unknown_words(subject)
+            if strange and not self._pick_template(f" {subject} "):
+                hit = next((k for k in sorted(TEMPLATES[mentioned_tpl].keywords, key=len, reverse=True)
+                            if re.search(rf"\b{re.escape(k)}s?\b", t)), mentioned_tpl)
+                return Interpretation(DesignAction(
+                    action="unsupported",
+                    explanation=(f"I can't build “{subject}”: {', '.join(strange)} "
+                                 f"{'is' if len(strange) == 1 else 'are'} not something FORGE knows, and no supported part type is "
+                                 f"named there. The word “{hit}” later in the request matches {TEMPLATES[mentioned_tpl].name}, "
+                                 "but only as a detail of something else, so nothing was built. Supported: "
+                                 + ", ".join(x.name for x in TEMPLATES.values())
+                                 + ". (Offline rule-based parser — add your Anthropic API key in Settings "
+                                   "for full natural-language understanding.)")), None, engine="rules")
             action, tid = "create", mentioned_tpl
             base = TEMPLATES[tid].defaults()
         else:
@@ -1371,6 +1473,9 @@ class RuleInterpreter:
                              "mounting holes', 'add a 1 mm chamfer'. (Offline rule-based parser — "
                              "add your Anthropic API key in Settings for full natural-language understanding.)")),
                 None, engine="rules")
+        ignored = unknown_words(message)
+        if ignored:
+            assumptions.append("Not understood, so ignored: " + ", ".join(ignored[:8]) + ("…" if len(ignored) > 8 else "") + ".")
         act = DesignAction(
             action=action, template=tid,
             name=(tpl.name if action == "create" else ""),

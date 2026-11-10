@@ -5,6 +5,40 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Offline parser: refuses requests about something else, and says what it ignored (2026-11-10, branch `matthew/parser-refusals`, task P1)
+
+The offline (rule-based) parser used to pick a part type from any matching word. A request for
+an alligator statue "with segmented plates" built a mounting plate. This is deterministic
+parsing code, not AI, and it still says so in every refusal.
+
+- **The subject decides.** The parser now works out what a create request is about: the words
+  after the verb and article, up to the first "with", "for", "that" or comma. If that subject
+  names no part type and contains words the parser has no rule for, it refuses, says which
+  words it didn't know, and says which later word had matched which part type:
+  *I can't build "lifelike alligator statue": lifelike, alligator, statue are not something
+  FORGE knows … The word "plate" later in the request matches Mounting Plate, but only as a
+  detail of something else, so nothing was built.*
+- **It says what it ignored.** Any word in a request that no rule and no part's vocabulary
+  covers is reported on the result: "make a gator bracket" builds the bracket and adds
+  *Not understood, so ignored: gator.* The same note appears on edits.
+- The vocabulary is derived, not hand-kept: every word in the parser's own rules (the string
+  literals of `ai.py` and `parsing.py`, without docstrings) plus the part library's names,
+  keywords, parameters, options and descriptions, plus a short list of everyday words.
+- Regression tests (`backend/tests/test_parser_corpus.py`): the alligator prompt and three
+  others of the same shape are refused; "make a gator bracket" builds and reports; every
+  template's example prompt reports nothing ignored; across the 50-odd prompts of the create
+  corpus exactly two report a word ("shelf", and "arduino, uno"), both true. One browser test.
+- The exact wording of the original alligator prompt wasn't recorded; the test uses
+  "Create a lifelike alligator statue with segmented plates along its back and a long tail".
+- Also here: the standoff parser now reads "8 mm diameter" and "a 3 mm hole", so the corpus
+  prompt "Make a standoff 8mm diameter 20mm tall with a 3mm hole" builds a round M3 spacer
+  (it used to be a custom cylinder, before there was a standoff template).
+
+Limits: this is word-level. A request whose subject is made only of known words but means
+something else ("a gear box" for a storage box) is still matched to a part. The note lists
+unknown words, not misunderstood ones. With an Anthropic key the request goes to Claude
+instead; that path is still untested with a real key.
+
 ### Standoff / spacer template (2026-11-10, branch `matthew/standoff`, task A1)
 
 "M3 standoff 10 mm", "hex spacer 6 mm long for M4", "male-female M5 standoff 20 mm tall with

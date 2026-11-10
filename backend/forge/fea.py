@@ -458,7 +458,8 @@ def _faces_info(shape: cq.Shape) -> list[dict]:
                 a, o = cy.Axis().Direction(), cy.Axis().Location()
                 av, ov = np.array([a.X(), a.Y(), a.Z()]), np.array([o.X(), o.Y(), o.Z()])
                 foot = ov + av * np.dot(pv - ov, av)
-                d.update(radius=cy.Radius(), axis=av, hole=float(np.dot(nv, foot - pv)) > 0)
+                d.update(radius=cy.Radius(), axis=av, origin=ov, hole=float(np.dot(nv, foot - pv)) > 0,
+                         span=abs(ad.LastUParameter() - ad.FirstUParameter()))  # angular extent, rad
         out.append(d)
     return out
 

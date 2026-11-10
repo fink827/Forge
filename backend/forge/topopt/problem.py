@@ -1,0 +1,422 @@
+"""Turn a FORGE part plus an FEA-style setup into a topology-optimisation problem.
+
+- **Design domain:** the part's own solid (default — the result can only remove material) or its
+  bounding box ("let it grow"). The B-rep is voxelised on a regular grid whose cell size comes
+  from a voxel budget; the cell size is nudged within ±10 % to the value whose voxel volume is
+  closest to the exact B-rep volume (thin plates need their thickness to be a whole number of
+  cells).
+- **Inside test:** ray parity along x, y and z against the engine's tessellation, majority vote
+  (vectorised; no per-voxel kernel calls).
+- **Supports and loads:** the same `fixtures` / `loads` face ids as `fea.run_fea`. Each face is
+  sampled densely on its tessellation; every sample hands its share of the traction to the
+  nearest grid node, which gives a lumped but area-consistent load.
+- **Keep regions (always solid):** a shell max(1.5 voxels, 2 mm) thick behind every fixed face,
+  every loaded face and around every hole — a bolt hole must keep material around it. A hole
+  is a concave cylindrical face spanning at least half a turn (bores, the round ends of slots).
+- **Keep-out regions (always empty):** the holes (a column of twice the hole radius along each
+  hole's axis when the domain is the bounding box, so a bolt head and a tool still fit), plus
+  user boxes and cylinders. The straight middle of a slotted hole is not detected: add a
+  keep-out box for it when growing into the bounding box.
+- **Minimum member:** sets the density-filter radius (≥ 0.8 mm = two 0.4 mm nozzle lines, and
+  ≥ 1.5 voxels so the filter can act). It is approximate; the measured minimum wall of the
+  result is reported after reconstruction.
+- **Self-weight** is rejected: design-dependent body forces need a different interpolation
+  (RAMP) to be trustworthy, which this version doesn't implement.
+
+Units: mm, N, MPa, grams.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..engine import DesignError, build_components, fast_diag, tessellate
+from ..materials import get_material
+from .solver import HEX, LoadCase, Problem, node_coords, node_id
+
+BUDGETS = {"fast": 30_000, "high": 120_000}
+NOZZLE_MM = 0.4
+MIN_MEMBER_MM = 2 * NOZZLE_MM
+KEEP_MIN_MM = 2.0
+KEEP_VOXELS = 1.5
+BOLT_CLEARANCE = 2.0  # × hole radius, bounding-box domain only
+MAX_FILTER_VOXELS = 4.0
+
+
+@dataclass
+class PartProblem:
+    problem: Problem
+    spec: dict
+    setup: dict
+    component: str
+    material: dict
+    inside: np.ndarray  # (nx, ny, nz) bool: voxels of the original part
+    part_volume_mm3: float  # exact B-rep volume
+    voxel_volume_mm3: float  # volume of the voxelised original part
+    domain_volume_mm3: float  # volume of the voxelised design domain
+    target_mass_g: float
+    original_mass_g: float
+    keep_fraction: float  # share of the design domain locked solid
+    filter_radius_mm: float
+    samples: dict = field(default_factory=dict)  # "fixtures" / "loads": surface sample points (for verification)
+    holes: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+
+    @property
+    def h(self) -> float:
+        return self.problem.h
+
+    def summary(self) -> dict:
+        p = self.problem
+        return {"shape": list(p.shape), "voxel_mm": round(p.h, 4), "origin": [float(v) for v in p.origin],
+                "voxels": int(p.domain.sum()), "part_voxels": int(self.inside.sum()),
+                "volume_error_pct": 100 * (self.voxel_volume_mm3 / self.part_volume_mm3 - 1),
+                "volume_fraction": p.volfrac, "target_mass_g": self.target_mass_g,
+                "original_mass_g": self.original_mass_g, "keep_fraction": self.keep_fraction,
+                "filter_radius_mm": self.filter_radius_mm, "fixed_nodes": int(p.fixed.any(axis=1).sum()),
+                "load_cases": len(p.loads), "holes": len(self.holes), "notes": list(self.notes),
+                "domain": p.meta.get("domain", "part")}
+
+
+# ----------------------------------------------------------------------------- voxelisation
+def _axis_parity(P: np.ndarray, I: np.ndarray, origin: np.ndarray, h: float, shape, axis: int) -> np.ndarray:
+    """Inside mask from the parity of surface crossings along one axis. Rays run through voxel
+    centres (nudged by an irrational fraction of a cell so they never hit a mesh edge)."""
+    a, b = [(1, 2), (2, 0), (0, 1)][axis]
+    na, nb, nc = shape[a], shape[b], shape[axis]
+    ja, jb = 1e-4 * math.sqrt(2.0), 1e-4 * math.sqrt(3.0)
+    V = P[I].astype(np.float64)  # (T, 3, 3)
+    A, B, C = (V[:, :, a] - origin[a]) / h - 0.5 - ja, (V[:, :, b] - origin[b]) / h - 0.5 - jb, V[:, :, axis]
+    area2 = (A[:, 1] - A[:, 0]) * (B[:, 2] - B[:, 0]) - (A[:, 2] - A[:, 0]) * (B[:, 1] - B[:, 0])
+    ok = np.abs(area2) > 1e-12
+    A, B, C, area2 = A[ok], B[ok], C[ok], area2[ok]
+    i0 = np.clip(np.ceil(A.min(axis=1)).astype(np.int64), 0, na)
+    i1 = np.clip(np.floor(A.max(axis=1)).astype(np.int64), -1, na - 1)
+    j0 = np.clip(np.ceil(B.min(axis=1)).astype(np.int64), 0, nb)
+    j1 = np.clip(np.floor(B.max(axis=1)).astype(np.int64), -1, nb - 1)
+    ni, nj = np.maximum(i1 - i0 + 1, 0), np.maximum(j1 - j0 + 1, 0)
+    cnt = ni * nj
+    toggles = np.zeros((na * nb, nc + 1), np.int32)
+    total = int(cnt.sum())
+    if total:
+        t = np.repeat(np.arange(len(cnt)), cnt)
+        local = np.arange(total) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+        ii = i0[t] + local // nj[t]
+        jj = j0[t] + local % nj[t]
+        # barycentric coordinates of the column (ii, jj) in the projected triangle
+        x, y = ii.astype(float), jj.astype(float)
+        w0 = ((A[t, 1] - x) * (B[t, 2] - y) - (A[t, 2] - x) * (B[t, 1] - y)) / area2[t]
+        w1 = ((A[t, 2] - x) * (B[t, 0] - y) - (A[t, 0] - x) * (B[t, 2] - y)) / area2[t]
+        w2 = 1.0 - w0 - w1
+        hit = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+        c = (w0 * C[t, 0] + w1 * C[t, 1] + w2 * C[t, 2])[hit]
+        # the crossing flips every voxel whose centre lies beyond it
+        kc = np.clip(np.ceil((c - origin[axis]) / h - 0.5), 0, nc).astype(np.int64)
+        np.add.at(toggles, (ii[hit] * nb + jj[hit], kc), 1)
+    inside = (np.cumsum(toggles, axis=1)[:, :nc] % 2 == 1).reshape(na, nb, nc)
+    return np.moveaxis(inside, (0, 1, 2), (a, b, axis))
+
+
+def voxelise(P: np.ndarray, I: np.ndarray, origin, h: float, shape) -> np.ndarray:
+    """(nx, ny, nz) bool: voxel centres inside the closed triangle mesh (P, I)."""
+    origin = np.asarray(origin, float)
+    votes = sum(_axis_parity(P, I, origin, h, shape, ax).astype(np.int8) for ax in range(3))
+    return votes >= 2
+
+
+def _grid(bb_min: np.ndarray, bb_max: np.ndarray, h: float) -> tuple[int, int, int]:
+    return tuple(int(max(1, math.ceil((bb_max[i] - bb_min[i]) / h - 1e-6))) for i in range(3))
+
+
+# ----------------------------------------------------------------------------- surface sampling
+def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int, int]], ids, spacing: float):
+    """Points spread over the given B-rep faces (centroids of a regular subdivision of every
+    tessellation triangle, at most `spacing` apart). Returns (points, areas, outward normals)."""
+    pts, areas, nrm = [], [], []
+    for fid in ids:
+        if fid not in face_ranges:
+            continue
+        start, count = face_ranges[fid]
+        for tri in I[start:start + count]:
+            v0, v1, v2 = P[tri].astype(np.float64)
+            cr = np.cross(v1 - v0, v2 - v0)
+            a2 = float(np.linalg.norm(cr))
+            if a2 < 1e-12:
+                continue
+            edge = max(np.linalg.norm(v1 - v0), np.linalg.norm(v2 - v1), np.linalg.norm(v0 - v2))
+            n = int(min(400, max(1, math.ceil(edge / spacing))))
+            # centroids of the n² sub-triangles: "up" ones at (i + 1/3, j + 1/3), "down" at (i + 2/3, j + 2/3)
+            i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+            up = (i + j) <= n - 1
+            dn = (i + j) <= n - 2
+            u = np.concatenate([(i[up] + 1 / 3), (i[dn] + 2 / 3)]) / n
+            v = np.concatenate([(j[up] + 1 / 3), (j[dn] + 2 / 3)]) / n
+            pts.append(v0 + u[:, None] * (v1 - v0) + v[:, None] * (v2 - v0))
+            areas.append(np.full(len(u), a2 / 2 / (n * n)))
+            nrm.append(np.tile(cr / a2, (len(u), 1)))
+    if not pts:
+        return np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))
+    return np.concatenate(pts), np.concatenate(areas), np.concatenate(nrm)
+
+
+# ----------------------------------------------------------------------------- the problem
+def _target_volume(options: dict, original_mass_g: float, density: float) -> tuple[float, float]:
+    """(target volume mm³, target mass g) from options['target']."""
+    tgt = options.get("target") or {"mass_fraction": 0.5}
+    if "mass_g" in tgt and tgt["mass_g"] is not None:
+        mass = float(tgt["mass_g"])
+    else:
+        f = float(tgt.get("mass_fraction", tgt.get("volume_fraction", 0.5)))
+        if not 0.05 <= f <= 0.95:
+            raise DesignError("The mass target must be between 5 % and 95 % of the original part.")
+        mass = f * original_mass_g
+    if mass <= 0:
+        raise DesignError("The mass target must be positive.")
+    return mass / density * 1000.0, mass
+
+
+def _keep_out_mask(keep_outs, centres: np.ndarray) -> np.ndarray:
+    m = np.zeros(len(centres), bool)
+    for ko in keep_outs or []:
+        kind = ko.get("type")
+        if kind == "box":
+            lo, hi = np.asarray(ko["min"], float), np.asarray(ko["max"], float)
+            if lo.shape != (3,) or hi.shape != (3,) or (hi <= lo).any():
+                raise DesignError("A keep-out box needs min < max in x, y and z.")
+            m |= ((centres >= lo) & (centres <= hi)).all(axis=1)
+        elif kind == "cylinder":
+            p0, p1, r = np.asarray(ko["p0"], float), np.asarray(ko["p1"], float), float(ko["radius"])
+            ax = p1 - p0
+            L = float(np.linalg.norm(ax))
+            if p0.shape != (3,) or p1.shape != (3,) or L < 1e-9 or r <= 0:
+                raise DesignError("A keep-out cylinder needs two different end points and a positive radius.")
+            ax /= L
+            d = centres - p0
+            s = d @ ax
+            m |= (s >= 0) & (s <= L) & (np.linalg.norm(d - s[:, None] * ax, axis=1) <= r)
+        else:
+            raise DesignError("Keep-outs must be boxes or cylinders.")
+    return m
+
+
+def _cases(setup: dict) -> list[dict]:
+    """Load cases from the setup: `loads` (one case, all loads acting together) or
+    `load_cases` ([{loads: [...], weight}], each solved separately)."""
+    if setup.get("load_cases"):
+        return [{"loads": c.get("loads") or [], "weight": float(c.get("weight", 1.0))} for c in setup["load_cases"]]
+    return [{"loads": setup.get("loads") or [], "weight": 1.0}]
+
+
+def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> PartProblem:
+    """Build the optimisation problem. `setup` is the FEA setup ({component?, fixtures, loads});
+    `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: fast|high,
+    voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?}."""
+    from scipy.spatial import cKDTree
+
+    from ..fea import _faces_info
+
+    options = options or {}
+    rd, comps = build_components(spec)
+    name = setup.get("component")
+    comp = next((c for c in comps if c.name == name), None) if name else comps[0]
+    if comp is None:
+        raise DesignError(f"No component named '{name}'.")
+    if comp.mesh_scale > 1:
+        raise DesignError("Generative design isn't available for parts with real threads: the thread teeth "
+                          "are far below the voxel size. Use an unthreaded variant.")
+    grav = setup.get("gravity")
+    if grav and float(grav.get("g", 0)) > 0:
+        raise DesignError("Self-weight isn't supported in generative runs: a load that depends on the design "
+                          "needs a different material interpolation. Turn self-weight off (it is still "
+                          "included when you verify a part in the FEA tab).")
+    shape = comp.shape
+    nfaces = len(shape.Faces())
+    fixtures = sorted({int(i) for i in setup.get("fixtures") or []})
+    cases = _cases(setup)
+    if not fixtures:
+        raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
+    load_faces: set[int] = set()
+    for c in cases:
+        live = [ld for ld in c["loads"] if abs(float(ld.get("force_n", 0))) > 0 and ld.get("faces")]
+        if not live:
+            raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
+        c["loads"] = live
+        for ld in live:
+            load_faces |= {int(i) for i in ld["faces"]}
+    for fid in set(fixtures) | load_faces:
+        if not 0 <= fid < nfaces:
+            raise DesignError(f"Face {fid} doesn't exist on this part.")
+    if load_faces & set(fixtures):
+        raise DesignError("A face can't be both fixed and loaded.")
+    domain_kind = options.get("domain", "part")
+    if domain_kind not in ("part", "bbox"):
+        raise DesignError("The design domain must be 'part' or 'bbox'.")
+
+    mat = get_material(comp.material or rd.spec.material)
+    density = float(mat["density"])
+    part_vol = float(shape.Volume())
+    original_mass = part_vol * density / 1000.0
+    target_vol, target_mass = _target_volume(options, original_mass, density)
+
+    # ---- tessellation (the same face ids as the viewer and the FEA)
+    tess = tessellate(shape, fast_diag(shape))
+    P, I = tess["_P"], tess["_I"]
+    face_ranges = {f["id"]: tuple(r) for f, r in zip(tess["faces"], tess["face_ranges"])}
+    bb_min, bb_max = P.min(axis=0).astype(float), P.max(axis=0).astype(float)
+    size = bb_max - bb_min
+
+    # ---- voxel size: from the budget, nudged to the best volume match
+    budget = int(options.get("voxels") or BUDGETS.get(options.get("resolution", "fast"), BUDGETS["fast"]))
+    if not 200 <= budget <= 400_000:
+        raise DesignError("The voxel budget must be between 200 and 400 000.")
+    dom_vol = part_vol if domain_kind == "part" else float(np.prod(size))
+    h0 = (dom_vol / budget) ** (1 / 3)
+    min_member = max(float(options.get("min_member_mm", 2.0)), MIN_MEMBER_MM)
+    if min_member > 0.5 * float(size.max()):
+        raise DesignError("The minimum member size is more than half the part.")
+    h0 = max(h0, min_member / MAX_FILTER_VOXELS)  # no point resolving far below the member size
+    best = None
+    for d in (0.0, -0.02, 0.02, -0.04, 0.04, -0.06, 0.06, -0.08, 0.08, -0.1, 0.1):
+        h = h0 * (1 + d)
+        gs = _grid(bb_min, bb_max, h)
+        ins = voxelise(P, I, bb_min, h, gs)
+        err = abs(ins.sum() * h ** 3 / part_vol - 1)
+        count = int(ins.sum()) if domain_kind == "part" else int(np.prod(gs))
+        if count > 1.2 * budget and best is not None:
+            continue  # a finer grid than the budget allows
+        if best is None or err < best[0] - 1e-4:
+            best = (err, h, gs, ins)
+        if err < 0.004:
+            break
+    _, h, gshape, inside = best
+    if not inside.any():
+        raise DesignError("The part is too thin to voxelise at this resolution — use the high resolution.")
+    domain = inside.copy() if domain_kind == "part" else np.ones(gshape, bool)
+    origin = tuple(float(v) for v in bb_min)
+    nx, ny, nz = gshape
+
+    # ---- geometry helpers on the grid
+    ci, cj, ck = np.nonzero(domain)
+    centres = (np.stack([ci, cj, ck], axis=1) + 0.5) * h + bb_min
+    act_flat = np.ravel_multi_index((ci, cj, ck), gshape)
+    off = node_id(gshape, HEX[:, 0], HEX[:, 1], HEX[:, 2])
+    used = np.zeros((nx + 1) * (ny + 1) * (nz + 1), bool)
+    used[(node_id(gshape, ci, cj, ck)[:, None] + off[None, :]).ravel()] = True
+    act_nodes = np.flatnonzero(used)
+    X = node_coords(gshape, h, origin)
+    node_tree = cKDTree(X[act_nodes])
+
+    def nearest_nodes(pts: np.ndarray) -> np.ndarray:
+        return act_nodes[node_tree.query(pts)[1]]
+
+    spacing = h / 2
+    notes: list[str] = []
+
+    # ---- supports
+    fpts, _, _ = sample_faces(P, I, face_ranges, fixtures, spacing)
+    if not len(fpts):
+        raise DesignError("The fixed faces have no surface to hold on to.")
+    fixed = np.zeros((len(X), 3), bool)
+    fixed[np.unique(nearest_nodes(fpts))] = True
+
+    # ---- loads
+    load_cases: list[LoadCase] = []
+    lpts_all = []
+    for c in cases:
+        F = np.zeros((len(X), 3))
+        for ld in c["loads"]:
+            ids = [int(i) for i in ld["faces"]]
+            pts, areas, nrm = sample_faces(P, I, face_ranges, ids, spacing)
+            if not len(pts):
+                raise DesignError("A loaded face has no surface.")
+            lpts_all.append(pts)
+            force = float(ld["force_n"])
+            direction = ld.get("direction", [0, 0, -1])
+            if isinstance(direction, str):
+                if direction != "normal":
+                    raise DesignError("Load direction must be a non-zero 3-vector or 'normal'.")
+                vec = -nrm * (force * areas / areas.sum())[:, None]  # pressure pushing into the face
+            else:
+                dv = np.asarray(direction, float)
+                if dv.shape != (3,) or np.linalg.norm(dv) < 1e-12:
+                    raise DesignError("Load direction must be a non-zero 3-vector or 'normal'.")
+                vec = (dv / np.linalg.norm(dv))[None, :] * (force * areas / areas.sum())[:, None]
+            np.add.at(F, nearest_nodes(pts), vec)
+        F[fixed.any(axis=1)] = 0.0  # force on a held node goes straight into the support
+        nodes = np.flatnonzero(np.abs(F).sum(axis=1) > 0)
+        if not len(nodes):
+            raise DesignError("The load acts entirely on fixed faces.")
+        load_cases.append(LoadCase(nodes, F[nodes], c["weight"]))
+    lpts = np.concatenate(lpts_all)
+
+    # ---- holes: keep a ring of material, keep the bore (and bolt clearance) empty
+    info = _faces_info(shape)
+    # concave cylinders spanning at least half a turn: bores and the round ends of slots (a 90°
+    # inside fillet is concave too, but nothing passes through it)
+    holes = [f for f in info if f.get("hole") and f.get("span", 2 * math.pi) >= math.pi - 1e-6]
+    hpts, _, _ = sample_faces(P, I, face_ranges, [f["id"] for f in holes], spacing)
+
+    # ---- keep regions: a shell behind supports, loads and holes
+    keep_mm = max(KEEP_VOXELS * h, float(options.get("keep_mm", KEEP_MIN_MM)))
+    kp = np.concatenate([fpts, lpts, hpts]) if len(hpts) else np.concatenate([fpts, lpts])
+    dist, _ = cKDTree(kp).query(centres, distance_upper_bound=keep_mm)
+    in_part = inside[ci, cj, ck]
+    keep = np.isfinite(dist) & in_part  # only where the original part has material
+
+    # ---- keep-outs
+    void = _keep_out_mask(options.get("keep_outs"), centres)
+    if domain_kind == "bbox":
+        for f in holes:  # the bore itself and room for the bolt head, along the whole axis
+            d = centres - f["origin"]
+            s = d @ f["axis"]
+            radial = np.linalg.norm(d - s[:, None] * f["axis"], axis=1)
+            void |= (radial <= f["radius"]) | ((radial <= BOLT_CLEARANCE * f["radius"]) & ~in_part)
+    keep &= ~_keep_out_mask(options.get("keep_outs"), centres)  # a user keep-out beats a keep shell
+    void &= ~keep
+
+    solid_g = np.zeros(gshape, bool)
+    solid_g.ravel()[act_flat[keep]] = True
+    void_g = np.zeros(gshape, bool)
+    void_g.ravel()[act_flat[void]] = True
+
+    n_dom = int(domain.sum())
+    volfrac = target_vol / (n_dom * h ** 3)
+    keep_frac = float(keep.sum()) / n_dom
+    free = n_dom - int(keep.sum()) - int(void.sum())
+    if free <= 0:
+        raise DesignError("Nothing is left to optimise: the keep and keep-out regions cover the whole part.")
+    lo = (keep.sum() + 0.03 * free) / n_dom
+    hi = (keep.sum() + 0.97 * free) / n_dom
+    if volfrac <= lo:
+        raise DesignError(
+            f"The mass target ({target_mass:.1f} g) is below what must stay: the shells around the supports, "
+            f"loaded faces and holes already weigh {keep.sum() * h ** 3 * density / 1000:.1f} g. Raise the "
+            "target or pick smaller load faces.")
+    if volfrac >= hi:
+        raise DesignError("The mass target is as heavy as the whole design domain — lower it.")
+    if keep_frac > 0.6 * volfrac:
+        notes.append(f"{100 * keep_frac / volfrac:.0f} % of the target mass is locked in the shells around supports, "
+                     "loaded faces and holes, which leaves the optimiser little freedom. Smaller load faces help.")
+
+    rmin = max(min_member, 1.5 * h)
+    if rmin > min_member + 1e-9:
+        notes.append(f"Minimum member raised to {rmin:.2f} mm (1.5 voxels) — the grid can't resolve less.")
+    E, nu = float(mat["e_mpa"]), float(mat["nu"])
+    prob = Problem(shape=gshape, h=float(h), E=E, nu=nu, fixed=fixed, loads=load_cases, volfrac=float(volfrac),
+                   rmin=float(rmin), origin=origin, domain=domain, solid=solid_g, void=void_g,
+                   meta={"domain": domain_kind})
+    if options.get("max_iter"):
+        prob.max_iter = int(options["max_iter"])
+    if mat["id"] == "tpu":
+        notes.append("TPU is far from linear-elastic; treat the result as qualitative.")
+    return PartProblem(
+        problem=prob, spec=rd.canonical(), setup=setup, component=comp.name, material=mat, inside=inside,
+        part_volume_mm3=part_vol, voxel_volume_mm3=float(inside.sum() * h ** 3),
+        domain_volume_mm3=float(n_dom * h ** 3), target_mass_g=float(target_mass), original_mass_g=float(original_mass),
+        keep_fraction=keep_frac, filter_radius_mm=float(rmin),
+        samples={"fixtures": fpts, "loads": lpts},
+        holes=[{"id": f["id"], "origin": f["origin"].tolist(), "axis": f["axis"].tolist(), "radius": float(f["radius"])}
+               for f in holes],
+        notes=notes)

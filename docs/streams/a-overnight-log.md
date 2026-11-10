@@ -84,3 +84,49 @@ property of 3D compliance designs). The 12k picture is the narrower case.
 
 **Known limits found:** fully integrated H8 elements are 2–5 % too stiff in bending at 4–8
 voxels through a member, more for 1–2 voxel members — the reason Phase 4 exists.
+
+### 23:25 — Phase 2 done: a FORGE part becomes a design problem (≈ 25 min, box 1.5 h)
+
+New: `backend/forge/topopt/problem.py` (`problem_from_part`), `backend/tests/test_topopt_problem.py`
+(20 tests, 9 s). `fea._faces_info` gained two extra keys per cylinder (`origin`, `span`);
+`tests/test_fea.py` re-run: 24 passed, untouched.
+
+- **Voxelisation:** ray parity along x, y and z against the engine's tessellation, majority
+  vote, fully vectorised (the brief suggested a winding number; parity on three axes is the
+  same idea at a fraction of the cost: 0.1–0.3 s for a 160k-cell grid). Checked against
+  OpenCascade's exact solid classifier on 300 random voxel centres (≤ 1 may differ) and on a
+  sphere (volume within 1 %).
+- **Volume gate:** default L-bracket at the default ("fast", 30k) budget: voxel volume
+  **+0.05 %** vs the exact B-rep (limit 3 %). The cell size is nudged within ±10 % of the
+  budget value to the best volume match — a 4 mm plate needs a whole number of cells.
+- Supports and loads use the FEA setup verbatim. Each face is sampled every h/2 on its
+  tessellation and every sample hands its share of the traction to the nearest grid node:
+  the net nodal force equals the requested load exactly (tested: [0, 0, −49] N).
+- Keep shells max(1.5 voxels, 2 mm) behind fixed faces, loaded faces and holes; holes are
+  outside the domain (part mode) or void (bbox mode, plus a bolt-head column of 2× the hole
+  radius outside the original material); user keep-out boxes and cylinders; mass target as a
+  fraction of the original mass or in grams; `min_member_mm` → filter radius (≥ 0.8 mm and
+  ≥ 1.5 voxels, at most 4 voxels by coarsening the grid).
+
+**Decisions:**
+
+1. **Self-weight is rejected in generative runs** with a clear message (the brief's allowed
+   option): design-dependent body forces need RAMP to be trustworthy. Not implemented.
+2. **A "hole" is a concave cylinder spanning ≥ 180°.** The bracket's 90° inside bend fillet is
+   concave too, and the first version put a bolt-clearance column through it. Limit: the
+   straight middle of a *slotted* hole isn't kept clear in bbox mode (stated in the module).
+3. Multiple load cases are accepted by the backend now (`setup.load_cases`); the UI for them
+   is stretch 4.
+
+**Observations worth knowing (first real runs, default bracket, PLA, 49 N on the shelf, 60 %
+mass):**
+
+- *Part domain* (30k voxels, 96 iterations, **43 s**): the optimiser thins the underside of the
+  shelf and cuts the upright off above the lower bolt — the upper bolt's keep ring is left
+  floating. That is correct for the model (a fully fixed hole wall carries a moment on its
+  own, so the second bolt adds little stiffness) and Phase 3 reports such islands instead of
+  hiding them. 32 % of the domain is locked in keep shells because the suggested load face is
+  the whole shelf top.
+- *Bounding-box domain* (42k voxels, 100 iterations, 106 s): two tie struts grow from the upper
+  bolt down to the shelf — compliance 2.18 N·mm against 33.8 for the part domain at the same
+  mass (15× stiffer). This is the organic shape the feature is about.

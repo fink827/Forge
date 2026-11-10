@@ -60,9 +60,8 @@ for the submission is in `docs/SUBMISSION_CHECKLIST.md`.
    own `parse_text`.
 3. **A2: fine and imperial threads** (M8×1, 1/4-20 UNC). Cite the tables; prove a bolt and nut
    mate with zero interference, with a positive control that collides.
-4. **A3: generative design.** SIMP topology optimisation on the existing FEA mesh. Validate on a
-   textbook case; output a smoothed STL, labelled honestly as a mesh. This is the headline
-   engineering feature.
+4. **A3: generative design.** The headline engineering feature, written up as a full overnight
+   run: [`briefs/matthew-01-generative-design.md`](briefs/matthew-01-generative-design.md).
 5. **A4: FEA depth.** Natural frequencies within 2 % of beam theory; a load-case envelope.
 6. **A5–A6:** snap-fits, hinges, sheet metal + DXF flat pattern, ISO 286 fits; then assemblies.
 7. **A7:** physical load test (print, load to failure, compare with FEA), user testing, video,

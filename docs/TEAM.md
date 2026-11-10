@@ -141,7 +141,7 @@ Each row is its own PR.
 |---|---|---|
 | A1 | Standoff/spacer template | Builds for every valid parameter combination; hand-calculated volume test; feature → face test; "M3 standoff 10 mm" parses via its own `parse_text` |
 | A2 | Fine and imperial threads (M8×1, 1/4-20 UNC) | Thread tables cited; bolt + nut mate with zero interference (positive control collides) |
-| A3 | Generative design (topology optimisation) | Density optimisation on the FEA mesh; validated on a textbook case (e.g. MBB beam shape); smoothed STL out, labelled as a mesh |
+| A3 | Generative design (topology optimisation; overnight brief: [`briefs/matthew-01-generative-design.md`](briefs/matthew-01-generative-design.md)) | Density optimisation on the FEA mesh; validated on a textbook case (e.g. MBB beam shape); smoothed STL out, labelled as a mesh |
 | A4 | FEA depth: modal + load-case envelope | Natural frequencies within 2 % of beam theory; envelope over ≥ 2 load cases |
 | A5 | Snap-fits, hinges, sheet metal + DXF, ISO 286 fits | Each with its closed-form check (snap strain, K-factor flat length, ISO 286 tables) |
 | A6 | Assemblies: mates, fastener selection, interference, exploded view | Motor mount + coupler + shaft builds with zero interference; a deliberate clash is detected |

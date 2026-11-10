@@ -278,7 +278,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 391 backend tests (~10 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 392 backend tests (~10 min; the optimiser tests run real FEA and topology-optimisation loops)
 ```
 
 ```bash

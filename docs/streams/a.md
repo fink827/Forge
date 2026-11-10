@@ -80,13 +80,15 @@ over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/ex
 | Overhang filter: gradient vs finite differences (four of the six print directions), and through the optimiser (two) | relative error < 1e-5 (filter), < 2e-4 (compliance) |
 | Symmetry: half model vs full model, solid beam | compliance and deflection equal to 0.2 % |
 | Symmetry: optimised half run vs full run (beam, 9k voxels) | mass 10.72 vs 10.72 g, verified deflection 0.0823 vs 0.0817 mm; optimiser 9.9 s vs 21.1 s |
+| MMA update vs OC, MBB beam 72×12×24 (`docs/evidence/generative/mma-vs-oc.md`) | compliance 2.762 vs 2.805, both at volume 0.30000; 86 vs 99 iterations; 40.9 s vs 43.0 s. OC stays the default |
 | Overhang rule on an optimised cantilever | 102 of 824 solid voxels unsupported without the rule, **0** with it; compliance 19.26 vs 19.11 N·mm |
 | Run time on an Apple M1 (`docs/evidence/generative/benchmarks.json`) | optimiser alone: 12k voxels 22 s, 64k voxels 129 s |
 
 #### Hero demos (high resolution, fine verification mesh; `docs/evidence/generative/`)
 
 All numbers are from `docs/evidence/generative/results.json` (written by
-`backend/scripts/generative_evidence.py`, commit `1311bce`). "Verified" means the
+`backend/scripts/generative_evidence.py`; first run at commit `1311bce`, reproduced digit for digit
+at `8bc4cb6` after all later changes). "Verified" means the
 independent P2-tet FEA of the generated mesh, next to the same FEA of the original part.
 
 | Demo | Mass | Verified safety factor (p99) | Verified max deflection | Stiffness | Run |

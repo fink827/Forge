@@ -279,7 +279,7 @@ export default function GenerativePanel() {
           <div className="flex items-center gap-2 text-[11.5px] text-slate-200">
             <Loader2 size={13} className="animate-spin text-[#ff8a50]" />
             <span data-testid="gen-phase">{PHASES.find((p) => p.id === gen.phase)?.label ?? "Starting"}</span>
-            {gen.phase === "optimise" && gen.iters.length > 0 && <span className="font-mono text-slate-500">iteration {gen.iters[gen.iters.length - 1].i}</span>}
+            {gen.phase === "optimise" && gen.iters.length > 0 && <span className="font-mono text-slate-500" data-testid="gen-iter">iteration {gen.iters[gen.iters.length - 1].i}</span>}
             <span className="ml-auto"><Elapsed /></span>
           </div>
           <div className="mt-1.5 flex gap-1">

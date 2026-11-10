@@ -51,7 +51,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 391 pytest tests (≈10 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 392 pytest tests (≈10 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -94,7 +94,8 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   cantilever and MBB test problems.
 - Options beyond the basics: `amfilter.py` (print direction: Langelaar's overhang filter inside
   the optimisation), mirror symmetry (`problem.half_problem`: half the part is solved), several
-  load cases (`setup.load_cases`; each verified, the worst is the headline).
+  load cases (`setup.load_cases`; each verified, the worst is the headline), and an MMA update
+  (`Problem(update="mma")`; OC is the default).
 - `_gmsh_worker.py`: gmsh runs in a child process with a time limit (it can hang on some
   surfaces and can't be interrupted in-process).
 - API: `routes/generative.py`. `POST /api/generative/stream` (NDJSON) and

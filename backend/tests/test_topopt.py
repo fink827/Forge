@@ -300,3 +300,21 @@ def test_multigrid_coarse_operators_are_exact_galerkin_products(make):
     assert info == 0 and len(its) < 60
     exact = spsolve(K.tocsc(), s.F[:, 0])
     assert np.abs(x - exact).max() < 1e-6 * np.abs(exact).max()
+
+
+def test_mma_update_reaches_designs_as_good_as_oc():
+    """Stretch 5: the method of moving asymptotes as an alternative update. Same problems, same
+    continuation; measured: MBB 11.514 (MMA) vs 11.609 (OC), cantilever with a kept skin 19.252
+    vs 19.366 — MMA slightly better, and it meets the volume without OC's exact bisection."""
+    skin = np.zeros((24, 4, 12), bool)
+    skin[:, :, 0] = True
+    for make, vf in ((lambda **k: mbb(40, 4, 10, volfrac=0.4, rmin=1.5, **k), 0.4),
+                     (lambda **k: cantilever(24, 4, 12, volfrac=0.45, rmin=1.5, solid=skin, **k), 0.45)):
+        oc, mma = optimize(make()), optimize(make(update="mma"))
+        assert abs(mma["volume_fraction"] - vf) < 1e-3
+        assert 0.9 * oc["compliance"] < mma["compliance"] < 1.03 * oc["compliance"]
+        assert np.abs(mma["density"] - mma["density"][:, ::-1]).max() < 1e-3  # symmetric across the width
+        assert mma["gray_level"] < 0.1
+    assert (optimize(make(update="mma"))["density"][skin] == 1).all()  # passive regions are respected
+    with pytest.raises(TopoptError, match="oc.*mma"):
+        optimize(mbb(8, 2, 4, update="newton"))

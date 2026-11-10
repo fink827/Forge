@@ -63,11 +63,50 @@ def render(rho: np.ndarray, title: str, path: str) -> None:
     plt.close(fig)
 
 
+def compare_updates() -> None:
+    """OC against MMA on the MBB beam (72×12×24, 30 % volume): same problem, same continuation,
+    only the update rule differs. Writes docs/evidence/generative/mma-vs-oc.md."""
+    from forge.topopt.benchmarks import mbb
+
+    rows = []
+    for update in ("oc", "mma"):
+        p = mbb(72, 12, 24, volfrac=0.3, rmin=1.5, update=update)
+        t = time.perf_counter()
+        r = optimize(p)
+        seconds = time.perf_counter() - t
+        uniform = analyse(p, np.full(p.shape, p.volfrac))["compliances"][0]
+        rho = r["density"]
+        rows.append((update, r, seconds, uniform, float(np.abs(rho - rho[::-1]).max())))
+    names = {"oc": "Optimality criteria (default)", "mma": "Method of moving asymptotes"}
+    L = ["# OC against MMA on the MBB beam", "",
+         "Written by `backend/scripts/topopt_bench.py --mma`. The same 72×12×24 MBB beam (20,736 voxels, 30 % volume, "
+         "filter radius 1.5 voxels, β = 1→2→4→8, the same iteration caps); only the design update differs. OC enforces "
+         "the volume on the projected densities exactly in every iteration; MMA enforces a convex approximation of it, "
+         "so its volume approaches the target instead.", "",
+         "| | " + " | ".join(names[u] for u, *_ in rows) + " |", "|---|---|---|",
+         "| Final compliance | " + " | ".join(f"{r['compliance']:.4f}" for _, r, *_ in rows) + " |",
+         "| … relative to the same material spread uniformly | " + " | ".join(f"{r['compliance'] / un:.4f}" for _, r, _, un, _ in rows) + " |",
+         "| Final volume fraction (target 0.3) | " + " | ".join(f"{r['volume_fraction']:.5f}" for _, r, *_ in rows) + " |",
+         "| Iterations | " + " | ".join(f"{r['iterations']}{' (converged)' if r['converged'] else ' (cap)'}" for _, r, *_ in rows) + " |",
+         "| Run time | " + " | ".join(f"{sec:.1f} s" for _, _, sec, _, _ in rows) + " |",
+         "| Grey level (0 = black and white) | " + " | ".join(f"{r['gray_level']:.3f}" for _, r, *_ in rows) + " |",
+         "| Mirror-symmetry error of the density | " + " | ".join(f"{sym:.1e}" for *_, sym in rows) + " |", "",
+         "OC stays the default: it meets the volume exactly at every step, which the mass target shown in the UI "
+         "relies on. MMA is available as `Problem(update=\"mma\")`.", ""]
+    with open(os.path.join(OUT, "mma-vs-oc.md"), "w") as fh:
+        fh.write("\n".join(L))
+    print("\n".join(L))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=sorted(RUNS))
+    ap.add_argument("--mma", action="store_true", help="compare the OC and MMA updates on the MBB beam")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
+    if args.mma:
+        compare_updates()
+        return
     path = os.path.join(OUT, "benchmarks.json")
     doc = json.load(open(path)) if os.path.exists(path) else {}
     doc["machine"] = {"platform": platform.platform(), "processor": platform.processor(), "cpus": os.cpu_count(),

@@ -3,7 +3,139 @@
 Brief: `docs/briefs/matthew-01-generative-design.md`. Branch: `matthew/generative-design`
 (created from `matthew/generative-brief` @ `281ab1c`). Nothing is pushed or merged.
 
-<!-- MORNING-SUMMARY (written by Phase 9) -->
+## Morning summary
+
+**State:** every phase (0–9) and all five stretch items are done.
+Everything is committed on `matthew/generative-design`; nothing is pushed or merged. Run time:
+22:04 → 05:15 (≈ 7 h, including one 7-minute sleep of the Mac).
+
+**Final checks** (Phase 0 baseline in brackets): backend `pytest` **392 passed** [299], about 10 min ·
+`tsc --noEmit` 0 [0] · `eslint src e2e` 0 [0] · e2e **16 passed** [14], 8.6 min. No existing test
+was changed or loosened; `tests/test_fea.py` is untouched.
+
+### What works: a 3-minute demo script
+
+1. Servers: `cd backend && nohup bash run.sh &` and `cd frontend && npm run dev`, open
+   http://localhost:3000. (The backend running now already has the new code.)
+2. Templates → **L-Bracket**. Open the **FEA** tab, switch to **Generative design**.
+3. Press **Suggest** (two wall bolts fixed, 50 N on the shelf). Leave 60 % mass, Draft.
+4. Press **Generate**. About 30 s: the phase bar and the compliance chart move and the orange
+   shape forms inside a ghost of the bracket. Result card: about −42 % mass, verified safety
+   factor ≈ 4, "Checked by a different solver…", one bolt hole reported as lost. This is the
+   honest "carve the part as it is" case.
+5. Now the wow case: set **Design space → Box**, resolution **Fast**, **Generate** (≈ 1½ min).
+   Two tie struts grow from the upper bolt to the shelf: about −40 % mass, safety factor 5.3 →
+   ≈ 21, stiffness ≈ ×22. Try **before + after**, tick **stress**, then **Download STL**.
+6. Optional: **Mirror symmetry → across Y** (about twice as fast), **Print without supports →
+   building along +X**, **Add a load case**.
+
+### Validation: every gate, with its measured number
+
+| Gate (brief) | Result | Measured |
+|---|---|---|
+| 1.1 Element patch test, 6 rigid-body modes, PSD | pass | exactly 6 zero modes for ν = 0, 0.3, 0.45; energy exact to 1e-10 |
+| 1.2 Solid cantilever vs Timoshenko, within 5 %, converging | pass | −5.3 % / −3.1 % / −2.2 % / −1.6 % at 4 / 6 / 8 / 12 voxels through the depth |
+| 1.3 Voxel solver vs the P2-tet `run_fea`, within 5 % | pass | −1.4 % |
+| 1.4 Sensitivities vs finite differences, < 1e-4 | pass | through filter, projection, passive regions, 2 load cases; also through the overhang filter |
+| 1.5 Volume within 1e-3, no NaN, MBB mirror symmetry to 1e-3 | pass | volume to 1e-7; symmetry 2.2e-5 on the tested grid (1.6e-3 on the 96k evidence run: reported, not asserted) |
+| 1.6 Optimised far below uniform; picture saved | pass | compliance × 0.13 (MBB), × 0.07 (cantilever); `docs/evidence/generative/cantilever-64k.png`, `mbb.png` |
+| 1.7 12k voxels < 30 s, 64k < 4 min | pass | 22.5 s and 129 s (optimiser alone); 96k MBB in 154 s |
+| 2 Voxel volume of the default bracket within 3 % | pass | +0.05 % |
+| 3 Mesh: watertight, one shell, volume within 3 %, in domain, wall measured | pass | all hero meshes; volume error ≤ 0.15 % |
+| 3 stretch: exact bolt holes | pass | Ø8 bore within 0.02 mm; original faces are exact too |
+| 4 Verified deflection vs the optimiser's prediction, within 15 % | pass | −5.3 % on the test cantilever; −0.3 % to −11.9 % on the four hero parts |
+| 4 Verified mass = mesh volume × density | pass | exact |
+| 5 Route streams iterations then a result; bad input refused | pass | 22 tests in `tests/test_generative_api.py` |
+| 6 e2e under 90 s | pass | 78 s (first generative test); the second (symmetry + load cases) takes 96 s |
+
+**Hero numbers** (`docs/evidence/generative/results.json`, high resolution, independent FEA):
+
+| Demo | Mass | Safety factor (p99) | Stiffness vs original |
+|---|---|---|---|
+| L-bracket, 5 kg on the shelf, bounding box | 11.08 → 6.65 g (−40.0 %) | 5.34 → 21.73 | × 22.3 |
+| Same, carving the part only | 11.08 → 6.42 g (−42.0 %) | 5.34 → 3.77 | × 0.86 |
+| L-bracket, 5 kg on the tip, bounding box | 11.08 → 6.65 g (−39.9 %) | 2.93 → 15.20 | × 31.6 |
+| NEMA 17 plate | 26.73 → 13.36 g (−50.0 %) | 144.4 → 114.6 | × 0.74 |
+| Bracket designed to print along +x without supports | 11.08 → 6.64 g | 21.54 | × 21.2; 0 unsupported voxels (87 without the rule) |
+
+### Timings on this M1 (idle machine, whole run = optimise + mesh + verify)
+
+| | Voxels | Time |
+|---|---|---|
+| Optimiser alone, cantilever | 12k / 64k | 22.5 s / 129 s |
+| Draft, bracket | 9.5k | 33 s |
+| Fast: bracket carving the part / growing into the box; the plate | 30k budget | 81 s / 92 s; 71 s |
+| High, the hero demos | 72k–128k | 176–316 s |
+| Verification alone | — | 10–50 s (gmsh, the P2 solve and the original part's FEA) |
+| Peak memory, 64k voxels | — | 0.93 GB |
+
+**One miss against the brief's machine limits:** a Fast run takes 81–92 s, not ≤ 60 s. The panel
+therefore starts on **Draft** (33 s), and the labels show the measured times. Mirror symmetry
+brings Fast under a minute on symmetric parts.
+
+### What was cut, changed or fell back, and why
+
+- **pyamg → my own geometric multigrid** for the optimiser's linear solves (pyamg took 147 s for
+  the 12k case, the target was 30 s; same answer). pyamg stays as a cross-check in the tests.
+- **CG tolerance 1e-6 during iterations** (1e-8 for every reported number); the brief said about
+  1e-8. Measured: identical final design.
+- **Winding number → ray parity on three axes** for the inside test (same idea, vectorised).
+- **Self-weight in generative runs: refused** with a message (the brief's allowed option).
+- **Generate is a mode of the FEA tab**, not a new tab: the tab row had no room.
+- **A third resolution, Draft**, was added (for the e2e test and as the under-a-minute default).
+- **Export:** meshes live in the API process's memory (last 16 jobs); a link dies on restart.
+- **gmsh could not re-mesh every surface** (it never returned on the plate at draft
+  resolution): it now runs in a child process with a 25 s limit, with a coarser-cell surface
+  as the second route. The brief's voxel fallback exists, is labelled as weaker evidence, and
+  was needed once in the sweep (the enclosure at draft resolution).
+- **Bounding-box runs** may cover part of a loaded face with new material; the full load is
+  then applied to the rest and the result says how much is covered (the 10 % rule would
+  always fail there).
+- **MMA (stretch 5)** exists and matched OC on the MBB beam (compliance 2.762 vs 2.805, 86 vs 99
+  iterations), but **OC stays the default**: MMA has only been run on three benchmark problems.
+
+### Needs a human
+
+1. **Look at the pictures before believing me:** `docs/evidence/generative/bracket_box.png`,
+   `plate.png`, `mbb.png`, `cantilever-64k.png`, and `docs/screenshots/18…20-*.png`. In 3D the
+   benchmark beams come out as chords with thin shear webs rather than discrete truss bars.
+2. **No physical test has been done.** `docs/evidence/generative/print-test-plan.md` has the
+   predictions and blank columns; `bracket_box.stl` is the part to print.
+3. **Devpost:** every paragraph I added to `docs/DEVPOST.md` is marked
+   `<!-- draft from overnight run; verify numbers -->`. `docs/SUBMISSION_CHECKLIST.md` still
+   says "298 backend + 14 browser tests" (now 392 + 16) — I didn't edit it.
+4. **Decisions that are yours to confirm:** Draft as the default resolution; sealed internal
+   voids are filled (the result is then heavier than the target, and says so); a bolt hole the
+   load doesn't need may be dropped and reported (supports are ideal, so one fixed hole can
+   carry a moment); the default set-up on a plate or pulley is refused at coarse resolution
+   because the keep shells outweigh a 60 % target (the message says which target works).
+5. **New dependency:** `scikit-image==0.26.0` (BSD-3). Wheels were checked with `pip download`
+   for Python 3.12 on Linux x86-64/arm64 and macOS arm64, but the Docker image has still never
+   been built (no Docker on this Mac). matplotlib is needed only by the two evidence scripts.
+6. **Pre-existing, not touched:** the right-hand tab row overflows at 1440 px and narrower — the
+   "Make" label is cut off (it already is in the committed screenshot 13).
+7. **Keep the Mac awake** for long runs: it slept once tonight (`caffeinate -dims` was not
+   running), which is why you saw my reply cut off.
+8. The API key rule was kept: nothing here uses or needs a key, and nothing is called AI.
+
+### How to review
+
+```bash
+cd "Slay Hacks/forge"
+git log --oneline main..matthew/generative-design      # what was added, phase by phase
+git diff --stat main..matthew/generative-design
+cd backend && .venv/bin/python -m pytest -q tests/test_topopt.py tests/test_topopt_problem.py \
+  tests/test_topopt_reconstruct.py tests/test_topopt_verify.py tests/test_topopt_overhang.py \
+  tests/test_topopt_symmetry.py tests/test_generative_api.py     # the new tests (≈ 5 min)
+.venv/bin/python -m pytest -q                                    # everything (≈ 10 min)
+cd ../frontend && npx playwright test e2e/generative.spec.ts     # the two browser tests (≈ 3 min)
+```
+
+Restart the backend first if it was started before these commits (it has no auto-reload):
+`pkill -f "uvicorn forge.api"; cd backend && nohup bash run.sh &`.
+Read next: `docs/streams/a.md` (use, validation, limits), `docs/evidence/generative/README.md`
+(every hero number), then the running log below for the decisions and the bugs found.
+
 
 ---
 
@@ -390,7 +522,7 @@ All of Phases 0–8 were committed first. Then, in the brief's order:
 | 2 | Symmetry planes | **Done.** Half the part is optimised when the request is mirror-symmetric; otherwise refused with the reason. |
 | 3 | Stress-aware result check | **Done** (report only): target met or not, share of the surface above strength, hotspot marker, what to change. |
 | 4 | Load-case envelope in the UI | **Done** in a simple form: up to three extra cases on the same loaded faces; each verified; the governing one marked. |
-| 5 | MMA instead of OC | **Not done** (lowest value; the time went into the sweep below). |
+| 5 | MMA instead of OC | **Done** after the sweep (see the 05:15 entry): `Problem(update="mma")`, compared with OC on the MBB beam. OC stays the default. |
 
 **Stretch 1 numbers** (`docs/evidence/generative/README.md`, "Designed for the printer"; the
 bounding-box bracket printed with its wall face on the bed, layers along +x, high resolution):
@@ -433,3 +565,22 @@ Known and left: on thin-walled parts at coarse resolution (the enclosure) the op
 disconnect part of a loaded face, and verification then refuses the result with that reason.
 A box standing on its base comes out as a closed shell whose internal void is filled, so its
 mass ends above the target (reported in the result).
+
+### 05:15 — Phase 9: wrap-up
+
+- **Final evidence run on the final code** (commit `8bc4cb6`, clean tree, idle machine): all
+  seven demos reproduced the earlier numbers **digit for digit** (mass, safety factors,
+  deflections, triangle counts, iteration counts, mapped areas). So the numbers in `a.md`,
+  the README and the Devpost draft are the ones the committed code produces.
+- **Stretch 5, MMA** (`docs/evidence/generative/mma-vs-oc.md`): MBB 72×12×24, same continuation,
+  only the update differs. OC: compliance 2.8045, 99 iterations, 43.0 s. MMA: 2.7616, 86
+  iterations, 40.9 s. Both end at volume fraction 0.30000 and symmetric to 9e-5. Kept behind
+  `Problem(update="mma")`; not exposed in the UI.
+- **Draft is the UI's default resolution** (decision): measured on the idle machine, Fast takes
+  81 s (carving the bracket) to 92 s (growing into the box), over the brief's 60 s limit for an
+  interactive run; Draft takes 33 s.
+- UI screenshots 18–20 retaken with the final panel. The first "live" shot had been taken at
+  iteration 7: my wait matched "iteration 7" + "12 s" as "iteration 71". The shot now waits on
+  the iteration counter itself (iteration 38).
+- Final checks: backend 392 passed; `tsc` 0; `eslint` 0; e2e 16 passed (full run before the
+  last UI tweak; the FEA and generative specs re-run after it).

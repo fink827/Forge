@@ -31,7 +31,7 @@ test("18–20 generative design: a bracket grows into its bounding box, verified
   await page.getByTestId("gen-run").click();
 
   // live: the shape forming, about a third of the way through
-  await expect(page.getByTestId("gen-live")).toContainText(/iteration (3[5-9]|[4-9]\d)/, { timeout: 300_000 });
+  await expect(page.getByTestId("gen-iter")).toHaveText(/^iteration (3[5-9]|[4-9]\d|\d{3})$/, { timeout: 300_000 });
   await settle(page, 400);
   await shot(page, "18-generative-design-live", "ui-live");
 

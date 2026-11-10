@@ -11,7 +11,7 @@ Unit modulus, ν = 0.3, unit load: a line load across the width at the top centr
 | | |
 |---|---|
 | Grid | 120×20×40 = 96,000 voxels, 312,540 dofs |
-| Run | 100 iterations, 154.0 s (mg-cg), stopped at the iteration cap |
+| Run | 100 iterations, 155.4 s (mg-cg), stopped at the iteration cap |
 | Compliance | 1.675 — 0.061 × the same material spread uniformly, 2.26 × the solid beam |
 | Volume fraction | 0.3000 (target 0.3) |
 | Mirror symmetry of the density | 1.6e-03 along the beam, 1.5e-03 across it |
@@ -38,7 +38,7 @@ Target: 60 % of the original mass; design space: bounding box; minimum member 2.
 - Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 33,727 elements, 182,226 dofs; reactions balance the load to 3e-13; mapped load area 82 % and fixed area 94 % of the originals.
 - The optimiser's own voxel model predicted a max deflection of 0.06186 mm (-11.9 % in the independent FEA).
 - Mesh: 82,084 triangles, watertight, 1 shell, volume +0.04 % vs the voxels, thinnest wall 1.27 mm (ray cast), 4 exact bores.
-- Run: 105 iterations (iteration cap); 225 s optimise + 2 s mesh + 33 s verify = 260 s.
+- Run: 105 iterations (iteration cap); 224 s optimise + 2 s mesh + 33 s verify = 260 s.
 - Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.066).
 - Note: New material covers 18 % of a loaded face; the full load is applied to the rest of that face.
 
@@ -64,7 +64,7 @@ Target: 60 % of the original mass; design space: the part itself; minimum member
 - Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 46,450 elements, 231,330 dofs; reactions balance the load to 4e-12; mapped load area 99 % and fixed area 47 % of the originals.
 - The optimiser's own voxel model predicted a max deflection of 1.437 mm (-2.2 % in the independent FEA).
 - Mesh: 130,100 triangles, watertight, 1 shell, volume -0.15 % vs the voxels, thinnest wall 0.52 mm (ray cast), 3 exact bores.
-- Run: 105 iterations (iteration cap); 138 s optimise + 4 s mesh + 34 s verify = 176 s.
+- Run: 105 iterations (iteration cap); 133 s optimise + 4 s mesh + 33 s verify = 169 s.
 - Note: 1 unconnected piece of the optimised design (0.20 g) carried no load and was removed.
 - Note: 1 of the part's 4 holes is no longer in the design: the optimiser left the material around it unconnected. Raise the mass target if that hole is needed.
 - Note: Thinnest measured wall: 0.52 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
@@ -92,7 +92,7 @@ Target: 60 % of the original mass; design space: bounding box; minimum member 2.
 - Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 35,429 elements, 190,281 dofs; reactions balance the load to 3e-13; mapped load area 92 % and fixed area 95 % of the originals.
 - The optimiser's own voxel model predicted a max deflection of 0.08942 mm (-9.6 % in the independent FEA).
 - Mesh: 83,156 triangles, watertight, 1 shell, volume +0.13 % vs the voxels, thinnest wall 1.10 mm (ray cast), 4 exact bores.
-- Run: 105 iterations (iteration cap); 222 s optimise + 2 s mesh + 32 s verify = 256 s.
+- Run: 105 iterations (iteration cap); 203 s optimise + 2 s mesh + 32 s verify = 237 s.
 - Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.038).
 
 Files: `bracket_tip.png`, `bracket_tip.3mf`, `bracket_tip.stl`
@@ -117,7 +117,7 @@ Target: 50 % of the original mass; design space: the part itself; minimum member
 - Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 37,939 elements, 202,869 dofs; reactions balance the load to 1e-13; mapped load area 97 % and fixed area 96 % of the originals.
 - The optimiser's own voxel model predicted a max deflection of 0.004516 mm (-0.3 % in the independent FEA).
 - Mesh: 246,020 triangles, watertight, 1 shell, volume -0.04 % vs the voxels, thinnest wall 0.69 mm (ray cast), 9 exact bores.
-- Run: 105 iterations (iteration cap); 262 s optimise + 6 s mesh + 48 s verify = 316 s.
+- Run: 105 iterations (iteration cap); 238 s optimise + 6 s mesh + 48 s verify = 293 s.
 - Note: Thinnest measured wall: 0.69 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
 - Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.035).
 
@@ -141,7 +141,7 @@ The same bracket and load as above (bounding-box design space, 60 % mass), print
 | Verified max deflection | 0.05453 mm | 0.05733 mm |
 | Verified safety factor (p99) | 21.73 | 21.54 |
 | Stiffness vs the original part | × 22.3 | × 21.2 |
-| Optimiser run | 244 s | 243 s |
+| Optimiser run | 225 s | 226 s |
 
 The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.
 
@@ -151,6 +151,6 @@ The voxel rule is exact on the optimised voxels. The mesh figure is measured on 
 
 ## Where these numbers come from
 
-Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `ff7ea61`; written 2026-11-10 03:05.
+Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `8bc4cb6`; written 2026-11-10 04:51.
 
 Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint), triangle-mesh output (no STEP), print orientation and layer direction not considered.

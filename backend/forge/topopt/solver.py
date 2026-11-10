@@ -131,6 +131,7 @@ class Problem:
     # print direction ("+z", "-x", …) for the overhang filter: the design must be printable layer
     # by layer without supports, the grid's first layer in that direction on the build plate
     overhang: str | None = None
+    update: str = "oc"  # "oc" (optimality criteria, the default) or "mma" (method of moving asymptotes)
     meta: dict = field(default_factory=dict)
 
     @property
@@ -510,6 +511,68 @@ class Simp:
                 break
         return xn, rho
 
+    def mma_update(self, x: np.ndarray, c: float, dc: np.ndarray, dv: np.ndarray, vol: float, target: float,
+                   state: dict) -> np.ndarray:
+        """One step of the method of moving asymptotes (Svanberg, Int. J. Numer. Meth. Engng 24,
+        1987) for min c(x) subject to mean ρ(x) ≤ target: the compliance and the volume are
+        replaced by convex, separable approximations with poles at moving asymptotes L < x < U,
+        and that sub-problem is solved exactly through its dual — with a single constraint, a
+        bisection on one multiplier. Unlike the OC step, the *linearised* volume is enforced, so
+        the true volume approaches the target over the iterations instead of matching it each time."""
+        d = self.design
+        n = self.n
+        move = self.p.move
+        if "scale" not in state:  # objective scaled to O(1), once
+            state["scale"] = max(abs(c), 1e-30)
+            state["s"] = np.full(n, 0.5)  # asymptote distance, as a fraction of the variable's range
+        f0 = dc / state["scale"]
+        f1 = dv.copy()
+        g = vol - target
+        s_ = state["s"]
+        if "x1" in state and "x2" in state:  # oscillating variables pull their asymptotes in
+            osc = (x - state["x1"]) * (state["x1"] - state["x2"])
+            s_ = np.clip(np.where(osc < 0, 0.7 * s_, np.where(osc > 0, 1.2 * s_, s_)), 0.01, 10.0)
+            state["s"] = s_
+        L, U = x - s_, x + s_
+        lo = np.maximum.reduce([np.zeros(n), L + 0.1 * (x - L), x - move])
+        hi = np.minimum.reduce([np.ones(n), U - 0.1 * (U - x), x + move])
+        eps = 1e-5
+        ux2, xl2 = (U - x) ** 2, (x - L) ** 2
+
+        def pq(df):
+            pos, neg = np.maximum(df, 0.0), np.maximum(-df, 0.0)
+            reg = 1e-3 * (pos + neg) + eps / (U - L)
+            return ux2 * (1.001 * pos + reg), xl2 * (1.001 * neg + reg)
+
+        p0, q0 = pq(f0)
+        p1, q1 = pq(f1)
+        b = float((p1[d] / (U - x)[d] + q1[d] / (x - L)[d]).sum()) - g  # approx(x_k) − g(x_k)
+
+        def sub(lam: float) -> np.ndarray:
+            sp, sq = np.sqrt(p0 + lam * p1), np.sqrt(q0 + lam * q1)
+            return np.clip((L * sp + U * sq) / (sp + sq), lo, hi)
+
+        def con(xn: np.ndarray) -> float:
+            return float((p1[d] / (U - xn)[d] + q1[d] / (xn - L)[d]).sum()) - b
+
+        xn = sub(0.0)
+        if con(xn) > 0:  # the constraint is active: bisect its multiplier (the approximation is monotone in λ)
+            a, z = 0.0, 1.0
+            while con(sub(z)) > 0 and z < 1e12:
+                a, z = z, 10 * z
+            for _ in range(60):
+                mid = 0.5 * (a + z)
+                if con(sub(mid)) > 0:
+                    a = mid
+                else:
+                    z = mid
+            xn = sub(z)
+        xn[~d] = x[~d]
+        state["x2"], state["x1"] = state.get("x1"), x.copy()
+        if state["x2"] is None:
+            del state["x2"]
+        return xn
+
     def initial(self) -> np.ndarray:
         """Uniform start that puts the target volume in the design voxels."""
         p = self.p
@@ -587,6 +650,9 @@ def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
     # once the projection is steep.
     mv = np.full(s.n, float(p.move))
     dx_prev = np.zeros(s.n)
+    if p.update not in ("oc", "mma"):
+        raise TopoptError("update must be 'oc' or 'mma'.")
+    mma: dict = {}
     converged = False
     rho = s.physical(x, p.betas[0])
     for si, beta in enumerate(p.betas):
@@ -599,10 +665,15 @@ def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
             if not math.isfinite(c):
                 raise TopoptError("The optimisation diverged (non-finite compliance).")
             tu = time.perf_counter()
-            x_new, rho_new = s.oc_update(x, dc, dv, beta, p.volfrac, mv)
-            dx = x_new - x
-            flip = dx * dx_prev
-            mv = np.where(flip < 0, np.maximum(mv * 0.7, p.move_min), np.where(flip > 0, np.minimum(mv * 1.2, p.move), mv))
+            if p.update == "mma":
+                x_new = s.mma_update(x, c, dc, dv, float(rho_now.mean()), p.volfrac, mma)
+                rho_new = s.physical(x_new, beta)
+                dx = x_new - x
+            else:
+                x_new, rho_new = s.oc_update(x, dc, dv, beta, p.volfrac, mv)
+                dx = x_new - x
+                flip = dx * dx_prev
+                mv = np.where(flip < 0, np.maximum(mv * 0.7, p.move_min), np.where(flip > 0, np.minimum(mv * 1.2, p.move), mv))
             x, dx_prev = x_new, dx
             s.timing["update"] += time.perf_counter() - tu
             change = float(np.abs(rho_new - rho_now).max())

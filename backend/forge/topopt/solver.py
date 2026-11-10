@@ -1,0 +1,625 @@
+"""Density-based 3D topology optimisation (SIMP) on a regular voxel grid.
+
+Minimise compliance (maximise stiffness) subject to a material-volume fraction — the standard,
+well-documented method (Bendsøe & Sigmund, *Topology Optimization*, 2003; the "top88" and
+"top3d" educational codes). This is deterministic engineering code:
+
+- element: 8-node trilinear hexahedron, stiffness from 2×2×2 Gauss quadrature;
+- material: modified SIMP, E(ρ) = E_min + ρᵖ (E − E_min), p = 3, E_min = 1e-9·E;
+- regularisation: density filter of radius r_min, then a smoothed Heaviside (tanh) projection
+  with β-continuation so the final design is close to black-and-white;
+- update: optimality criteria with bisection on the Lagrange multiplier (move limit 0.2), the
+  volume constraint enforced on the projected (physical) densities;
+- linear solve: conjugate gradients preconditioned by a geometric-multigrid V-cycle whose
+  coarse operators are exact Galerkin products rebuilt for every density field (multigrid.py),
+  warm-started from the previous iterate; a sparse direct solve for small grids; pyamg's
+  smoothed-aggregation AMG is kept as an independent cross-check.
+
+Units: mm, N, MPa (so compliance is N·mm). Element/voxel arrays have shape (nx, ny, nz) in
+C order; node (i, j, k) has index (i·(ny+1) + j)·(nz+1) + k.
+
+Known limits, stated wherever results are shown: linear elastic, isotropic, stiffness-driven
+(no stress constraint), and fully integrated trilinear hexahedra are too stiff in bending when a
+member is only one or two voxels thick — which is why FORGE re-checks every result with its
+separate quadratic-tetrahedron FEA (`forge.topopt.verify`).
+"""
+from __future__ import annotations
+
+import base64
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import LinearOperator, cg, splu
+
+from .multigrid import BlockPattern, Multigrid
+
+# local corner offsets of a hexahedron, in the order of its shape functions
+HEX = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+                [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], dtype=np.int64)
+
+
+class TopoptError(ValueError):
+    """An ill-posed optimisation problem; the message is user-facing."""
+
+
+class Cancelled(Exception):
+    """Raised when the caller's cancel flag is set between iterations."""
+
+
+def hex_stiffness(nu: float, h: float = 1.0, E: float = 1.0) -> np.ndarray:
+    """24×24 stiffness matrix of a cubic 8-node trilinear element of side h, by 2×2×2 Gauss
+    quadrature (exact for this element). Dof order: (node 0: x, y, z), (node 1: x, y, z), …"""
+    lam = E * nu / ((1 + nu) * (1 - 2 * nu))
+    mu = E / (2 * (1 + nu))
+    D = np.zeros((6, 6))
+    D[:3, :3] = lam
+    D[np.arange(3), np.arange(3)] += 2 * mu
+    D[np.arange(3, 6), np.arange(3, 6)] = mu
+    s = 2.0 * HEX - 1.0  # natural coordinates of the corners, ±1
+    g = 1.0 / math.sqrt(3.0)
+    K = np.zeros((24, 24))
+    for xi in (-g, g):
+        for eta in (-g, g):
+            for zeta in (-g, g):
+                fx, fy, fz = 1 + xi * s[:, 0], 1 + eta * s[:, 1], 1 + zeta * s[:, 2]
+                dN = np.stack([s[:, 0] * fy * fz, fx * s[:, 1] * fz, fx * fy * s[:, 2]], axis=1) / 8.0
+                dN *= 2.0 / h  # Jacobian of a cube: x = h/2·ξ
+                B = np.zeros((6, 24))
+                B[0, 0::3] = dN[:, 0]
+                B[1, 1::3] = dN[:, 1]
+                B[2, 2::3] = dN[:, 2]
+                B[3, 0::3], B[3, 1::3] = dN[:, 1], dN[:, 0]  # γxy
+                B[4, 1::3], B[4, 2::3] = dN[:, 2], dN[:, 1]  # γyz
+                B[5, 0::3], B[5, 2::3] = dN[:, 2], dN[:, 0]  # γzx
+                K += B.T @ D @ B * (h / 2.0) ** 3
+    return 0.5 * (K + K.T)
+
+
+def node_id(shape: tuple[int, int, int], i, j, k):
+    """Global index of grid node (i, j, k) (arrays allowed)."""
+    return (np.asarray(i) * (shape[1] + 1) + np.asarray(j)) * (shape[2] + 1) + np.asarray(k)
+
+
+def node_coords(shape: tuple[int, int, int], h: float, origin=(0.0, 0.0, 0.0)) -> np.ndarray:
+    """(n_nodes, 3) coordinates of every grid node, in node-index order."""
+    nx, ny, nz = shape
+    g = np.stack(np.meshgrid(np.arange(nx + 1), np.arange(ny + 1), np.arange(nz + 1), indexing="ij"), axis=-1)
+    return g.reshape(-1, 3) * float(h) + np.asarray(origin, dtype=float)
+
+
+@dataclass
+class LoadCase:
+    """Nodal forces (N) on grid nodes; `weight` scales this case's compliance in the objective."""
+    nodes: np.ndarray  # (m,) global node ids
+    forces: np.ndarray  # (m, 3)
+    weight: float = 1.0
+
+
+@dataclass
+class Problem:
+    shape: tuple[int, int, int]  # voxels along x, y, z
+    h: float  # voxel edge, mm
+    E: float  # Young's modulus, MPa
+    nu: float
+    fixed: np.ndarray  # (n_nodes, 3) bool — which displacement components are held at zero
+    loads: list[LoadCase]
+    volfrac: float  # target mean physical density over the design domain
+    rmin: float  # filter radius, mm
+    origin: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    domain: np.ndarray | None = None  # (nx, ny, nz) bool — voxels that may hold material (None = all)
+    solid: np.ndarray | None = None  # always ρ = 1
+    void: np.ndarray | None = None  # always ρ = 0
+    penal: float = 3.0
+    e_min_ratio: float = 1e-9
+    move: float = 0.2
+    move_min: float = 0.01  # floor of the adaptive per-voxel move limit
+    eta: float = 0.5  # projection threshold
+    betas: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0)
+    stage_iters: tuple[int, ...] | int = 25  # iteration cap per β stage (one number = every stage)
+    max_iter: int = 120
+    tol: float = 0.01  # stop when max |Δρ| < tol at the final β
+    min_stage_iters: int = 3
+    snapshot_every: int = 2
+    linear_solver: str = "auto"  # auto (direct when small, else mg) | direct | mg | amg
+    cg_rtol: float = 1e-6  # during the iterations; the final analysis always uses ≤ 1e-8
+    amg_rebuild: int = 5  # linear_solver="amg" only: reuse the hierarchy for at most n solves
+    meta: dict = field(default_factory=dict)
+
+    @property
+    def n_nodes(self) -> int:
+        return (self.shape[0] + 1) * (self.shape[1] + 1) * (self.shape[2] + 1)
+
+    def nodes_xyz(self) -> np.ndarray:
+        return node_coords(self.shape, self.h, self.origin)
+
+
+def b64_u8(a: np.ndarray) -> str:
+    return base64.b64encode(np.ascontiguousarray(a, dtype=np.uint8).tobytes()).decode()
+
+
+class Simp:
+    """Precomputes everything that doesn't change between iterations (sparsity pattern, filter,
+    near-nullspace) and exposes the pieces the optimiser and the tests need."""
+
+    DIRECT_MAX_DOFS = 3000
+    AMG: dict = {"strength": "symmetric", "smooth": ("jacobi", {"omega": 4.0 / 3.0})}
+
+    def __init__(self, prob: Problem):
+        self.p = prob
+        nx, ny, nz = prob.shape
+        if min(nx, ny, nz) < 1:
+            raise TopoptError("The voxel grid needs at least one element in every direction.")
+        dom = np.ones(prob.shape, bool) if prob.domain is None else np.asarray(prob.domain, bool)
+        if dom.shape != tuple(prob.shape):
+            raise TopoptError("The design-domain mask doesn't match the grid.")
+        self.act = np.flatnonzero(dom.ravel())  # active (in-domain) element ids
+        n = self.n = len(self.act)
+        if n == 0:
+            raise TopoptError("The design domain is empty.")
+        ei, ej, ek = np.unravel_index(self.act, prob.shape)
+        off = node_id(prob.shape, HEX[:, 0], HEX[:, 1], HEX[:, 2])
+        self.en = node_id(prob.shape, ei, ej, ek)[:, None] + off[None, :]  # (n, 8) global node ids
+
+        fixed = np.asarray(prob.fixed, bool)
+        if fixed.shape != (prob.n_nodes, 3):
+            raise TopoptError("`fixed` must have one row of three flags per grid node.")
+        used = np.zeros(prob.n_nodes, bool)
+        used[self.en.ravel()] = True
+        keep = used & ~fixed.all(axis=1)  # nodes that stay in the linear system
+        if not (used & fixed.any(axis=1)).any():
+            raise TopoptError("No support touches the design domain — the part would be free to move.")
+        self.free_nodes = np.flatnonzero(keep)
+        nf = self.nf = len(self.free_nodes)
+        if nf == 0:
+            raise TopoptError("Every node of the design domain is fixed.")
+        rn = -np.ones(prob.n_nodes, np.int64)
+        rn[self.free_nodes] = np.arange(nf)
+        self.ern = rn[self.en]  # (n, 8) reduced node ids, −1 = fully fixed
+        self.ndof = 3 * nf
+        self.pfix = fixed[self.free_nodes]  # (nf, 3) partially fixed components of kept nodes
+        self.has_pfix = bool(self.pfix.any())
+
+        self.KE = hex_stiffness(prob.nu, prob.h, 1.0)  # for E = 1; scaled per element
+        self._pattern()
+        self._filter()
+
+        # passive regions
+        self.solid = (np.zeros(n, bool) if prob.solid is None else np.asarray(prob.solid, bool).ravel()[self.act])
+        self.void = (np.zeros(n, bool) if prob.void is None else np.asarray(prob.void, bool).ravel()[self.act])
+        self.void &= ~self.solid  # a kept region wins over a keep-out
+        self.passive = self.solid | self.void
+        self.design = ~self.passive
+        if not self.design.any():
+            raise TopoptError("Nothing is left to optimise: every voxel is a keep or keep-out region.")
+
+        # loads → reduced right-hand sides
+        if not prob.loads:
+            raise TopoptError("Add at least one load case.")
+        self.F = np.zeros((self.ndof, len(prob.loads)))
+        self.weights = np.array([float(lc.weight) for lc in prob.loads])
+        for c, lc in enumerate(prob.loads):
+            nodes = np.asarray(lc.nodes, np.int64).ravel()
+            forces = np.asarray(lc.forces, float).reshape(-1, 3)
+            r = rn[nodes]
+            ok = r >= 0
+            for a in range(3):
+                np.add.at(self.F[:, c], 3 * r[ok] + a, forces[ok, a])
+            if self.has_pfix:
+                self.F[self.pfix.ravel(), c] = 0.0
+            if not np.any(self.F[:, c]):
+                raise TopoptError("A load case puts no force on the free part of the design domain.")
+
+        # rigid-body modes of the free nodes: the AMG near-nullspace
+        X = prob.nodes_xyz()[self.free_nodes]
+        self.X = X
+        Xc = X - X.mean(axis=0)
+        B = np.zeros((self.ndof, 6))
+        for a in range(3):
+            B[a::3, a] = 1.0
+        B[0::3, 3], B[1::3, 3] = -Xc[:, 1], Xc[:, 0]
+        B[1::3, 4], B[2::3, 4] = -Xc[:, 2], Xc[:, 1]
+        B[0::3, 5], B[2::3, 5] = Xc[:, 2], -Xc[:, 0]
+        if self.has_pfix:
+            B[self.pfix.ravel()] = 0.0
+        self.B = B
+
+        if prob.linear_solver not in ("auto", "direct", "mg", "amg"):
+            raise TopoptError("linear_solver must be auto, direct, mg or amg.")
+        self.method = (prob.linear_solver if prob.linear_solver != "auto"
+                       else "direct" if self.ndof <= self.DIRECT_MAX_DOFS else "mg")
+        self.direct = self.method == "direct"
+        self.solver_name = {"direct": "direct", "mg": "mg-cg", "amg": "amg-cg"}[self.method]
+        self._mg = None
+        self._ml = None
+        self._ml_age = 0
+        self._fresh_its = 50
+        self.U = np.zeros_like(self.F)  # warm start
+        self.timing = {"assemble": 0.0, "amg_setup": 0.0, "solve": 0.0, "update": 0.0, "cg_iters": 0, "solves": 0}
+
+    # ------------------------------------------------------------------ assembly
+    def _pattern(self) -> None:
+        """Node-level (3×3 block) sparsity pattern of the reduced stiffness matrix, built once."""
+        self.pat = BlockPattern(self.ern, self.nf)
+        self.nblk = self.pat.nblk
+        if self.has_pfix:  # entries on a held component's row or column are removed
+            self._pmask = ~(self.pfix[self.pat.rows][:, :, None] | self.pfix[self.pat.indices][:, None, :])
+
+    def assemble(self, Ee: np.ndarray) -> sparse.bsr_matrix:
+        """Reduced stiffness matrix for element moduli Ee (n,), as BSR with 3×3 blocks."""
+        t = time.perf_counter()
+        data = self.pat.scaled(Ee, self.KE)
+        if self.has_pfix:
+            data *= self._pmask
+            diag = self.pat.diag
+            scale = float(np.abs(np.einsum("kii->ki", data[diag])).mean()) or 1.0
+            ii, aa = np.nonzero(self.pfix)
+            data[diag[ii], aa, aa] = scale
+        K = self.pat.matrix(data)
+        self.timing["assemble"] += time.perf_counter() - t
+        return K
+
+    # ------------------------------------------------------------------ filter / projection
+    def _filter(self) -> None:
+        """Density filter x̃ = H x / Σ H: linear hat weights max(0, r − dist) between the centres
+        of in-domain voxels."""
+        p = self.p
+        r = max(float(p.rmin) / p.h, 1.0)  # in voxels; r ≤ 1 leaves only the voxel itself
+        self.rmin_vox = r
+        nx, ny, nz = p.shape
+        aid = -np.ones(p.shape, np.int64)
+        aid.ravel()[self.act] = np.arange(self.n)
+        m = int(math.floor(r))
+        rows, cols, vals = [], [], []
+        for di in range(-m, m + 1):
+            for dj in range(-m, m + 1):
+                for dk in range(-m, m + 1):
+                    w = r - math.sqrt(di * di + dj * dj + dk * dk)
+                    if w <= 0:
+                        continue
+                    a = aid[max(0, -di):nx - max(0, di), max(0, -dj):ny - max(0, dj), max(0, -dk):nz - max(0, dk)]
+                    b = aid[max(0, di):nx - max(0, -di), max(0, dj):ny - max(0, -dj), max(0, dk):nz - max(0, -dk)]
+                    ok = (a >= 0) & (b >= 0)
+                    rows.append(a[ok])
+                    cols.append(b[ok])
+                    vals.append(np.full(int(ok.sum()), w))
+        H = sparse.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                              shape=(self.n, self.n)).tocsr()
+        self.Hs = np.asarray(H.sum(axis=1)).ravel()
+        self.H = H
+        self.HT = H.T.tocsr()
+
+    def filtered(self, x: np.ndarray) -> np.ndarray:
+        return (self.H @ x) / self.Hs
+
+    def project(self, xt: np.ndarray, beta: float) -> np.ndarray:
+        eta = self.p.eta
+        return (math.tanh(beta * eta) + np.tanh(beta * (xt - eta))) / (math.tanh(beta * eta) + math.tanh(beta * (1 - eta)))
+
+    def dproject(self, xt: np.ndarray, beta: float) -> np.ndarray:
+        eta = self.p.eta
+        return beta * (1 - np.tanh(beta * (xt - eta)) ** 2) / (math.tanh(beta * eta) + math.tanh(beta * (1 - eta)))
+
+    def physical(self, x: np.ndarray, beta: float) -> np.ndarray:
+        """Design variables → physical densities (filter, projection, passive regions)."""
+        rho = self.project(self.filtered(x), beta)
+        rho[self.solid] = 1.0
+        rho[self.void] = 0.0
+        return rho
+
+    # ------------------------------------------------------------------ linear solve
+    def moduli(self, rho: np.ndarray) -> np.ndarray:
+        p = self.p
+        emin = p.e_min_ratio * p.E
+        return emin + rho ** p.penal * (p.E - emin)
+
+    def solve(self, rho: np.ndarray, rebuild: bool | None = None, rtol: float | None = None) -> np.ndarray:
+        """Displacements (ndof, n_cases) for physical densities rho."""
+        Ee = self.moduli(rho)
+        K = self.assemble(Ee)
+        self.timing["solves"] += 1
+        rtol = self.p.cg_rtol if rtol is None else rtol
+        if self.method == "direct":
+            t = time.perf_counter()
+            self.U = splu(K.tocsc()).solve(self.F)
+            self.timing["solve"] += time.perf_counter() - t
+            return self.U
+        if self.method == "mg":
+            return self._solve_mg(Ee, K, rtol)
+        return self._solve_amg(K, rebuild, rtol)
+
+    def _cg(self, K, M, U: np.ndarray, cases, rtol: float, maxiter: int) -> tuple[list[int], int]:
+        """Warm-started preconditioned CG for the given load cases; U is updated in place.
+        Returns (cases that did not converge, most iterations used)."""
+        left, worst = [], 0
+        for c in cases:
+            its = [0]
+
+            def count(_x, its=its):
+                its[0] += 1
+
+            sol, info = cg(K, self.F[:, c], x0=U[:, c], rtol=rtol, maxiter=maxiter, M=M, callback=count)
+            self.timing["cg_iters"] += its[0]
+            worst = max(worst, its[0])
+            U[:, c] = sol
+            if info != 0:
+                left.append(c)
+        return left, worst
+
+    def _solve_mg(self, Ee: np.ndarray, K, rtol: float) -> np.ndarray:
+        """CG preconditioned by a geometric-multigrid V-cycle whose coarse operators are rebuilt
+        exactly for the current densities (cheap: see multigrid.py)."""
+        t = time.perf_counter()
+        if self._mg is None:
+            self._mg = Multigrid(self.p.shape, self.act, self.ern, self.free_nodes, self.pfix, self.KE)
+        self._mg.setup(Ee, K, self.pat.diag)
+        self.timing["mg_setup"] = self.timing.get("mg_setup", 0.0) + time.perf_counter() - t
+        t = time.perf_counter()
+        U = self.U.copy()
+        M = LinearOperator(K.shape, matvec=self._mg.apply, dtype=float)
+        A = LinearOperator(K.shape, matvec=self._mg.mv0, dtype=float)  # threaded above ~20k unknowns
+        left, _ = self._cg(A, M, U, range(self.F.shape[1]), rtol, 1500)
+        self.timing["solve"] += time.perf_counter() - t
+        if left:
+            raise TopoptError("The linear solver did not converge on this problem — try a coarser "
+                              "resolution or a larger minimum member size.")
+        self.U = U
+        return U
+
+    def _solve_amg(self, K, rebuild: bool | None, rtol: float) -> np.ndarray:
+        """CG preconditioned by smoothed-aggregation AMG (pyamg). The hierarchy of an earlier
+        density field is still a symmetric positive-definite preconditioner, just a weaker one:
+        reuse it while CG stays within a budget tied to what a fresh hierarchy needed, rebuild
+        when it doesn't (or after `amg_rebuild` uses). Kept as a cross-check of the multigrid."""
+        fresh = bool(rebuild) or self._ml is None or self._ml_age >= self.p.amg_rebuild
+        U = self.U.copy()
+        todo = list(range(self.F.shape[1]))
+        for _attempt in range(2):
+            if fresh:
+                self._build_amg(K)
+            budget = 800 if fresh else max(12, int(1.6 * self._fresh_its) + 4)
+            t = time.perf_counter()
+            left, worst = self._cg(K, self._M, U, todo, rtol, budget)
+            self.timing["solve"] += time.perf_counter() - t
+            if fresh:
+                self._fresh_its = worst
+            if not left:
+                break
+            if fresh:  # a fresh hierarchy still didn't converge
+                raise TopoptError("The linear solver did not converge on this problem — try a coarser "
+                                  "resolution or a larger minimum member size.")
+            todo, fresh = left, True
+        self._ml_age += 1
+        self.U = U
+        return U
+
+    def _build_amg(self, K) -> None:
+        import pyamg
+
+        t = time.perf_counter()
+        self._ml = pyamg.smoothed_aggregation_solver(K, B=self.B, max_coarse=400, **self.AMG)
+        self._M = self._ml.aspreconditioner(cycle="V")
+        self._ml_age = 0
+        self.timing["amg_setup"] += time.perf_counter() - t
+        self.timing["amg_builds"] = self.timing.get("amg_builds", 0) + 1
+
+    # ------------------------------------------------------------------ objective
+    def element_energy(self, U: np.ndarray) -> np.ndarray:
+        """Σ_cases w·uᵉᵀ K₀ uᵉ per element (strain energy density for E = 1, ×2)."""
+        Uf = np.zeros((self.nf + 1, 3))
+        ce = np.zeros(self.n)
+        for c in range(U.shape[1]):
+            Uf[:-1] = U[:, c].reshape(-1, 3)  # index −1 → the appended zero row (fixed nodes)
+            ue = Uf[self.ern].reshape(self.n, 24)
+            ce += self.weights[c] * np.einsum("ei,ei->e", ue @ self.KE, ue)
+        return ce
+
+    def compliance(self, x: np.ndarray, beta: float, grad: bool = True):
+        """Weighted compliance c = Σ w fᵀu and, if asked, dc/dx and d(mean ρ)/dx through the
+        projection and the filter. Returns (c, dc, dv, rho)."""
+        p = self.p
+        xt = self.filtered(x)
+        rho = self.project(xt, beta)
+        rho[self.solid] = 1.0
+        rho[self.void] = 0.0
+        U = self.solve(rho)
+        c = float(np.sum(self.weights * np.einsum("ic,ic->c", self.F, U)))
+        if not grad:
+            return c, None, None, rho
+        ce = self.element_energy(U)
+        emin = p.e_min_ratio * p.E
+        dc_rho = -p.penal * rho ** (p.penal - 1) * (p.E - emin) * ce
+        dpr = self.dproject(xt, beta)
+        dpr[self.passive] = 0.0  # passive densities don't depend on x
+        dc = self.HT @ (dc_rho * dpr / self.Hs)
+        dv = self.HT @ (dpr / self.Hs) / self.n
+        return c, dc, dv, rho
+
+    def oc_update(self, x: np.ndarray, dc: np.ndarray, dv: np.ndarray, beta: float, target: float,
+                  move: np.ndarray | float | None = None):
+        """Optimality-criteria step: x·√(−dc / (λ dv)) within the move limit, with λ bisected
+        (in log space) until the *physical* volume fraction meets the target."""
+        d = self.design
+        ratio = np.zeros(self.n)
+        ok = d & (dv > 1e-30)
+        ratio[ok] = np.maximum(-dc[ok], 0.0) / dv[ok]
+        rmax = float(ratio.max())
+        move = self.p.move if move is None else move
+        lo_x, hi_x = np.maximum(x - move, 0.0), np.minimum(x + move, 1.0)
+
+        def step(lam: float):
+            xn = np.clip(x * np.sqrt(ratio / lam), lo_x, hi_x)
+            xn[~d] = x[~d]
+            rho = self.physical(xn, beta)
+            return xn, rho
+
+        if rmax <= 0:  # no sensitivity anywhere (unloaded): nothing to do
+            return x.copy(), self.physical(x, beta)
+        lo, hi = rmax * 1e-12, rmax * 1e6
+        xn, rho = step(math.sqrt(lo * hi))
+        for _ in range(80):
+            lam = math.sqrt(lo * hi)
+            xn, rho = step(lam)
+            v = rho.mean()
+            if abs(v - target) < 1e-7:
+                break
+            if v > target:
+                lo = lam
+            else:
+                hi = lam
+            if hi / lo < 1 + 1e-12:
+                break
+        return xn, rho
+
+    def initial(self) -> np.ndarray:
+        """Uniform start that puts the target volume in the design voxels."""
+        p = self.p
+        nd = int(self.design.sum())
+        x0 = (p.volfrac * self.n - self.solid.sum()) / nd
+        if x0 <= 0.02:
+            raise TopoptError("The mass target is at or below what the kept regions (supports, load faces, holes) "
+                              "already weigh — raise the target.")
+        if x0 > 1:
+            raise TopoptError("The mass target is more than the design domain can hold.")
+        x = np.full(self.n, x0)
+        x[self.solid] = 1.0
+        x[self.void] = 0.0
+        return x
+
+    # ------------------------------------------------------------------ helpers for callers
+    def grid(self, values: np.ndarray, fill: float = 0.0) -> np.ndarray:
+        """Per-active-element values → full (nx, ny, nz) array."""
+        g = np.full(int(np.prod(self.p.shape)), fill, dtype=float)
+        g[self.act] = values
+        return g.reshape(self.p.shape)
+
+    def nodal(self, U: np.ndarray) -> np.ndarray:
+        """Reduced displacement vector → (n_nodes, 3) on the full grid (zero where not solved)."""
+        out = np.zeros((self.p.n_nodes, 3))
+        out[self.free_nodes] = U.reshape(-1, 3)
+        return out
+
+
+def _snapshot(simp: Simp, rho: np.ndarray, max_voxels: int = 70_000) -> dict:
+    g = simp.grid(rho)
+    step = 1
+    while g.size / step ** 3 > max_voxels:
+        step += 1
+    if step > 1:  # block-average (crop to a multiple of the step)
+        s = [d - d % step for d in g.shape]
+        g = g[:s[0], :s[1], :s[2]].reshape(s[0] // step, step, s[1] // step, step, s[2] // step, step).mean(axis=(1, 3, 5))
+    return {"shape": list(g.shape), "step": step, "data": b64_u8(np.round(g * 255))}
+
+
+def _stage_caps(p: Problem) -> list[int]:
+    if isinstance(p.stage_iters, int):
+        return [p.stage_iters] * len(p.betas)
+    caps = list(p.stage_iters)
+    return (caps + [caps[-1]] * len(p.betas))[:len(p.betas)]
+
+
+def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
+             cancel: Callable[[], bool] | None = None, simp: Simp | None = None) -> dict:
+    """Run the optimisation. Emits `start`, one `iter` per iteration
+    ({i, compliance, volume_fraction, change, beta, seconds}) and a `density` snapshot every
+    `snapshot_every` iterations. Returns the final design and its history."""
+    p = problem
+    t0 = time.perf_counter()
+
+    def emit(ev: dict) -> None:
+        if on_event is not None:
+            try:
+                on_event(ev)
+            except Exception:  # noqa: BLE001 — a lost progress message must never fail the run
+                pass
+
+    s = simp or Simp(p)
+    x = s.initial()
+    emit({"type": "start", "shape": list(p.shape), "voxel_mm": p.h, "elements": s.n, "dofs": s.ndof,
+          "volume_fraction": p.volfrac, "rmin_mm": p.rmin, "betas": list(p.betas), "max_iter": p.max_iter,
+          "solver": s.solver_name, "load_cases": len(p.loads)})
+    history: list[dict] = []
+    caps = _stage_caps(p)
+    it = 0
+    change = 1.0
+    # Per-voxel move limits, starting at `move`: a design variable that reverses direction is
+    # oscillating, so its limit shrinks (×0.7); one that keeps going gets it back (×1.2). The
+    # same idea as MMA's asymptote rule — it stops the two-step flip-flop that plain OC shows
+    # once the projection is steep.
+    mv = np.full(s.n, float(p.move))
+    dx_prev = np.zeros(s.n)
+    converged = False
+    rho = s.physical(x, p.betas[0])
+    for si, beta in enumerate(p.betas):
+        last = si == len(p.betas) - 1
+        for k in range(caps[si]):
+            if cancel is not None and cancel():
+                raise Cancelled()
+            it += 1
+            c, dc, dv, rho_now = s.compliance(x, beta)
+            if not math.isfinite(c):
+                raise TopoptError("The optimisation diverged (non-finite compliance).")
+            tu = time.perf_counter()
+            x_new, rho_new = s.oc_update(x, dc, dv, beta, p.volfrac, mv)
+            dx = x_new - x
+            flip = dx * dx_prev
+            mv = np.where(flip < 0, np.maximum(mv * 0.7, p.move_min), np.where(flip > 0, np.minimum(mv * 1.2, p.move), mv))
+            x, dx_prev = x_new, dx
+            s.timing["update"] += time.perf_counter() - tu
+            change = float(np.abs(rho_new - rho_now).max())
+            rho = rho_new
+            row = {"i": it, "compliance": c, "volume_fraction": float(rho_now.mean()), "change": change,
+                   "beta": float(beta), "seconds": round(time.perf_counter() - t0, 3)}
+            history.append(row)
+            emit({"type": "iter", **row})
+            if p.snapshot_every and (it % p.snapshot_every == 0):
+                emit({"type": "density", "i": it, **_snapshot(s, rho)})
+            if change < p.tol and k + 1 >= p.min_stage_iters:
+                converged = last
+                break
+            if it >= p.max_iter:
+                break
+        if it >= p.max_iter:
+            break
+    # the history's compliances belong to the design *before* each update: analyse the final one
+    beta = p.betas[min(si, len(p.betas) - 1)]
+    U = s.solve(rho, rebuild=True, rtol=min(p.cg_rtol, 1e-8))
+    c_final = float(np.sum(s.weights * np.einsum("ic,ic->c", s.F, U)))
+    emit({"type": "density", "i": it, "final": True, **_snapshot(s, rho)})
+    gray = float(np.mean(4 * rho[s.design] * (1 - rho[s.design])))
+    return {
+        "density": s.grid(rho).astype(np.float32),
+        "filtered": s.grid(s.filtered(x)).astype(np.float32),
+        "displacement": [s.nodal(U[:, c]) for c in range(U.shape[1])],
+        "compliance": c_final,
+        "compliances": [float(s.F[:, c] @ U[:, c]) for c in range(U.shape[1])],
+        "volume_fraction": float(rho.mean()),
+        "iterations": it,
+        "converged": converged,
+        "change": change,
+        "beta": float(beta),
+        "gray_level": gray,  # 0 = black-and-white, 1 = all ρ = 0.5
+        "history": history,
+        "elements": s.n,
+        "dofs": s.ndof,
+        "solver": s.solver_name,
+        "timing": {**{k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.timing.items()},
+                   "total": round(time.perf_counter() - t0, 3)},
+    }
+
+
+def analyse(problem: Problem, density: np.ndarray | None = None, penalised: bool = True) -> dict:
+    """One linear solve for a given density field (default: fully solid). Returns the compliance
+    per load case and the nodal displacements — used for validation and for the solver's own
+    prediction of a finished design's deflection."""
+    s = Simp(problem)
+    rho = np.ones(s.n) if density is None else np.asarray(density, float).ravel()[s.act].copy()
+    if not penalised:  # treat ρ as a plain stiffness scale (ρ¹)
+        rho = rho ** (1.0 / problem.penal)
+    U = s.solve(rho)
+    return {"compliances": [float(s.F[:, c] @ U[:, c]) for c in range(U.shape[1])],
+            "displacement": [s.nodal(U[:, c]) for c in range(U.shape[1])],
+            "dofs": s.ndof, "solver": s.solver_name, "timing": dict(s.timing)}

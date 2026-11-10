@@ -435,7 +435,8 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
         a = c.shape.Area()
         bb = exact_bbox(c.shape)
         com = cq.Shape.centerOfMass(c.shape)
-        mass = v * cm["density"] / 1000.0
+        # a reference part is a mounting envelope (a motor, say): its volume says nothing about its mass
+        mass = 0.0 if c.reference else v * cm["density"] / 1000.0
         mesh_v = mesh_signed_volume(m["_P"], m["_I"])
         all_bb = bb if all_bb is None else all_bb.add(bb)
         comp_out.append({
@@ -454,10 +455,14 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
             "mesh_volume_mm3": mesh_v,
             "mesh_volume_error_pct": abs(mesh_v - v) / v * 100 if v else 0.0,
             "quantity": c.quantity,
+            "purchased": c.purchased,
+            "reference": c.reference,
+            "bom_name": c.bom_name,
         })
-        tot_v += v * c.quantity
-        tot_m += mass * c.quantity
-        tot_a += a * c.quantity
+        if not c.reference:
+            tot_v += v * c.quantity
+            tot_m += mass * c.quantity
+            tot_a += a * c.quantity
 
     primary = comps[0]
     pm = meshes[0]
@@ -502,7 +507,10 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
         }
 
     # Generic geometry-driven checks
-    checks = [c.to_json() for c in rd.template.checks(rd.params)]
+    tpl = rd.template
+    checks = [c.to_json() for c in (tpl.checks_for(rd.params, rd.spec.material) if hasattr(tpl, "checks_for")
+                                    else tpl.checks(rd.params))]
+    assembly = _assembly(rd, comps, checks)
     if getattr(rd.template, "supports_features", False):
         checks += [c.to_json() for c in rd.template.checks_features(rd.params, rd.features)]
     if wt:
@@ -556,7 +564,50 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
         "cnc": cnc,
         "checks": checks,
         "derived": rd.template.derived(rd.params),
+        "assembly": assembly,
     }
+
+
+def _assembly(rd, comps: list[Component], checks: list[dict]) -> dict | None:
+    """Measure an assembly: overlap between every pair of parts and each declared mate
+    (forge/assembly.py). Appends the two summary checks; returns the details for the viewer."""
+    tpl = rd.template
+    mates = tpl.mates(rd.params) if len(comps) > 1 else []
+    if len(comps) < 2 or not (tpl.check_interference or mates):
+        return None
+    from . import assembly as asm
+
+    out: dict[str, Any] = {"pairs_checked": 0, "clashes": [], "mates": []}
+    if tpl.check_interference:
+        res = asm.interference(comps, tpl.interference_skip)
+        out["pairs_checked"] = res["pairs_checked"]
+        for cl in res["clashes"]:
+            shape = cl.pop("_shape")
+            verts, tris = shape.tessellate(0.05, 0.3)
+            cl["mesh"] = {"positions": _b64(np.array([[v.x, v.y, v.z] for v in verts], dtype=np.float32)),
+                          "indices": _b64(np.array(tris, dtype=np.uint32)), "count": len(verts)}
+            out["clashes"].append(cl)
+        n = len(out["clashes"])
+        worst = sorted(out["clashes"], key=lambda c: -c["volume_mm3"])[:3]
+        checks.append({
+            "id": "interference", "title": "Interference between parts", "status": "fail" if n else "pass",
+            "detail": (f"{n} pair{'s' if n != 1 else ''} of parts overlap: "
+                       + "; ".join(f"{c['a']} and {c['b']} by {c['volume_mm3']:.2f} mm³" for c in worst)
+                       + ("; …" if n > 3 else "") + ". The overlaps are drawn in red."
+                       if n else f"No two parts overlap ({res['pairs_checked']} pair{'s' if res['pairs_checked'] != 1 else ''} checked)."),
+            "formula": "V(A ∩ B) for every pair of solids (exact B-rep boolean)", "kind": "geometric"})
+    if mates:
+        out["mates"] = asm.verify_mates(comps, mates)
+        bad = [m for m in out["mates"] if not m["ok"]]
+        checks.append({
+            "id": "mates", "title": "Assembly mates", "status": "fail" if bad else "pass",
+            "detail": (f"{len(bad)} of {len(out['mates'])} mates don't hold: "
+                       + "; ".join(f"{m['title']} ({m.get('detail', 'not measurable')})" for m in bad[:3])
+                       if bad else f"All {len(out['mates'])} mates hold, measured on the built solids "
+                                   "(axes in line, parts touching where they should, clearances as designed)."),
+            "formula": "axis offset and angle; exact minimum distance between solids; bore Ø − shaft Ø",
+            "kind": "geometric"})
+    return out
 
 
 # ----------------------------------------------------------------------------- top level
@@ -572,6 +623,7 @@ def build_design(spec: dict) -> dict:
               for c in comps]
     t_mesh = time.perf_counter() - t0 - t_build
     analysis = analyse(rd, comps, meshes)
+    assembly = analysis.pop("assembly", None)
     t_an = time.perf_counter() - t0 - t_build - t_mesh
     if getattr(rd.template, "supports_features", False):
         tree = rd.template.feature_tree_features(rd.params, rd.features)
@@ -593,6 +645,10 @@ def build_design(spec: dict) -> dict:
         "analysis": analysis,
         "feature_tree": [n.to_json() for n in tree],
         "kinematics": [k for k in rd.template.kinematics(rd.params) if k["component"] in {c.name for c in comps}],
+        "explode": [e for e in rd.template.explode(rd.params) if e["component"] in {c.name for c in comps}],
+        "assembly": assembly,
+        "flat_pattern": ({k: v for k, v in rd.template.flat_pattern(rd.params).items() if k != "entities"}
+                         if hasattr(rd.template, "flat_pattern") else None),
         "timing_ms": {"build": round(t_build * 1000), "tessellate": round(t_mesh * 1000),
                       "analysis": round(t_an * 1000)},
     }

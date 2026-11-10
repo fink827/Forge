@@ -16,7 +16,8 @@ class MountingPlateTemplate(Template):
         "Flat mounting/adapter plate with rounded corners, corner holes, a rectangular grid or "
         "circular bolt pattern, an optional centre hole (e.g. NEMA motor pilot) and countersinks."
     )
-    keywords = ("plate", "mounting plate", "adapter plate", "base plate", "panel", "nema")
+    keywords = ("plate", "mounting plate", "adapter plate", "base plate", "panel", "nema", "motor mount plate",
+                "motor plate")
     default_material = "pla"
     example_prompt = ("Make a 100 x 60 x 4 mm mounting plate with M3 corner holes and a 22 mm "
                       "centre hole with a 31 mm square NEMA 17 bolt pattern.")

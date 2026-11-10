@@ -5,6 +5,57 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Assemblies: measured mates, fastener selection, interference, exploded view (2026-11-10, branch `matthew/assemblies`, task A6)
+
+A new template, **Motor Mount (assembly)**: an L-bracket carrying a NEMA 17 stepper motor, a
+rigid coupler and an output shaft, held by four screws that FORGE picks itself. Ask for
+"a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long".
+Deterministic engineering code, not AI.
+
+- **Nothing about the assembly is assumed from the parameters.** After the build,
+  `forge/assembly.py` measures the finished B-rep solids with the CAD kernel:
+  - *Interference:* every pair of parts is intersected (OpenCascade boolean common) and the
+    overlapping volume reported. The default assembly has 9 parts, 36 pairs, zero overlap.
+  - *Mates:* each constraint the template declares is measured: the distance and angle between
+    two cylinder axes, the exact smallest gap between two parts, the diametral clearance of a
+    shaft in its bore. The default assembly has 17 mates and all hold (motor pilot Ø22.000 in
+    Ø22.300, shafts 0.150 mm clear in the coupler, 1.000 mm between the shaft ends, every
+    screw in line with its tapped hole and seated on the plate).
+- **Fastener selection** (`forge/fasteners.py`): ISO 4762 socket head cap screw dimensions,
+  ISO 888 lengths, ISO 273 clearance holes, and the ISO 965-1 6g major diameter for the solid.
+  For a blind tapped hole it picks the longest standard length that stays inside the thread
+  (the NEMA 17 flange is tapped M3 × 4.5 mm deep): a 4 mm plate gets M3×8 (4.0 mm engaged),
+  6 mm gets M3×10. The standard lengths are 2 mm apart, so some thicknesses can't reach
+  1 × d of engagement (3.2 mm → M3×6, 2.8 mm); the check then warns instead of pretending.
+- **A deliberate clash is found, with the right volume.** Setting the screw length to 12 mm by
+  hand runs each screw 3.5 mm past the bottom of its tapped hole. The interference check
+  reports four overlaps of 24.41 mm³ each, equal to π/4 · 2.98² · 3.5 to six digits, draws them
+  in red in the viewport, and the screw-length check fails with "bottoms out".
+- **Exploded view:** a slider in the viewport moves each part along its assembly direction.
+  **Motion:** the motor shaft, coupler and output shaft turn together in the motion preview.
+- **BOM:** purchased parts are listed as such, identical ones are counted together
+  (4 × ISO 4762 M3×8), and the motor is one line. The motor is a mounting envelope (NEMA ICS
+  16 frame 17: 42.3 mm flange, 31 mm bolt square, Ø22 × 2 pilot, Ø5 shaft), so it has no mass
+  in the analysis and is left out of the totals; its body and shaft lengths are parameters
+  because they differ by model.
+- **FEA preset:** the mount is bolted down through its foot holes and the motor's weight hangs
+  on the four screw holes.
+- The interference check also runs on the existing multi-part templates: the gear pair
+  (teeth mesh with zero overlap; a test measures the flank gap at 0.094 mm = backlash × cos 20°),
+  the enclosure (lid on base) and the belt drive (the two belt-on-pulley pairs are skipped:
+  they touch surface to surface, an exact test there takes seconds and reports only noise).
+
+Validation: `backend/tests/test_assembly.py` (20 tests) and one browser test. The overlap check adds
+0.1 s to a motor-mount build (0.9 s in all), 0.25 s to a spur gear pair (2.5 s) and 0.5 s to a
+helical one (6.7 s) on an Apple M1. Screenshots: `docs/screenshots/23-assembly-mates.png`,
+`24-assembly-exploded.png`, `25-assembly-clash.png`.
+
+Limits: one assembly template; mates are declared by the template, not created by the user;
+threads are cylinders at their major diameter (ISO 6410 convention), so thread engagement is
+checked as a length, not as modelled contact; no bolt preload or joint stiffness; only
+NEMA 17 (the parser says so if another frame is asked for); the exploded view is a display,
+not an animation of the assembly order.
+
 ### FEA depth: vibration modes and load cases (2026-11-10, branch `matthew/fea-depth`, task A4)
 
 Two additions to the FEA tab's Analyse mode. Both are deterministic engineering code, not AI.

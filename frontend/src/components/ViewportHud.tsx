@@ -43,6 +43,16 @@ export default function ViewportHud() {
         <IconBtn title="Axes gizmo" active={view.axes} onClick={() => setView({ axes: !view.axes })}><Layers size={15} /></IconBtn>
       </div>
 
+      {/* exploded view */}
+      {build.explode && build.explode.length > 0 && (
+        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2.5 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur">
+          <Boxes size={13} className={view.explode > 0 ? "text-[#ff8a50]" : "text-slate-400"} />
+          <span className="font-medium">Explode</span>
+          <input type="range" min={0} max={1} step={0.05} value={view.explode} onChange={(e) => setView({ explode: Number(e.target.value) })}
+                 className="w-28 accent-[#ff6b2c]" aria-label="Exploded view" data-testid="explode-slider" />
+        </div>
+      )}
+
       {/* motion preview */}
       {build.kinematics && build.kinematics.length > 0 && (
         <div className="pointer-events-auto absolute bottom-8 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur">

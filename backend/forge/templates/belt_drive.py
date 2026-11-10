@@ -53,6 +53,10 @@ class BeltDriveTemplate(Template):
     keywords = ("belt drive", "belt reduction", "pulley pair", "two pulleys", "timing belt drive",
                 "belt and pulleys", "belt transmission", "pulleys and a belt")
     default_material = "petg"
+    check_interference = True
+    # the belt wraps both pulleys surface to surface: an exact overlap test there takes seconds
+    # and can only report numerical noise, so those two pairs are left out
+    interference_skip = (("Driver pulley", "Belt"), ("Driven pulley", "Belt"))
     example_prompt = "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart."
     params = (
         Param("profile", "Belt profile", "enum", "gt2", group="Belt", description="Belt standard",

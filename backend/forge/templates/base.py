@@ -125,6 +125,31 @@ class Component:
     # Stand-in for hidden-line drawings/thumbnails (e.g. threads simplified per ISO 6410).
     display_shape: cq.Shape | None = None
     drawing_note: str = ""
+    # Bought, not made: listed in the BOM as "Purchased".
+    purchased: bool = False
+    # The geometry is a mounting envelope (e.g. a motor), not the real part: no mass is reported.
+    reference: bool = False
+    # BOM line for this component; components sharing one are counted together, "" hides the
+    # component from the BOM (it belongs to another line). None → the component's own name.
+    bom_name: str | None = None
+
+
+@dataclass
+class Mate:
+    """One assembly constraint, to be measured.
+
+    coaxial:   a cylinder of radius `ra` on part `a` shares its axis with one of radius `rb` on `b`
+    fit:       coaxial, and the bore (`rb`) is larger than the shaft (`ra`) by the expected clearance
+    contact:   the parts touch (minimum distance 0) without overlapping
+    clearance: the smallest gap between the parts is `expect`
+    """
+    kind: Literal["coaxial", "fit", "contact", "clearance"]
+    a: str
+    b: str
+    title: str
+    ra: float | None = None
+    rb: float | None = None
+    expect: float = 0.0  # fit: diametral clearance; clearance: gap
 
 
 class History:
@@ -205,6 +230,20 @@ class Template:
     def derived(self, p: dict[str, Any]) -> dict[str, Any]:
         """Template-specific derived engineering values (e.g. gear pitch diameter)."""
         return {}
+
+    # ---- assemblies ------------------------------------------------------------
+    # Check every pair of components for overlapping volume after the build (forge/assembly.py).
+    check_interference: bool = False
+    # Pairs of component names that are meant to touch along curved surfaces and are skipped.
+    interference_skip: tuple[tuple[str, str], ...] = ()
+
+    def mates(self, p: dict[str, Any]) -> list:
+        """Assembly constraints (forge.assembly.Mate) to measure on the built solids."""
+        return []
+
+    def explode(self, p: dict[str, Any]) -> list[dict[str, Any]]:
+        """Exploded view: per component, a direction and how far it moves at full explosion."""
+        return []
 
     def kinematics(self, p: dict[str, Any]) -> list[dict[str, Any]]:
         """Rigid rotations for the viewer's motion preview: per component, a pivot point, an

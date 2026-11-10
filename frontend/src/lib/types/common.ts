@@ -37,6 +37,27 @@ export interface ComponentAnalysis {
   name: string; material: string; material_name: string; density: number; volume_mm3: number;
   area_mm2: number; mass_g: number; bbox: { min: number[]; max: number[]; size: number[] };
   center_of_mass: number[]; faces: number; edges: number; mesh_volume_error_pct: number; quantity: number;
+  /** bought, not made */
+  purchased?: boolean;
+  /** a mounting envelope (a motor, say): no mass is reported */
+  reference?: boolean;
+}
+/** One assembly constraint, measured on the built solids. */
+export interface AssemblyMate {
+  kind: "coaxial" | "fit" | "contact" | "clearance"; a: string; b: string; title: string; ok: boolean; detail?: string;
+  expected: Record<string, number> | null; measured: Record<string, number> | null;
+}
+/** Two parts that overlap, with the overlapping solid as a mesh. */
+export interface AssemblyClash {
+  a: string; b: string; volume_mm3: number; center: number[]; bbox: { min: number[]; max: number[] };
+  mesh: { positions: string; indices: string; count: number };
+}
+export interface AssemblyReport { pairs_checked: number; clashes: AssemblyClash[]; mates: AssemblyMate[] }
+/** The blank a sheet-metal part is cut from, before bending. */
+export interface FlatPattern {
+  length: number; width: number; bend_x: number; holes: [number, number][]; bend_zone: [number, number];
+  bend_allowance: number; bend_deduction: number; outside_setback: number; angle_deg: number;
+  inside_radius: number; k_factor: number; thickness: number; cut_length: number; note: string;
 }
 export interface Orientation {
   orientation: string; up: number[]; overhang_area: number; contact_area: number; height: number;
@@ -64,6 +85,10 @@ export interface Build {
   spec: Spec; spec_hash: string; components: BuildComponent[]; analysis: Analysis;
   feature_tree: FeatureNode[]; timing_ms: Record<string, number>;
   kinematics?: { component: string; origin: number[]; axis: number[]; ratio: number }[];
+  /** exploded view: how far each component moves, and which way, at full explosion */
+  explode?: { component: string; direction: number[]; distance: number }[];
+  assembly?: AssemblyReport | null;
+  flat_pattern?: FlatPattern | null;
 }
 export interface Version {
   id: string; project_id: string; parent_id: string | null; number: number; spec: Spec;

@@ -853,6 +853,11 @@ def suggest(spec: dict) -> dict:
         text = (f"bolted through its {len(bolts)} mounting holes; a radial shaft load acts on the "
                 "bearing pocket") + (" (downwards)" if p["style"] == "pillow_block" else " (sideways)")
         del pocket_r
+    elif t == "motor_mount":
+        fix = [f for f in holes if abs(f["axis"][2]) > 0.99]                           # the foot holes
+        load = [f for f in holes if abs(f["axis"][0]) > 0.99 and f["radius"] < 5]      # the four motor screws
+        text = (f"bolted down through its {len(fix)} foot holes; the motor's weight hangs on the "
+                f"{len(load)} screw holes of the face plate")
     if not fix or not load:
         fix = facing(2, -1, "min")
         top = largest(facing(2, 1, "max"))

@@ -25,6 +25,7 @@ class GearPairTemplate(Template):
                 "meshing gears", "two gears", "pinion", "gear reduction", "speed reducer",
                 "helical gear pair", "helical gears")
     default_material = "nylon"
+    check_interference = True  # the teeth must mesh without overlapping (about 0.4 s)
     example_prompt = "Make a 3:1 gear reduction with module 1.5, an 18-tooth pinion on a 5 mm D-shaft and an 8 mm gear bore, on a base plate."
     params = (
         Param("module", "Module", "float", 1.5, 0.3, 10, "mm", "Tooth geometry",

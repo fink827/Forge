@@ -1,0 +1,143 @@
+"""Assemblies: interference between parts and measured mates.
+
+Nothing here is taken from the parameters. Every number is measured on the finished B-rep
+solids with the CAD kernel:
+
+- `interference` intersects every pair of parts (OpenCascade boolean common) and reports the
+  overlapping volume, so a clash is found whatever caused it.
+- `verify_mates` measures what each declared mate claims: the distance between two axes, the
+  gap between two parts (exact minimum distance), the radial clearance of a shaft in a bore.
+
+A template declares its mates as data (`Template.mates`); the engine verifies them after the
+build and reports the measured values next to the expected ones.
+"""
+from __future__ import annotations
+
+import math
+import cadquery as cq
+import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.GeomAbs import GeomAbs_Cylinder
+
+from .templates.base import Component, Mate
+
+__all__ = ["Mate", "cylinders", "axis_offset", "min_distance", "interference", "verify_mates"]
+
+# A common volume below this is two surfaces touching, not two parts overlapping (a belt
+# wrapped on a pulley measures about 2e-4 mm³).
+VOLUME_TOL = 1e-3
+DIST_TOL = 1e-6
+
+
+def cylinders(shape: cq.Shape) -> list[dict]:
+    """Every cylindrical face of a solid: radius, a point on the axis and the axis direction."""
+    out = []
+    for f in shape.Faces():
+        ad = BRepAdaptor_Surface(f.wrapped)
+        if ad.GetType() != GeomAbs_Cylinder:
+            continue
+        cyl = ad.Cylinder()
+        ax = cyl.Axis()
+        loc, d = ax.Location(), ax.Direction()
+        out.append({"radius": cyl.Radius(), "origin": np.array([loc.X(), loc.Y(), loc.Z()]),
+                    "axis": np.array([d.X(), d.Y(), d.Z()])})
+    return out
+
+
+def _axis_pairs(a: cq.Shape, b: cq.Shape, ra: float, rb: float, tol: float = 1e-3) -> list[tuple[dict, dict]]:
+    ca = [c for c in cylinders(a) if abs(c["radius"] - ra) <= tol]
+    cb = [c for c in cylinders(b) if abs(c["radius"] - rb) <= tol]
+    return [(x, y) for x in ca for y in cb]
+
+
+def axis_offset(x: dict, y: dict) -> tuple[float, float]:
+    """(distance of y's axis from x's axis line, angle between the two axes in degrees)."""
+    cosang = min(1.0, abs(float(x["axis"] @ y["axis"])))
+    v = y["origin"] - x["origin"]
+    off = float(np.linalg.norm(v - (v @ x["axis"]) * x["axis"]))
+    return off, math.degrees(math.acos(cosang))
+
+
+def min_distance(a: cq.Shape, b: cq.Shape) -> float:
+    """Exact smallest distance between two solids (0 when they touch or overlap)."""
+    d = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
+    d.Perform()
+    if not d.IsDone():
+        raise RuntimeError("distance computation failed")
+    return float(d.Value())
+
+
+def _overlap(a: cq.Shape, b: cq.Shape) -> cq.Shape | None:
+    ba, bb = a.BoundingBox(), b.BoundingBox()
+    if (ba.xmin > bb.xmax or bb.xmin > ba.xmax or ba.ymin > bb.ymax or bb.ymin > ba.ymax
+            or ba.zmin > bb.zmax or bb.zmin > ba.zmax):
+        return None
+    common = a.intersect(b)
+    try:
+        return common if common.Volume() > VOLUME_TOL else None
+    except Exception:  # an empty compound has no volume
+        return None
+
+
+def interference(comps: list[Component], skip: tuple[tuple[str, str], ...] = ()) -> dict:
+    """Overlap between every pair of parts. Returns {pairs_checked, clashes: [{a, b,
+    volume_mm3, center, bbox, _shape}]}: `_shape` is the overlapping solid, for display."""
+    clashes = []
+    n = 0
+    skipset = {frozenset(s) for s in skip}
+    for i in range(len(comps)):
+        for j in range(i + 1, len(comps)):
+            if frozenset((comps[i].name, comps[j].name)) in skipset:
+                continue
+            n += 1
+            common = _overlap(comps[i].shape, comps[j].shape)
+            if common is None:
+                continue
+            bb = common.BoundingBox()
+            c = cq.Shape.centerOfMass(common)
+            clashes.append({"a": comps[i].name, "b": comps[j].name, "volume_mm3": float(common.Volume()),
+                            "center": [c.x, c.y, c.z],
+                            "bbox": {"min": [bb.xmin, bb.ymin, bb.zmin], "max": [bb.xmax, bb.ymax, bb.zmax]},
+                            "_shape": common})
+    return {"pairs_checked": n, "clashes": clashes}
+
+
+def verify_mates(comps: list[Component], mates: list[Mate]) -> list[dict]:
+    """Measure each mate on the built solids. Returns per mate {kind, a, b, title, expected,
+    measured, ok, detail}; `ok` is False when the measurement disagrees with the claim."""
+    by = {c.name: c.shape for c in comps}
+    out = []
+    for m in mates:
+        row = {"kind": m.kind, "a": m.a, "b": m.b, "title": m.title, "ok": False, "expected": None, "measured": None}
+        if m.a not in by or m.b not in by:
+            continue  # an optional part that isn't in this build
+        A, B = by[m.a], by[m.b]
+        if m.kind in ("coaxial", "fit"):
+            pairs = _axis_pairs(A, B, m.ra, m.rb)
+            if not pairs:
+                row["detail"] = f"no Ø{2 * m.ra:g} / Ø{2 * m.rb:g} cylinders found to compare"
+                out.append(row)
+                continue
+            (x, y), (off, ang) = min(((pr, axis_offset(*pr)) for pr in pairs), key=lambda t: t[1])
+            row["measured"] = {"axis_offset_mm": off, "angle_deg": ang}
+            row["expected"] = {"axis_offset_mm": 0.0, "angle_deg": 0.0}
+            row["ok"] = off <= 1e-6 and ang <= 1e-6
+            row["detail"] = f"axes {off:.4f} mm apart, {ang:.4f}° out of parallel"
+            if m.kind == "fit":
+                clr = 2 * (y["radius"] - x["radius"])
+                row["measured"]["diametral_clearance_mm"] = clr
+                row["expected"]["diametral_clearance_mm"] = m.expect
+                row["ok"] = row["ok"] and abs(clr - m.expect) <= 1e-6
+                row["detail"] = (f"Ø{2 * x['radius']:.3f} in Ø{2 * y['radius']:.3f}: {clr:.3f} mm diametral "
+                                 f"clearance, {row['detail']}")
+        else:
+            d = min_distance(A, B)
+            want = 0.0 if m.kind == "contact" else m.expect
+            row["measured"] = {"distance_mm": d}
+            row["expected"] = {"distance_mm": want}
+            row["ok"] = abs(d - want) <= DIST_TOL
+            row["detail"] = ("touching (0 mm gap)" if m.kind == "contact" and row["ok"]
+                             else f"smallest gap {d:.4f} mm" + ("" if row["ok"] else f", expected {want:g} mm"))
+        out.append(row)
+    return out

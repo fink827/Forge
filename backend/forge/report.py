@@ -25,14 +25,33 @@ def bom_rows(build: dict) -> list[dict]:
     rows = []
     made = [c for c in build["analysis"]["components"]
             if not (build["spec"]["template"] == "belt_drive" and c["name"] == "Belt")]  # bought, listed below
-    for i, c in enumerate(made, 1):
+    bought: dict[str, dict] = {}
+    for c in made:
+        if c.get("bom_name") == "":  # belongs to another line (e.g. a motor's shaft)
+            continue
+        if c.get("purchased"):
+            name = c.get("bom_name") or c["name"]
+            if name in bought:
+                bought[name]["qty"] += c["quantity"]
+                continue
+            # a reference part is an envelope: no volume or mass to report
+            row = {"item": 0, "part": name, "qty": c["quantity"],
+                   "material": "purchased" if c.get("reference") else c["material_name"],
+                   "volume_cm3": "" if c.get("reference") else round(c["volume_mm3"] / 1000, 3),
+                   "mass_g": "" if c.get("reference") else round(c["mass_g"], 2),
+                   "size_mm": " x ".join(f"{s:.2f}" for s in c["bbox"]["size"]), "process": "Purchased"}
+            bought[name] = row
+            rows.append(row)
+            continue
         rows.append({
-            "item": i, "part": c["name"], "qty": c["quantity"], "material": c["material_name"],
+            "item": 0, "part": c.get("bom_name") or c["name"], "qty": c["quantity"], "material": c["material_name"],
             "volume_cm3": round(c["volume_mm3"] / 1000, 3), "mass_g": round(c["mass_g"], 2),
             "size_mm": " x ".join(f"{s:.2f}" for s in c["bbox"]["size"]),
             "process": "3D print" if c["material"] in ("pla", "petg", "abs", "asa", "nylon", "tpu", "pc")
             else "CNC machine",
         })
+    for i, r in enumerate(rows, 1):
+        r["item"] = i
     spec = build["spec"]
     tpl = TEMPLATES[spec["template"]]
     p = spec["params"]
@@ -59,6 +78,9 @@ def bom_rows(build: dict) -> list[dict]:
         hw.append(("%s closed-loop timing belt, %d teeth (%g mm), %g mm wide" %
                    (g["pr"]["label"], g["belt_teeth"], g["L"], p["belt_width"]), 1))
         hw.append(("Set screw (M3) for pulley hubs", 4))
+    if spec["template"] == "motor_mount":
+        hw.append(("M3 set screw for the coupler (tap the Ø2.5 holes)", 2))
+        hw.append(("%s screw for the foot (length to suit what it bolts to)" % p["base_screw"].upper(), 2))
     if spec["template"] == "bearing_housing":
         from .templates.bearing_housing import BEARINGS
         d, D, B = BEARINGS[p["bearing"]]

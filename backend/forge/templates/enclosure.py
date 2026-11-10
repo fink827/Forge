@@ -17,6 +17,7 @@ class EnclosureTemplate(Template):
     )
     keywords = ("enclosure", "box", "case", "housing", "project box", "electronics")
     default_material = "petg"
+    check_interference = True  # lid against base
     example_prompt = ("Make an electronics enclosure 100 x 60 x 35 mm with 2 mm walls, "
                       "four M3 screw bosses, a lid and ventilation slots.")
     params = (

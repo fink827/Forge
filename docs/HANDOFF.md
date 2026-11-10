@@ -22,6 +22,12 @@ gaps you find.
     gear_pair (spur/helical), coupler, plate, timing_pulley, belt_drive, bearing_housing,
     threaded_fastener, custom). Rotating templates implement `kinematics()` for the motion
     preview.
+  - `assembly.py`: interference between components (exact boolean common, per pair) and
+    measured mates (`Mate` in `templates/base.py`: coaxial, fit, contact, clearance);
+    `fasteners.py`: ISO 4762 / 273 / 888 tables and screw-length selection. A template opts in
+    with `check_interference`, `mates()` and `explode()`; `engine._assembly` runs them after
+    the build and `build["assembly"]` / `build["explode"]` carry the result
+    (`templates/motor_mount.py` is the example; `tests/test_assembly.py`).
   - `fea.py`: linear-static FEA (gmsh → P2 tets → vectorised stiffness → pyamg-preconditioned
     CG, direct fallback); faces matched to gmsh surfaces by centroid/area; validated in
     `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). `_Model` holds

@@ -343,6 +343,9 @@ The suite covers:
   question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
   assemblies; dimensioned drawings; a guided 60-second demo.
 - Load-driven sizing (strength and optional stiffness), physical FEA presets, FEA in the PDF.
+- **Assemblies:** a NEMA 17 motor mount with coupler and output shaft. FORGE picks the ISO 4762
+  screws, measures every mate on the built solids, intersects every pair of parts to find
+  overlaps (and draws them in red), and shows an exploded view.
 - **Vibration and load cases** (FEA tab): natural frequencies and animated mode shapes, within
   0.4 % of beam theory on a test beam; several load cases analysed on one mesh with the
   governing case and a stress envelope.

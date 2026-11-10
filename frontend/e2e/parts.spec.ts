@@ -70,3 +70,38 @@ test("belt drive: whole-tooth belt, solved centre distance, motion preview at th
   await expect(page.getByTestId("motion-rpm")).toHaveText(/Driver pulley 30 rpm · Driven pulley 10 rpm/);
   await expect(page.getByRole("button", { name: "Pause motion" })).toBeVisible();
 });
+
+test("assembly: motor mount from plain language, measured mates, exploded view, and a deliberate clash", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByTestId("assembly-interference")).toContainText("No two parts overlap: 36 pairs");
+  const mates = page.getByTestId("assembly-mates").locator("tbody tr");
+  await expect(mates).toHaveCount(17);
+  await expect(page.getByTestId("assembly-mates").getByText("✓")).toHaveCount(17);
+  await expect(page.getByTestId("assembly-mates")).toContainText("Ø5.000 in Ø5.150: 0.150 mm diametral clearance");
+  await expect(page.getByText("4 × ISO 4762 M3×8").first()).toBeVisible();  // the screws FORGE picked
+  // exploded view: the slider is there for an assembly and moves
+  const explode = page.getByTestId("explode-slider");
+  await explode.fill("1");
+  await expect(explode).toHaveValue("1");
+  await explode.fill("0");
+  // the BOM counts the purchased screws together and lists the motor once
+  await page.getByRole("button", { name: "Make" }).click();
+  await expect(page.getByText("ISO 4762 M3×8 socket head cap screw")).toBeVisible();
+  await expect(page.getByText(/NEMA 17 stepper motor/)).toBeVisible();
+  // a screw that is too long runs into the motor: found, measured and failed
+  await page.getByRole("button", { name: "Params" }).click();
+  const len = page.locator("div.grid", { has: page.getByText("Motor screw length", { exact: true }) }).locator("input").first();
+  await len.fill("12");
+  await len.press("Enter");
+  await expect(page.getByText("v2", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByTestId("assembly-interference")).toContainText("4 overlaps between parts");
+  await expect(page.getByTestId("assembly-interference")).toContainText("Motor × Screw 1: 24.41 mm³");
+  await expect(page.getByText(/the screw bottoms out before it clamps/)).toBeVisible();
+});

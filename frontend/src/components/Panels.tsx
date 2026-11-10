@@ -107,10 +107,48 @@ export function AnalysisPanel() {
           <thead><tr className="text-left text-slate-500"><th className="font-normal">Component</th><th className="font-normal">Material</th><th className="text-right font-normal">Volume</th><th className="text-right font-normal">Mass</th></tr></thead>
           <tbody className="font-mono text-slate-300">
             {a.components.map((c) => (
-              <tr key={c.name} className="border-t border-white/5"><td className="py-1 font-sans">{c.name}</td><td className="font-sans text-slate-400">{c.material_name}</td><td className="text-right">{fmtVol(c.volume_mm3, units)}</td><td className="text-right">{c.mass_g.toFixed(2)} g</td></tr>
+              <tr key={c.name} className="border-t border-white/5"><td className="py-1 font-sans">{c.name}</td><td className="font-sans text-slate-400">{c.material_name}</td><td className="text-right">{fmtVol(c.volume_mm3, units)}</td><td className="text-right">{c.reference ? "—" : `${c.mass_g.toFixed(2)} g`}</td></tr>
             ))}
           </tbody>
         </table>
+      )}
+
+      {a.components.some((c) => c.reference) && (
+        <p className="mt-1 text-[10.5px] leading-snug text-slate-500">
+          Purchased parts shown as a mounting envelope (—) have no mass here and are left out of the totals above.
+        </p>
+      )}
+
+      {build.assembly && (
+        <div className="mt-4" data-testid="assembly-report">
+          <div className="mb-1.5 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Assembly</h4><Kind k="geometric" /></div>
+          {build.assembly.pairs_checked > 0 && (
+            <div className={clsx("rounded-lg p-2 text-[11.5px] ring-1", build.assembly.clashes.length
+              ? "bg-red-500/10 text-red-200 ring-red-500/20" : "bg-emerald-500/[0.07] text-emerald-200 ring-emerald-500/20")} data-testid="assembly-interference">
+              {build.assembly.clashes.length
+                ? <>
+                    <div className="font-medium">{build.assembly.clashes.length} overlap{build.assembly.clashes.length === 1 ? "" : "s"} between parts (red in the viewport)</div>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[10.5px] text-red-200/90">
+                      {build.assembly.clashes.map((c) => <li key={`${c.a}-${c.b}`}>{c.a} × {c.b}: {c.volume_mm3.toFixed(2)} mm³</li>)}
+                    </ul>
+                  </>
+                : <>No two parts overlap: {build.assembly.pairs_checked} pair{build.assembly.pairs_checked === 1 ? "" : "s"} intersected exactly.</>}
+            </div>
+          )}
+          {build.assembly.mates.length > 0 && (
+            <table className="mt-2 w-full text-[11px]" data-testid="assembly-mates">
+              <thead><tr className="text-left text-slate-500"><th className="font-normal">Mate</th><th className="font-normal">Measured</th></tr></thead>
+              <tbody>
+                {build.assembly.mates.map((m, i) => (
+                  <tr key={i} className="border-t border-white/5 align-top">
+                    <td className="py-1 pr-2 text-slate-300"><span className={m.ok ? "text-emerald-400" : "text-red-400"}>{m.ok ? "✓" : "✗"}</span> {m.title}</td>
+                    <td className="py-1 text-slate-400">{m.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       )}
 
       {Object.keys(a.derived).length > 0 && (

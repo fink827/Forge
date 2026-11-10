@@ -384,6 +384,38 @@ function Spin({ kin, children }: { kin?: { origin: number[]; axis: number[]; rat
   );
 }
 
+/** Exploded view: moves one component along its own direction by the view's explode amount. */
+function Explode({ name, children }: { name: string; children: React.ReactNode }) {
+  const e = useForge((s) => s.build?.explode?.find((x) => x.component === name));
+  const k = useForge((s) => s.view.explode);
+  if (!e || !k) return <>{children}</>;
+  return <group position={[e.direction[0] * e.distance * k, e.direction[1] * e.distance * k, e.direction[2] * e.distance * k]}>{children}</group>;
+}
+
+/** Where two parts overlap: the overlapping solid, drawn in red through everything else. */
+function Clashes() {
+  const clashes = useForge((s) => s.build?.assembly?.clashes);
+  const exploded = useForge((s) => s.view.explode > 0);
+  const geos = useMemo(() => (clashes ?? []).map((c) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(decodeF32(c.mesh.positions), 3));
+    g.setIndex(new THREE.BufferAttribute(decodeU32(c.mesh.indices), 1));
+    g.computeVertexNormals();
+    return g;
+  }), [clashes]);
+  useEffect(() => () => { geos.forEach((g) => g.dispose()); }, [geos]);
+  if (!geos.length || exploded) return null;
+  return (
+    <group>
+      {geos.map((g, i) => (
+        <mesh key={i} geometry={g} raycast={() => null} renderOrder={8}>
+          <meshBasicMaterial color="#ef4444" depthTest={false} transparent opacity={0.9} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function Ghost() {
   const compare = useForge((s) => s.compare);
   const geos = useGeometries(compare?.build?.components);
@@ -572,9 +604,12 @@ function Scene() {
         {geos.map((g, i) => (showResult && g.name === sim.result!.component) || (showModal && g.name === sim.modal.result!.component)
           || (genHide && g.name === simComp) ? null
           : genGhost && g.name === simComp ? <OriginalGhost key={`gen-ghost-${g.name}`} geo={g} />
-          : <Spin key={`${build?.spec_hash}-${g.name}`} kin={build?.kinematics?.find((k) => k.component === g.name)}>
-              <Part geo={g} index={i} />
-            </Spin>)}
+          : <Explode key={`${build?.spec_hash}-${g.name}`} name={g.name}>
+              <Spin kin={build?.kinematics?.find((k) => k.component === g.name)}>
+                <Part geo={g} index={i} />
+              </Spin>
+            </Explode>)}
+        <Clashes />
         {showSetup && geos.filter((g) => g.name === simComp).map((g) => <SimMarkers key={`sim-${g.name}`} geo={g} />)}
         {showResult && <FeaResultMesh key="static" />}
         {showModal && <ModalMesh key={`modal-${sim.modal.selected}`} />}

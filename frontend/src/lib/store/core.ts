@@ -16,6 +16,8 @@ export interface ViewSettings {
   grid: boolean; axes: boolean; edges: boolean; wireframe: boolean; xray: boolean;
   thinWalls: boolean; dims: boolean; section: boolean; sectionPos: number;
   motion: boolean; rpm: number;
+  /** exploded view, 0 (assembled) to 1 */
+  explode: number;
 }
 export interface Selection { component: string; faceId: number }
 export interface MeasurePoint { p: [number, number, number] }
@@ -91,7 +93,7 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
   health: null, templates: [], materials: [], projects: [], components: [],
   project: null, build: null, busy: null, error: null,
   view: { camera: "perspective", grid: true, axes: true, edges: true, wireframe: false, xray: false,
-          thinWalls: false, dims: true, section: false, sectionPos: 0.5, motion: false, rpm: 30 },
+          thinWalls: false, dims: true, section: false, sectionPos: 0.5, motion: false, rpm: 30, explode: 0 },
   tool: "orbit", selection: null, measure: [], hidden: {}, units: "mm",
   rightTab: "assistant", sidebar: "projects", viewRequest: { preset: "iso", nonce: 0 }, highlightParams: [], featureFocus: null,
   userKey: null, keyRemembered: false, keyStatus: null,

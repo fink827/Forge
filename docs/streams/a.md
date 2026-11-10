@@ -18,11 +18,50 @@ is always a fast-forward. Only `matthew/generative-design` has been pushed.
 | 5 | `matthew/threads` | A2 | Fine-pitch and inch threads; a guard against a kernel boolean artefact |
 | 6 | `matthew/standoff` | A1 | Standoff / spacer template |
 | 7 | `matthew/parser-refusals` | P1 | Offline parser refuses requests about something else and says what it ignored |
+| 8 | `matthew/fea-supports` | idea 9 | FEA sliding supports and pins |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
 Each section below says what was built, how it was checked, and its limits.
 
 ## Shipped
+
+### FEA: sliding supports and pins (2026-11-10, branch `matthew/fea-supports`, the rest of roadmap idea 9)
+
+Until now a support was a fully fixed face. The FEA tab has a third kind of face next to
+*Fixed* and *Loaded*: **Sliding faces (rollers, pins)**. A sliding support stops its face moving
+in or out and lets it slide without friction. A flat face then rests on a surface; a bore sits
+on a pin and can turn about it and slide along it. They work in the stress analysis, in load
+cases and in the vibration analysis. Deterministic engineering code, not AI.
+
+- Method: a stiff spring along the surface normal over the face, K += α ∫ (u·n)(v·n) dS, with
+  α = 10⁴ × E / element size. For a bore the normal is the exact radial direction from the CAD
+  cylinder, not the flat mesh facets': with facet normals a meshed bore resists turning by
+  about 10⁻⁴ of its radial stiffness, which at this α would hold the part almost as firmly as
+  a fixed face.
+- **Supports that don't hold the part are refused, and the free motion is named.** With no
+  fixed face, FORGE projects the supports' springs onto the six rigid-body motions; a zero
+  eigenvalue means the part can still move, and the message says how ("free to slide along
+  X", "free to turn about an axis along Z").
+- Validation (`backend/tests/test_fea_supports.py`):
+  - a bar pushed on one end with every other face sliding is in uniaxial strain: its
+    shortening matches F·L / (A·M), M = E(1−ν)/((1+ν)(1−2ν)), within 0.2 %, and the von Mises
+    stress is σ(1−2ν)/(1−ν) everywhere within 0.5 %;
+  - a beam fixed at one end and guided at the other, under its own weight, deflects
+    w·L⁴/(24·E·I) plus the shear term (a third of the same beam as a cantilever), within 3 %;
+  - the same beam's first natural frequency matches the clamped–guided value, (βL)² = 5.5933,
+    within 2 %;
+  - a block on a table alone, and with a fence along one side, is refused with the right free
+    motion; with an end stop as well it solves and reactions balance;
+  - a link on a pin through its bore is refused as free to turn about the pin's axis, even
+    resting on a table, and held once a fence stops the turning.
+- Sliding supports also hold a face that would lift off (the constraint works both ways); the
+  result says so. Flat faces and round bores only: other surfaces are refused.
+- Generative design still uses fixed faces only, and its panel says when sliding supports are
+  being left out.
+
+Limits: no friction, no lift-off (a sliding face is held both ways), no contact between parts,
+no bolt preload. A sliding support acts over the whole face; there is no line or point
+support, so a classic "simply supported" beam is approximated by faces, not reproduced.
 
 ### Offline parser: refuses requests about something else, and says what it ignored (2026-11-10, branch `matthew/parser-refusals`, task P1)
 

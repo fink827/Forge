@@ -64,7 +64,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 392 pytest tests (≈10 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 583 pytest tests (≈15 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -190,8 +190,8 @@ working drawer.
      shape optimisation); ~30–40 s per request.
    - FEA: uniform traction or pressure on faces plus optional self-weight/acceleration along
      −Z; several load cases are analysed separately with an envelope (no factored
-     combinations); natural frequencies are undamped; fixed supports only (no pins, contact
-     or bolt preload).
+     combinations); natural frequencies are undamped; supports are fixed faces or
+     frictionless sliding faces and pins (no friction, lift-off, contact or bolt preload).
    - Motion is a rigid-rotation preview; belts are a back band without teeth.
 
 ## Done in session 2 (2026-11-07)

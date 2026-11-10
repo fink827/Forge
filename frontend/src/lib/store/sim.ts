@@ -8,9 +8,11 @@ import { errOf } from "./util";
 export interface SimState {
   component: string | null;
   fixtures: number[];
+  /** faces on sliding supports: held against moving in or out, free to slide (a bore becomes a pin) */
+  sliders: number[];
   load: FeaLoad;
   quality: "coarse" | "normal" | "fine";
-  pick: null | "fixture" | "load";
+  pick: null | "fixture" | "slider" | "load";
   running: boolean;
   result: FeaResult | null;
   resultHash: string | null;
@@ -35,7 +37,7 @@ export interface SimState {
            /** index into result.modes */ selected: number; animate: boolean };
 }
 export const SIM0: SimState = {
-  component: null, fixtures: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
+  component: null, fixtures: [], sliders: [], load: { faces: [], force_n: 50, direction: [0, 0, -1] }, quality: "normal",
   pick: null, running: false, result: null, resultHash: null, error: null, setupText: null, opt: null, gravity: 0, conv: null,
   field: "stress", deform: 1, show: true, extraCases: [], caseView: null, kind: "static",
   modal: { running: false, result: null, error: null, hash: null, selected: 0, animate: true },
@@ -63,7 +65,8 @@ export function feaBody(spec: Spec, sim: SimState) {
   const loads = sim.load.faces.length && sim.load.force_n ? [sim.load] : [];
   const gravity = sim.gravity > 0 ? { g: sim.gravity, direction: [0, 0, -1] as [number, number, number] } : undefined;
   const cases = simCases(sim);
-  return { spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads, quality: sim.quality, gravity,
+  return { spec, component: sim.component ?? undefined, fixtures: sim.fixtures, sliders: sim.sliders.length ? sim.sliders : undefined,
+           loads, quality: sim.quality, gravity,
            // self-weight, when on, acts in every case
            cases: cases.length ? cases.map((c) => ({ name: c.name, loads: [c.load], gravity })) : undefined };
 }
@@ -119,14 +122,14 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     const comp = sim.component ?? get().build?.components[0]?.name ?? null;
     if (component !== comp) return; // analyses run on one component at a time
     const flip = (arr: number[]) => (arr.includes(faceId) ? arr.filter((f) => f !== faceId) : [...arr, faceId]);
-    if (sim.pick === "fixture") {
-      set({ sim: { ...sim, component: comp, fixtures: flip(sim.fixtures), load: { ...sim.load, faces: sim.load.faces.filter((f) => f !== faceId) }, result: null, conv: null, setupText: null,
-                   modal: { ...sim.modal, result: null, error: null } } });
-    } else {
-      const fixtures = sim.fixtures.filter((f) => f !== faceId);
-      set({ sim: { ...sim, component: comp, load: { ...sim.load, faces: flip(sim.load.faces) }, fixtures, result: null, conv: null, setupText: null,
-                   modal: fixtures.length === sim.fixtures.length ? sim.modal : { ...sim.modal, result: null, error: null } } });
-    }
+    const drop = (arr: number[]) => arr.filter((f) => f !== faceId);
+    // a face is fixed, sliding or loaded: picking it for one role takes it out of the others
+    const fixtures = sim.pick === "fixture" ? flip(sim.fixtures) : drop(sim.fixtures);
+    const sliders = sim.pick === "slider" ? flip(sim.sliders) : drop(sim.sliders);
+    const faces = sim.pick === "load" ? flip(sim.load.faces) : drop(sim.load.faces);
+    const supportsChanged = fixtures.length !== sim.fixtures.length || sliders.length !== sim.sliders.length;
+    set({ sim: { ...sim, component: comp, fixtures, sliders, load: { ...sim.load, faces }, result: null, conv: null, setupText: null,
+                 modal: supportsChanged ? { ...sim.modal, result: null, error: null } : sim.modal } });
   },
   autoSim: async () => {
     // Physically sensible preset from the backend (e.g. a bracket bolted to a wall through its
@@ -135,7 +138,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     if (!b) return;
     try {
       const g = await api.feaSuggest(b.spec);
-      set({ sim: { ...get().sim, component: g.component, fixtures: g.fixtures,
+      set({ sim: { ...get().sim, component: g.component, fixtures: g.fixtures, sliders: [],
                    load: { faces: g.load_faces, force_n: get().sim.load.force_n || 50, direction: g.direction },
                    setupText: g.description, pick: null, result: null, conv: null, error: null,
                    modal: { ...get().sim.modal, result: null, error: null } } });
@@ -181,7 +184,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
         `\n\n${r.evaluations.length} finite-element runs:\n${rows.join("\n")}` +
         (committed ? "" : "\n\n(The new size couldn't be saved as a version.)");
       if (committed) {
-        set({ sim: { ...get().sim, fixtures: [], load: { ...get().sim.load, faces: [], force_n: loadN } } });
+        set({ sim: { ...get().sim, fixtures: [], sliders: [], load: { ...get().sim.load, faces: [], force_n: loadN } } });
         await get().autoSim();
         set({ rightTab: "simulate", gen: { ...get().gen, open: false } });
         await get().runSim();
@@ -249,6 +252,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     set({ sim: { ...sim, pick: null, modal: { ...sim.modal, running: true, error: null, hash } } });
     try {
       const result = await api.feaModal({ spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures,
+                                          sliders: sim.sliders.length ? sim.sliders : undefined,
                                           quality: sim.quality, modes: 6 });
       set({ sim: { ...get().sim, show: true, modal: { ...get().sim.modal, running: false, result, hash, selected: 0 } } });
     } catch (e) {

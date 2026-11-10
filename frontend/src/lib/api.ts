@@ -90,7 +90,7 @@ async function ndjson<T>(path: string, body: unknown, onEvent: (e: T) => void, s
 }
 
 type FeaGravity = { g: number; direction?: [number, number, number] };
-type FeaBody = { spec: Spec; component?: string; fixtures: number[]; loads: FeaLoad[]; quality: string;
+type FeaBody = { spec: Spec; component?: string; fixtures: number[]; sliders?: number[]; loads: FeaLoad[]; quality: string;
                 gravity?: FeaGravity; cases?: { name: string; loads: FeaLoad[]; gravity?: FeaGravity }[] };
 
 export const api = {
@@ -122,7 +122,7 @@ export const api = {
   /** ISO 286 limits and clearances of a fit written like "25 H7/g6". */
   fit: (fit: string) => post<FitResult>("/fits", { fit }),
   /** Natural frequencies and mode shapes; no fixtures means the part is free in space. */
-  feaModal: (body: { spec: Spec; component?: string; fixtures: number[]; quality: string; modes?: number }) =>
+  feaModal: (body: { spec: Spec; component?: string; fixtures: number[]; sliders?: number[]; quality: string; modes?: number }) =>
     post<ModalResult>("/fea/modal", body),
   /** The same analysis on coarse, normal and fine meshes; `onRow` sees each as it finishes. */
   feaConvergence: async (body: FeaBody, onRow: (r: ConvergenceRow) => void): Promise<ConvergenceResult> => {

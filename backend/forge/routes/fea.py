@@ -35,7 +35,9 @@ class FeaCase(BaseModel):
 class FeaRequest(BaseModel):
     spec: dict[str, Any]
     component: str | None = Field(default=None, max_length=120)
-    fixtures: list[int] = Field(max_length=64)
+    fixtures: list[int] = Field(default=[], max_length=64)
+    # faces on sliding supports: no movement along the normal, free to slide (a bore is a pin)
+    sliders: list[int] = Field(default=[], max_length=64)
     loads: list[FeaLoad] = Field(default=[], max_length=8)
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
     gravity: FeaGravity | None = None
@@ -84,7 +86,7 @@ def _fea_setup(req: FeaRequest) -> dict:
     for ld in [*req.loads, *(ld for c in req.cases or [] for ld in c.loads)]:
         if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
             raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
-    setup = {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
+    setup = {"component": req.component, "fixtures": req.fixtures, "sliders": req.sliders, "quality": req.quality,
              "loads": [ld.model_dump() for ld in req.loads], "gravity": grav(req.gravity)}
     if req.cases:
         setup["cases"] = [{"name": c.name.strip(), "loads": [ld.model_dump() for ld in c.loads],
@@ -96,6 +98,7 @@ class ModalRequest(BaseModel):
     spec: dict[str, Any]
     component: str | None = Field(default=None, max_length=120)
     fixtures: list[int] = Field(default=[], max_length=64)  # none: the part is free in space
+    sliders: list[int] = Field(default=[], max_length=64)
     quality: str = Field(default="normal", pattern="^(coarse|normal|fine)$")
     modes: int = Field(default=6, ge=1, le=12)
 
@@ -104,8 +107,8 @@ class ModalRequest(BaseModel):
 async def fea_modal(req: ModalRequest):
     """Natural frequencies and mode shapes (see `fea.modal`)."""
     return await POOL.run("fea_modal", _validate_spec(req.spec),
-                          {"component": req.component, "fixtures": req.fixtures, "quality": req.quality,
-                           "modes": req.modes}, timeout=max(TIMEOUT_S, 120))
+                          {"component": req.component, "fixtures": req.fixtures, "sliders": req.sliders,
+                           "quality": req.quality, "modes": req.modes}, timeout=max(TIMEOUT_S, 120))
 
 
 @router.post("/api/fea/convergence")

@@ -210,6 +210,62 @@ class _Model:
         fixed_scalar = self.sb.get_dofs(self.facets(fix_tris)).all()
         return (3 * fixed_scalar[:, None] + np.arange(3)[None, :]).ravel()
 
+    def sliding(self, tris: np.ndarray, alpha: float, axis: tuple | None = None):
+        """Stiffness of a sliding support on boundary triangles: a spring of stiffness `alpha`
+        (N/mm³) against movement along the surface normal, K += α ∫ (u·n)(v·n) dS. The face can
+        slide in its own plane. For a bore pass its `axis` (a point on it, its direction): the
+        normal is then the exact radial direction, not the flat mesh facets' — a part turning
+        about the axis or sliding along it moves exactly at right angles to that, so the pin
+        resists neither. (With facet normals a meshed bore would resist turning by about 1e-4
+        of its radial stiffness, which at this spring stiffness is as stiff as the part.)"""
+        from scipy.sparse import coo_matrix
+        from skfem import BilinearForm, ElementTetP2, FacetBasis, asm
+
+        fb = FacetBasis(self.m, ElementTetP2(), facets=self.facets(tris))
+
+        def normal(w):
+            if axis is None:
+                return w.n
+            o, a = axis
+            r = [w.x[k] - o[k] for k in range(3)]
+            t = r[0] * a[0] + r[1] * a[1] + r[2] * a[2]
+            rad = [r[k] - t * a[k] for k in range(3)]
+            length = np.sqrt(rad[0] ** 2 + rad[1] ** 2 + rad[2] ** 2)
+            return [rad[k] / length for k in range(3)]
+
+        rows, cols, vals = [], [], []
+        for i in range(3):
+            for j in range(3):
+                S = asm(BilinearForm(lambda u, v, w, i=i, j=j: alpha * normal(w)[i] * normal(w)[j] * u * v), fb).tocoo()
+                rows.append(3 * S.row + i)
+                cols.append(3 * S.col + j)
+                vals.append(S.data)
+        return coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                          shape=(self.ndof, self.ndof)).tocsr()
+
+    def free_motion(self, Kp) -> str | None:
+        """With sliding supports only: the rigid motion they leave free, in words, or None when
+        the part is held. A rigid motion stores no elastic energy, so it is free exactly when
+        the supports' springs don't resist it: the smallest eigenvalue of Rᵀ·Kp·R over the six
+        rigid-body modes R (rotations scaled by the part's size) is then zero."""
+        P = self.sb.doflocs
+        c = P.mean(axis=1, keepdims=True)
+        x, y, z = (P - c) / max(float(np.ptp(P, axis=1).max()), 1e-12)
+        n = self.sb.N
+        R = np.zeros((3 * n, 6))
+        R[0::3, 0] = R[1::3, 1] = R[2::3, 2] = 1.0
+        R[1::3, 3], R[2::3, 3] = -z, y      # turning about x
+        R[0::3, 4], R[2::3, 4] = z, -x      # about y
+        R[0::3, 5], R[1::3, 5] = -y, x      # about z
+        w, V = np.linalg.eigh(R.T @ (Kp @ R))
+        if w[0] > 1e-8 * max(w[-1], 1e-300):
+            return None
+        v = V[:, 0]
+        k = int(np.argmax(np.abs(v)))
+        mixed = np.sort(np.abs(v))[-2] > 0.5 * abs(v[k])
+        what = (f"slide along {'XYZ'[k]}" if k < 3 else f"turn about an axis along {'XYZ'[k - 3]}")
+        return what + (" (combined with another motion)" if mixed else "")
+
     def mass(self, rho: float):
         """Consistent mass matrix for a density `rho` (in t/mm³, so that K φ = ω² M φ gives ω in rad/s)."""
         from scipy.sparse import identity, kron
@@ -236,7 +292,7 @@ class _Model:
 def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: list[dict], mat: dict,
                   gravity: dict | None = None, size: tuple[float, float, float] | None = None,
                   cg_maxiter: int = 800, direct_limit: int | None = None,
-                  cases: list[dict] | None = None) -> dict:
+                  cases: list[dict] | None = None, slides: list[tuple] | None = None) -> dict:
     """Linear-static P2 analysis of any tetrahedral mesh (the core of `run_fea`).
 
     X (n, 3) vertices, tets (m, 4); `fix_tris` (k, 3): boundary triangles (vertex ids) held
@@ -251,7 +307,11 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
     (the stiffness matrix and its preconditioner are built once). The fields above are then those
     of the governing case (the lowest p99 safety factor), and the result gains `cases` (per case:
     name, results, surface fields, deform_scale, notes) and `envelope` (the worst value of every
-    case at each point)."""
+    case at each point).
+
+    `slides`: sliding supports as [(boundary triangles, bore axis or None)] (see
+    `_Model.sliding`), enforced by a stiff spring along the surface normal; their reaction is
+    part of `reaction_n`."""
     from skfem import Basis, ElementTetP2, FacetBasis, LinearForm, asm
 
     E, nu = float(mat["e_mpa"]), float(mat["nu"])
@@ -260,6 +320,18 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
     m, sb, K, G, dx, edofs, ndof, lam, mu = mdl.m, mdl.sb, mdl.K, mdl.G, mdl.dx, mdl.edofs, mdl.ndof, mdl.lam, mdl.mu
     facets = mdl.facets
     fixed = mdl.fixed_dofs(fix_tris)
+    Kp = None
+    if slides:
+        # stiff against the part: 1e4 × its own stiffness per unit area over one element size
+        # (measured: the confined-bar closed form is met to 0.004 % at this value)
+        h_el = float(np.cbrt(dx.sum() / m.nelements * 6 * math.sqrt(2)))
+        Kp = sum(mdl.sliding(t, SLIDE_STIFFNESS * E / h_el, ax) for t, ax in slides)
+        if not len(fixed):
+            loose = mdl.free_motion(Kp)
+            if loose:
+                raise DesignError(f"The supports don't hold the part: it is free to {loose}. "
+                                  "Add a fixed face, or a sliding support that stops that motion.")
+        K = (K + Kp).tocsr()
     solve = _solver(K, fixed, sb.doflocs, cg_maxiter, direct_limit)
     P, verts, btri = mdl.surface()
     vol_el = dx.sum(axis=1)
@@ -317,6 +389,9 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
         # equilibrium check: reactions at the supports must balance the applied loads
         r = K @ u - f
         react = np.array([r[fixed[fixed % 3 == k]].sum() for k in range(3)])
+        if Kp is not None:  # what the sliding supports push back with
+            rs = -(Kp @ u)
+            react = react + np.array([rs[k::3].sum() for k in range(3)])
         app = np.array([f[k::3].sum() for k in range(3)])
         eq_err = float(np.linalg.norm(react + app) / max(np.linalg.norm(app), 1e-12))
 
@@ -372,6 +447,9 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
             "deform_scale": (0.08 * bbd / max_d) if max_d > 0 else 1.0,
             "notes": [n for n in (
                 "Linear-static, small-displacement, isotropic material.",
+                ("Sliding supports hold their faces only against moving in or out, without friction: a flat face "
+                 "can slide, and a bore on one is a pin that can turn and slide along its axis. They also hold a "
+                 "face that would lift off, which a real support would not.") if Kp is not None else "",
                 (f"Includes the part's own weight ({weight_n:.3g} N" + (f" at {g_mult:g} g" if g_mult != 1 else "")
                  + ") as a body force.") if g_mult else "",
                 ("FDM parts are anisotropic: strength across layers is often 50–70 % of the in-plane "
@@ -436,6 +514,29 @@ def _analyse_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, loads: 
 
 
 MAX_CASES = 8
+SLIDE_STIFFNESS = 1e4  # sliding supports: spring stiffness in units of E / element size
+
+
+def _slide_specs(shape: cq.Shape, sliders: list[int], tris) -> list[tuple]:
+    """Sliding supports as (boundary triangles, bore axis or None), one per face. Flat faces use
+    their own normal; round faces the exact radial direction. Other surfaces are refused: a
+    spring along a cone's or a blend's normal isn't a support anyone builds."""
+    if not sliders:
+        return []
+    info = {f["id"]: f for f in _faces_info(shape)}
+    out = []
+    for i in sliders:
+        f = info.get(i)
+        if f is None:
+            raise DesignError(f"Face {i} doesn't exist on this part.")
+        if f["type"] == "PLANE":
+            out.append((tris([i]), None))
+        elif f["type"] == "CYLINDER":
+            out.append((tris([i]), (f["origin"], f["axis"])))
+        else:
+            raise DesignError("Sliding supports work on flat faces and on round bores or pins; "
+                              f"face {i} is neither ({f['type'].lower()}).")
+    return out
 
 
 def _component(spec: dict, setup: dict):
@@ -502,13 +603,17 @@ def _check_case(loads: list, grav: dict | None, fixtures: list[int], label: str 
 
 def run_fea(spec: dict, setup: dict) -> dict:
     """Run a linear-static analysis. `setup`:
-    {component?: name, fixtures: [face ids], loads: [{faces: [ids], force_n: N,
+    {component?: name, fixtures: [face ids], sliders?: [face ids], loads: [{faces: [ids], force_n: N,
      direction: [x, y, z] | "normal"}], quality?: coarse|normal|fine,
      gravity?: {g: multiple of standard gravity, direction: [x, y, z]},
      cases?: [{name?, loads: [...], gravity?}]}
 
     `gravity` adds the part's own weight as a body force ρ·g·a on every element (a = 1 for
     self-weight; larger values model steady acceleration, e.g. 3 g in a vehicle).
+
+    `sliders` are faces on sliding supports: held against moving in or out, free to slide in
+    their own plane, without friction. A flat face rests on a surface; a bore sits on a pin.
+    At least one fixed or sliding face is needed, and together they must hold the part.
 
     `cases` (up to 8) replaces `loads`/`gravity` with several load cases on the same supports
     and mesh. The result is then the governing case's (lowest p99 safety factor; its name is in
@@ -517,8 +622,11 @@ def run_fea(spec: dict, setup: dict) -> dict:
     t0 = time.perf_counter()
     rd, comp = _component(spec, setup)
     fixtures = [int(i) for i in setup.get("fixtures") or []]
-    if not fixtures:
+    sliders = [int(i) for i in setup.get("sliders") or []]
+    if not fixtures and not sliders:
         raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
+    if set(fixtures) & set(sliders):
+        raise DesignError("A face can't be both fixed and on a sliding support.")
     cases = setup.get("cases") or None
     if cases:
         if len(cases) > MAX_CASES:
@@ -535,6 +643,8 @@ def run_fea(spec: dict, setup: dict) -> dict:
         g_mult, lf = _check_case(loads, grav, fixtures, n)
         load_faces |= lf
         g_of.append(g_mult)
+    if load_faces & set(sliders):
+        raise DesignError("A face can't be both on a sliding support and loaded.")
 
     mat = get_material(comp.material or rd.spec.material)
     shape = comp.shape
@@ -542,10 +652,12 @@ def run_fea(spec: dict, setup: dict) -> dict:
     X, tets, surf, h = _mesh_for(shape, setup.get("quality", "normal"))
     t_mesh = time.perf_counter() - t0
 
-    fmap = _match_faces(shape, surf, sorted(set(fixtures) | load_faces))
+    fmap = _match_faces(shape, surf, sorted(set(fixtures) | set(sliders) | load_faces))
 
     def tris(ids) -> np.ndarray:
-        return np.concatenate([surf[fmap[i]][2] for i in ids])
+        return np.concatenate([surf[fmap[i]][2] for i in ids]) if ids else np.zeros((0, 3), np.int64)
+
+    slides = _slide_specs(shape, sliders, tris)
 
     def mesh_loads(loads: list) -> list[dict]:
         out = []
@@ -561,9 +673,10 @@ def run_fea(spec: dict, setup: dict) -> dict:
     if cases:
         a = _analyse_mesh(X, tets, tris(fixtures), [], mat, None, size,
                           cases=[{"name": n, "loads": mesh_loads(loads), "gravity": grav if g else None}
-                                 for (n, loads, grav), g in zip(defs, g_of)])
+                                 for (n, loads, grav), g in zip(defs, g_of)], slides=slides)
     else:
-        a = _analyse_mesh(X, tets, tris(fixtures), mesh_loads(defs[0][1]), mat, defs[0][2] if g_of[0] else None, size)
+        a = _analyse_mesh(X, tets, tris(fixtures), mesh_loads(defs[0][1]), mat, defs[0][2] if g_of[0] else None, size,
+                          slides=slides)
     geo = {"volume_mm3": float(shape.Volume()), "mass_g": float(shape.Volume() * mat["density"] / 1000)}
     out = {
         "component": comp.name,
@@ -603,7 +716,7 @@ MODAL_DOF_LIMIT = 75_000
 
 def modal(spec: dict, setup: dict) -> dict:
     """Natural frequencies and mode shapes of a part. `setup`:
-    {component?: name, fixtures?: [face ids], quality?: coarse|normal|fine, modes?: 1–12}
+    {component?: name, fixtures?: [face ids], sliders?: [face ids], quality?: coarse|normal|fine, modes?: 1–12}
 
     Solves K φ = ω² M φ on the same quadratic-tetrahedron mesh as the static analysis, with the
     consistent mass matrix, by shift-invert Lanczos on a sparse factorisation. With no fixed
@@ -617,6 +730,9 @@ def modal(spec: dict, setup: dict) -> dict:
     t0 = time.perf_counter()
     rd, comp = _component(spec, setup)
     fixtures = [int(i) for i in setup.get("fixtures") or []]
+    sliders = [int(i) for i in setup.get("sliders") or []]
+    if set(fixtures) & set(sliders):
+        raise DesignError("A face can't be both fixed and on a sliding support.")
     n_modes = int(setup.get("modes") or 6)
     if not 1 <= n_modes <= 12:
         raise DesignError("Ask for between 1 and 12 modes.")
@@ -626,15 +742,19 @@ def modal(spec: dict, setup: dict) -> dict:
     X, tets, surf, h = _mesh_for(shape, setup.get("quality", "normal"), MODAL_QUALITY, min_curvature=6, tries=9,
                                  strict=False)
     t_mesh = time.perf_counter() - t0
-    fmap = _match_faces(shape, surf, sorted(set(fixtures)))
-    fix_tris = (np.concatenate([surf[fmap[i]][2] for i in fixtures]) if fixtures else np.zeros((0, 3), np.int64))
-    out = _modal_mesh(X, tets, fix_tris, mat, n_modes, (bb.xlen, bb.ylen, bb.zlen))
+    fmap = _match_faces(shape, surf, sorted(set(fixtures) | set(sliders)))
+
+    def tris(ids) -> np.ndarray:
+        return np.concatenate([surf[fmap[i]][2] for i in ids]) if ids else np.zeros((0, 3), np.int64)
+
+    out = _modal_mesh(X, tets, tris(fixtures), mat, n_modes, (bb.xlen, bb.ylen, bb.zlen),
+                      _slide_specs(shape, sliders, tris))
     return {
         "component": comp.name,
         "material": out["material"],
         "mesh": {**out["mesh"], "size_mm": round(h, 3)},
         "mass_g": float(shape.Volume() * mat["density"] / 1000),
-        "free": not fixtures,
+        "free": not fixtures and not sliders,
         "rigid_body_modes": out["rigid_body_modes"],
         "modes": out["modes"],
         "surface": out["surface"],
@@ -646,7 +766,7 @@ def modal(spec: dict, setup: dict) -> dict:
 
 
 def _modal_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, mat: dict, n_modes: int = 6,
-                size: tuple[float, float, float] | None = None) -> dict:
+                size: tuple[float, float, float] | None = None, slides: list[tuple] | None = None) -> dict:
     """Natural frequencies of any tetrahedral mesh (the core of `modal`); arguments as in
     `_analyse_mesh`."""
     from scipy.sparse.linalg import LinearOperator, eigsh, splu
@@ -660,7 +780,12 @@ def _modal_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, mat: dict
     M = mdl.mass(rho)
     fixed = mdl.fixed_dofs(fix_tris)
     free = np.setdiff1d(np.arange(mdl.ndof), fixed)
-    A = mdl.K[free][:, free].tocsc()
+    Kt = mdl.K
+    sliding = bool(slides)
+    if sliding:
+        h_el = float(np.cbrt(mdl.dx.sum() / mdl.m.nelements * 6 * math.sqrt(2)))
+        Kt = (mdl.K + sum(mdl.sliding(t, SLIDE_STIFFNESS * E / h_el, ax) for t, ax in slides)).tocsr()
+    A = Kt[free][:, free].tocsc()
     B = M[free][:, free].tocsc()
     is_free = not len(fixed)
     t1 = time.perf_counter()
@@ -716,7 +841,12 @@ def _modal_mesh(X: np.ndarray, tets: np.ndarray, fix_tris: np.ndarray, mat: dict
         "notes": [n for n in (
             "Undamped linear vibration: stiffness and consistent mass of the solid part, isotropic material.",
             (f"Nothing is held, so the part is free in space: its {rigid} rigid-body modes at 0 Hz are left out."
-             if is_free else "Fixed faces are held rigidly; a real joint is softer, so real frequencies are a little lower."),
+             if is_free and not sliding else
+             f"The sliding supports leave {rigid} rigid motion{'s' if rigid != 1 else ''} free (0 Hz), left out here."
+             if is_free and rigid else
+             "Supports are ideal: fixed faces are held rigidly and sliding ones have no friction; a real joint is "
+             "softer, so real frequencies are a little lower." if sliding else
+             "Fixed faces are held rigidly; a real joint is softer, so real frequencies are a little lower."),
             "A mode shape has no amplitude of its own: the animation shows the shape, not how far it moves.",
             "Frequencies settle within a few percent between mesh levels (coarser meshes read slightly high); "
             "the material's real stiffness is usually the larger uncertainty.",

@@ -162,7 +162,12 @@ export default function GenerativePanel() {
         {build.components.length > 1 && <> Working on <span className="text-slate-200">{compName}</span>.</>}
       </p>
 
-      <SupportsAndLoad />
+      <SupportsAndLoad sliding={false} />
+      {sim.sliders.length > 0 && (
+        <div className="mt-1.5 text-[10.5px] leading-snug text-amber-300/90" data-testid="gen-sliders-note">
+          Generative design uses fixed faces only: the {sim.sliders.length} sliding support{sim.sliders.length === 1 ? " is" : "s are"} left out here.
+        </div>
+      )}
 
       <div className="mt-2" data-testid="gen-cases">
         {gen.extraCases.map((c, k) => (

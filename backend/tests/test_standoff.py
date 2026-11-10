@@ -7,7 +7,7 @@ import cadquery as cq
 import pytest
 
 from forge.ai import RuleInterpreter, apply_action
-from forge.engine import build_components, build_design
+from forge.engine import build_components, build_design, exact_bbox
 from forge.spec import default_spec, resolve
 from forge.templates.standoff import HEX_AF
 
@@ -49,7 +49,7 @@ def test_hand_calculated_volumes():
         assert c.shape.Volume() == pytest.approx(want, rel=1e-9), (kind, shape)
     # numbers, for the record: an M3 hex spacer 10 mm long is 171.2 mm³
     assert cases[("spacer", "hex")] == pytest.approx(171.2, abs=0.05)
-    bb = build_components(so(kind="male_female"))[1][0].shape.BoundingBox()
+    bb = exact_bbox(build_components(so(kind="male_female"))[1][0].shape)
     assert (bb.zmin, bb.zmax) == (pytest.approx(-6.0), pytest.approx(10.0))      # the stud is extra length
 
 

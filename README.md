@@ -278,7 +278,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 392 backend tests (~10 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 583 backend tests (~15 min; the optimiser tests run real FEA and topology-optimisation loops)
 ```
 
 ```bash
@@ -352,6 +352,9 @@ The suite covers:
 - **Vibration and load cases** (FEA tab): natural frequencies and animated mode shapes, within
   0.4 % of beam theory on a test beam; several load cases analysed on one mesh with the
   governing case and a stress envelope.
+- **Sliding supports and pins** (FEA tab): a face can rest on a frictionless surface, a bore on a
+  pin; supports that leave the part free to move are refused and the free motion is named.
+- **More parts:** fine-pitch and inch threads (M8×1, 1/4-20 UNC), standoffs and spacers.
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the

@@ -248,6 +248,7 @@ function SimMarkers({ geo }: { geo: Geo }) {
   const build = useForge((s) => s.build);
   const fixGeo = useMemo(() => subGeometry(geo, sim.fixtures), [geo, sim.fixtures]);
   const loadGeo = useMemo(() => subGeometry(geo, sim.load.faces), [geo, sim.load.faces]);
+  const slideGeo = useMemo(() => subGeometry(geo, sim.sliders), [geo, sim.sliders]);
   const comp = build?.components.find((c) => c.name === geo.name);
   if (!build || !comp) return null;
   const bb = build.analysis.totals.bbox;
@@ -268,6 +269,12 @@ function SimMarkers({ geo }: { geo: Geo }) {
       {fixGeo && (
         <mesh geometry={fixGeo} raycast={() => null} renderOrder={2}>
           <meshBasicMaterial color="#22c55e" transparent opacity={0.65} toneMapped={false}
+                             polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        </mesh>
+      )}
+      {slideGeo && (
+        <mesh geometry={slideGeo} raycast={() => null} renderOrder={2}>
+          <meshBasicMaterial color="#38bdf8" transparent opacity={0.65} toneMapped={false}
                              polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
         </mesh>
       )}

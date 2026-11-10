@@ -5,7 +5,7 @@ import math
 import pytest
 
 from forge import assembly
-from forge.engine import build_components, build_design
+from forge.engine import build_components, build_design, exact_bbox
 from forge.materials import get_material
 from forge.spec import default_spec, resolve
 
@@ -35,7 +35,7 @@ def test_no_overlap_at_any_opening_angle(angle):
     r = assembly.interference(comps)
     assert r["pairs_checked"] == 3 and r["clashes"] == []
     a, b = comps[0].shape, comps[1].shape
-    bb = b.BoundingBox()
+    bb = exact_bbox(b)   # the shape's own BoundingBox() follows its mesh once one exists
     if angle == 180:   # flat: 25 mm either side of the pin, as thick as the knuckles
         assert (bb.xmax, bb.zmax) == (pytest.approx(25.0), pytest.approx(6.0))
     if angle == 90:    # standing up: the leaf's edge is 25 mm above the pin axis (which is 3 mm up)

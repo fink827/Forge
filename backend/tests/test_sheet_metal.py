@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from forge import dxf
 from forge.api import app
-from forge.engine import build_components, build_design, export_bytes
+from forge.engine import build_components, build_design, exact_bbox, export_bytes
 from forge.spec import default_spec, resolve
 from forge.templates.sheet_metal import bend_math
 
@@ -41,7 +41,7 @@ def test_bent_solid_matches_the_flat_blank(angle, T, R):
     assert c.shape.Volume() == pytest.approx(m["L"] * 30 * T, rel=1e-9)
     # and the outside dimensions are the flange lengths: the base's outer face runs to x = flat_a,
     # the outside corner is OSSB further
-    bb = c.shape.BoundingBox()
+    bb = exact_bbox(c.shape)
     th = math.radians(angle)
     tip_x = m["flat_a"] + (R + T) * math.sin(th) + m["flat_b"] * math.cos(th)  # outer face's far end
     assert bb.xmin == pytest.approx(0, abs=1e-9)
@@ -52,7 +52,7 @@ def test_bent_solid_matches_the_flat_blank(angle, T, R):
 
 def test_right_angle_bracket_outside_dimensions():
     _, (c,) = build_components(sm(holes_a=0, holes_b=0))  # 40 × 30 flanges, T = R = 2
-    bb = c.shape.BoundingBox()
+    bb = exact_bbox(c.shape)
     assert (bb.xlen, bb.zlen) == (pytest.approx(40.0), pytest.approx(30.0))  # exactly the two flange lengths
 
 

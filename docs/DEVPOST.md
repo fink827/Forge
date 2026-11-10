@@ -86,7 +86,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - If the live link is down: the demo video below, or run it locally (README → Quick start).
 
 ## 6. Screenshots
-See the image gallery list at the end of this file (`docs/screenshots/`, 17 images).
+See the image gallery list at the end of this file (`docs/screenshots/`, 28 images).
 
 ## 7. Source code
 [GitHub link]. Setup instructions are in `README.md` (Quick start: backend `bash run.sh`,
@@ -196,7 +196,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 392 backend tests and 16 real-browser Playwright tests <!-- draft from overnight run; verify numbers -->. They include the full demo
+- **Tests:** 583 backend tests and 25 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser

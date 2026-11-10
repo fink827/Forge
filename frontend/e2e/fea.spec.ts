@@ -128,3 +128,30 @@ test("FEA: vibration modes of a bolted bracket", async ({ page }) => {
   await page.getByTestId("modal-animate").uncheck();
   await expect(results).toContainText("Fixed faces are held rigidly");
 });
+
+test("FEA: a face can be put on a sliding support, and a face has one role at a time", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a 60 x 40 x 20 mm block");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  const slider = page.getByTestId("fea-pick-slider"), fixed = page.getByTestId("fea-pick-fixture");
+  await expect(slider).toContainText("Sliding faces (rollers, pins)");
+  await slider.click();
+  await expect(page.getByText(/Click faces in the viewport to put them on sliding supports/)).toBeVisible();
+  const box = (await page.locator("canvas").first().boundingBox())!;
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.click(mid.x, mid.y);                       // the block fills the middle of the view
+  await expect(slider.locator("span").last()).toHaveText("1");
+  await fixed.click();
+  await page.mouse.click(mid.x, mid.y);                       // the same face, now fixed instead
+  await expect(fixed.locator("span").last()).toHaveText("1");
+  await expect(slider.locator("span").last()).toHaveText("0");
+  // generative design says it leaves sliding supports out
+  await slider.click();
+  await page.mouse.click(mid.x, mid.y);
+  await expect(slider.locator("span").last()).toHaveText("1");
+  await page.getByTestId("fea-mode-generate").click();
+  await expect(page.getByTestId("gen-sliders-note")).toContainText("1 sliding support is left out");
+});

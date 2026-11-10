@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { useState } from "react";
-import { Anchor, ArrowDownToLine, AudioWaveform, Feather, Grid3x3, Loader2, MousePointerClick, Play, Plus, Sparkles, X } from "lucide-react";
+import { Anchor, ArrowDownToLine, AudioWaveform, Feather, Grid3x3, Loader2, MousePointerClick, MoveHorizontal, Play, Plus, Sparkles, X } from "lucide-react";
 import { feaView, genActive, simCases, useForge } from "@/lib/store";
 import type { LoadDir, OptimizeEval } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
@@ -141,10 +141,10 @@ function OptRuns({ runs, target, unit }: { runs: OptimizeEval[]; target: number;
 
 /** Step 1 of both the FEA and the Generate tab: which faces are fixed, which carry the load,
  *  how much and in which direction. One shared set-up (`sim.fixtures`, `sim.load`). */
-export function SupportsAndLoad({ loads = true }: { loads?: boolean }) {
+export function SupportsAndLoad({ loads = true, sliding = true }: { loads?: boolean; sliding?: boolean }) {
   const { sim, setSim, autoSim } = useForge();
-  const PickBtn = ({ mode, icon: Icon, label, count, tone }: { mode: "fixture" | "load"; icon: typeof Anchor; label: string; count: number; tone: string }) => (
-    <button onClick={() => setSim({ pick: sim.pick === mode ? null : mode })}
+  const PickBtn = ({ mode, icon: Icon, label, count, tone, title }: { mode: "fixture" | "slider" | "load"; icon: typeof Anchor; label: string; count: number; tone: string; title?: string }) => (
+    <button onClick={() => setSim({ pick: sim.pick === mode ? null : mode })} title={title} data-testid={`fea-pick-${mode}`}
       className={clsx("flex flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] ring-1 transition",
         sim.pick === mode ? `bg-white/[0.08] ${tone} ring-current` : "bg-white/[0.03] text-slate-300 ring-white/10 hover:bg-white/[0.06]")}>
       <Icon size={14} className={tone} />
@@ -163,12 +163,19 @@ export function SupportsAndLoad({ loads = true }: { loads?: boolean }) {
         <PickBtn mode="fixture" icon={Anchor} label="Fixed faces" count={sim.fixtures.length} tone="text-emerald-400" />
         {loads && <PickBtn mode="load" icon={ArrowDownToLine} label="Loaded faces" count={sim.load.faces.length} tone="text-orange-400" />}
       </div>
+      {sliding && (
+        <div className="mt-1.5 flex">
+          <PickBtn mode="slider" icon={MoveHorizontal} label="Sliding faces (rollers, pins)" count={sim.sliders.length} tone="text-sky-400"
+            title="A sliding support stops a face moving in or out but lets it slide. A flat face rests on a frictionless surface; a bore sits on a pin and can turn." />
+        </div>
+      )}
       {sim.setupText && !sim.pick && loads && (
         <div className="mt-1.5 text-[11px] leading-snug text-slate-500">Suggested: {sim.setupText}</div>
       )}
       {sim.pick && (
         <div className="mt-1.5 flex items-center gap-1.5 rounded-md bg-sky-500/10 px-2 py-1.5 text-[11px] text-sky-200 ring-1 ring-sky-500/20">
-          <MousePointerClick size={12} />Click faces in the viewport to {sim.pick === "fixture" ? "fix" : "load"} them (click again to remove).
+          <MousePointerClick size={12} />{sim.pick === "slider" ? "Click faces in the viewport to put them on sliding supports (click again to remove)."
+            : `Click faces in the viewport to ${sim.pick === "fixture" ? "fix" : "load"} them (click again to remove).`}
           <button onClick={() => setSim({ pick: null })} className="ml-auto text-sky-300/70 hover:text-sky-100"><X size={12} /></button>
         </div>
       )}
@@ -206,7 +213,9 @@ function ModalSection() {
     <>
       <SupportsAndLoad loads={false} />
       <div className="mt-1.5 text-[10.5px] leading-snug text-slate-500" data-testid="modal-support-note">
-        {sim.fixtures.length ? `${sim.fixtures.length} fixed face${sim.fixtures.length === 1 ? "" : "s"}: the part vibrates from its mounting.`
+        {sim.fixtures.length + sim.sliders.length
+          ? `${[sim.fixtures.length ? `${sim.fixtures.length} fixed face${sim.fixtures.length === 1 ? "" : "s"}` : "",
+                sim.sliders.length ? `${sim.sliders.length} sliding face${sim.sliders.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ")}: the part vibrates from its mounting.`
           : "No fixed faces: the part is free in space, as if hanging on a thread."}
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -310,7 +319,7 @@ export default function SimulatePanel() {
       </div>
     );
   }
-  const ready = sim.fixtures.length > 0 && ((sim.load.faces.length > 0 && sim.load.force_n !== 0) || sim.gravity > 0);
+  const ready = sim.fixtures.length + sim.sliders.length > 0 && ((sim.load.faces.length > 0 && sim.load.force_n !== 0) || sim.gravity > 0);
   const conv = sim.conv && sim.conv.hash === build.spec_hash ? sim.conv : null;
   const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toPrecision(d) : "∞");
 
@@ -378,7 +387,7 @@ export default function SimulatePanel() {
         {sim.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving… <Elapsed /></>
           : <><Play size={14} />Run analysis{cases.length ? ` (${cases.length} load cases)` : ""}</>}
       </button>
-      {!ready && !sim.running && <div className="mt-1.5 text-center text-[10.5px] text-slate-500">Pick at least one fixed face and a loaded face (or turn on self-weight), or press Suggest.</div>}
+      {!ready && !sim.running && <div className="mt-1.5 text-center text-[10.5px] text-slate-500">Pick at least one fixed or sliding face and a loaded face (or turn on self-weight), or press Suggest.</div>}
       {sim.error && <div className="mt-2 rounded-md bg-red-500/10 p-2 text-[11.5px] text-red-200 ring-1 ring-red-500/20">{sim.error}</div>}
       {stale && <div className="mt-2 rounded-md bg-amber-500/10 p-2 text-[11.5px] text-amber-200 ring-1 ring-amber-500/20">The design changed since this analysis — run it again.</div>}
 

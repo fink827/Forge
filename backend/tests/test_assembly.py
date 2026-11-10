@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from forge import assembly, fasteners
 from forge.api import app
-from forge.engine import build_components, build_design
+from forge.engine import build_components, build_design, exact_bbox
 from forge.spec import default_spec, resolve
 from forge.templates.base import Component
 
@@ -53,7 +53,7 @@ def test_screw_solid_volume():
     head = math.pi / 4 * 5.5 ** 2 * 3.0 - (3 * math.sqrt(3) / 2 * (2.5 / math.sqrt(3)) ** 2) * 1.5  # minus the hex socket
     shank = math.pi / 4 * 2.98 ** 2 * 8
     assert s.Volume() == pytest.approx(head + shank, rel=1e-6)
-    bb = s.BoundingBox()
+    bb = exact_bbox(s)
     assert (bb.zmin, bb.zmax) == pytest.approx((-8.0, 3.0))
 
 

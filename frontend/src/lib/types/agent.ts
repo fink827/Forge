@@ -1,2 +1,2 @@
-// Design-agent, vision and design-review types (stream A).
+// Design-agent, vision and design-review types.
 export {};

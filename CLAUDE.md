@@ -3,7 +3,7 @@
 FORGE turns plain-language part requests into real OpenCascade B-rep CAD, with measured analysis,
 validated FEA and verified exports. It is a SLAY HACKS 2026 entry (deadline 2026-12-07).
 
-Read first: `docs/HANDOFF.md` (architecture), `docs/TEAM.md` (who owns which files and the git
+Read first: `docs/HANDOFF.md` (architecture), `docs/TEAM.md` (areas, parallel sessions and the git
 workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges require).
 
 ## Hard rules
@@ -13,7 +13,7 @@ workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges 
   developer may use their *own* key on their own machine: they put it in `backend/.env`
   (gitignored) or the app's Settings themselves. Check `git status` before every commit. CI
   and tests run without a key (scripted stub client). A public deployment must stay keyless:
-  visitors bring their own key. On Matthew's machine there is no key: don't add one.
+  visitors bring their own key. Matthew has no key today: don't add one.
 - **Spend real API credits deliberately.** Real-key runs (evals, recording fixtures, manual checks)
   are fine on the key owner's machine when they ask for them; use the stub for everything else
   and cap agent loops (iterations and tokens).
@@ -22,7 +22,7 @@ workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges 
   closed-form or physical check in the tests. State limits in the UI and docs.
 - **Never call deterministic code "AI".** Claude interprets requests and (soon) drives tools;
   the CAD kernel, measurements, FEA and optimisers are engineering code.
-- **Stay in your stream** (`docs/TEAM.md`). Shared files get small, separate PRs.
+- **One area per task, one session per checkout** (`docs/TEAM.md`). Shared files get small, separate commits.
 - Work on a branch, never directly on `main`. Don't push or open PRs unless the person you're
   working with asks.
 

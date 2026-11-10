@@ -1,4 +1,4 @@
-// Finite-element analysis, convergence and sizing types (stream A).
+// Finite-element analysis, convergence and sizing types.
 import type { Spec } from "./common";
 
 export type LoadDir = "normal" | [number, number, number];

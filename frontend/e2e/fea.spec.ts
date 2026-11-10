@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Finite-element analysis, convergence and load-driven sizing (stream A).
+// Finite-element analysis, convergence and load-driven sizing.
 
 test("FEA: suggested supports on a bracket, solve, stress results and legend", async ({ page }) => {
   test.setTimeout(120_000);

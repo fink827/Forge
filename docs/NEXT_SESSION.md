@@ -5,8 +5,7 @@ Open a new session on `Slay Hacks/forge/` and paste everything below the line.
 ---
 
 Continue work on **FORGE**: our SLAY HACKS 2026 entry (deadline **Mon Dec 7, 2026**; feature
-freeze Thu Dec 3, submit Sun Dec 6). I'm **Matthew, stream A: engineering, proof and
-submission**. Read, in this order: `CLAUDE.md`, `docs/TEAM.md`, `docs/ROADMAP.md`,
+freeze Thu Dec 3, submit Sun Dec 6). I'm **Matthew**, the only person on the team; you work with me. Read, in this order: `CLAUDE.md`, `docs/TEAM.md`, `docs/ROADMAP.md`,
 `docs/HANDOFF.md`. The rules judges use are in `docs/HACKATHON_RULES.md`; what's still missing
 for the submission is in `docs/SUBMISSION_CHECKLIST.md`.
 
@@ -27,20 +26,19 @@ for the submission is in `docs/SUBMISSION_CHECKLIST.md`.
   - templates parse their own phrases via `Template.parse_text`;
   - e2e split into `core`/`parts`/`fea` specs;
   - GitHub Actions CI;
-  - the two-person team docs and Preston's first brief.
+  - the team docs (now one person: Matthew + Claude sessions).
 
-  **First job: make sure it's merged into `main` and pushed**, because Preston starts from it.
+  **First job: make sure it's merged into `main` and pushed.**
   CI has never run on GitHub yet, so watch the first run and fix whatever the Linux runner
   needs.
-- Team: **Preston** (stream B: AI and hosting) has a Claude Max plan and API credits, and owns
-  everything Claude-dependent. His first task is `docs/briefs/preston-01-vision-to-cad.md`.
-  **I have no API credits**, so my sessions never use a key.
+- Team: **just Matthew**, with Claude Code sessions. **I have no API credits**, so sessions never use a key.
+  The big next task is the overnight generative-design run: `docs/briefs/matthew-01-generative-design.md`.
 
 ## Rules (keep following them)
 
 - Work autonomously; keep quality high; never fake functionality; be honest about limits;
   never describe deterministic code (CAD, FEA, optimisers, the offline parser) as AI.
-- Work on a branch per task (`matthew/<topic>`), small PRs, and stay in stream A files
+- Work on a branch per task (`matthew/<topic>`), small PRs, and work in one area per task
   (`docs/TEAM.md`). Shared files get small, separate changes.
 - After each item: the backend tests (`cd backend && .venv/bin/python -m pytest -q`, ~6–11 min,
   run in the background), `npx tsc --noEmit`, `npx eslint src e2e`, and `npm run test:e2e`
@@ -50,10 +48,10 @@ for the submission is in `docs/SUBMISSION_CHECKLIST.md`.
   `cd backend && nohup bash run.sh &`). It has no auto-reload. The frontend is usually already
   running on port 3000. Never `next build` into `.next` while dev runs.
 - Don't open `.pdf` URLs in the browser pane; render PDFs with `pypdfium2` instead.
-- Keep `docs/streams/a.md` up to date; once a week, fold `docs/streams/{a,b}.md` into README /
+- Keep `docs/streams/a.md` up to date; once a week, fold `docs/streams/a.md` into README /
   HANDOFF / DEVPOST.
 
-## My task queue (stream A, from `docs/TEAM.md`)
+## My task queue (from `docs/TEAM.md`)
 
 1. **Merge the refactor and get CI green on GitHub** (see above).
 2. **A1: standoff/spacer template.** This is also the reference example of a template with its
@@ -73,5 +71,5 @@ for the submission is in `docs/SUBMISSION_CHECKLIST.md`.
   supports only, no threads.
 - Belts are drawn without teeth; HTD grooves are an approximation; smooth-loft shells don't have
   uniform walls.
-- The Claude path has never run with a real key (Preston's P0 eval will be the first time).
+- The Claude path has never run with a real key (P0 waits until there's a key).
   The Docker images have never been built.

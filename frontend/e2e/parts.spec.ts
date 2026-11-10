@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Part families from plain language (stream B adds its families' tests here).
+// Part families from plain language (new families add their tests here).
 
 test("custom part: shell from plain language, measured wall, feature highlight", async ({ page }) => {
   await page.goto("/");

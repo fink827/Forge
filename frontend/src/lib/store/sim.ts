@@ -1,4 +1,4 @@
-// FEA, convergence and sizing state and actions (stream A).
+// FEA, convergence and sizing state and actions.
 import type { StateCreator } from "zustand";
 import { api } from "../api";
 import type { ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, OptimizeEval, OptimizeResult, OptimizeStart, Spec } from "../types";

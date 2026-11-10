@@ -1,4 +1,4 @@
-// Part-library, manufacturing and assembly state and actions (stream B). Add yours here, not in core.ts.
+// Part-library, manufacturing and assembly state and actions. Add yours here, not in core.ts.
 import type { StateCreator } from "zustand";
 import type { ForgeState } from "./index";
 

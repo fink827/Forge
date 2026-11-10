@@ -26,7 +26,7 @@ Weak spots against the judging criteria:
 ## Every idea, scored
 
 Scores are 1–5 per judging criterion, weighted by the official weights. Effort is in
-person-days. ⚿ means it needs Claude API credits to build and test properly.
+person-days. ⚿ means it needs Claude API credits to build and test properly (there is no key yet).
 
 | # | Idea | Innov. 25 % | Tech 25 % | Impact 20 % | AI 15 % | UX 15 % | **Score** | Effort | Risk |
 |---|---|---|---|---|---|---|---|---|---|
@@ -75,50 +75,54 @@ real-world. #7 and #13 are the evidence. #11 makes it judgeable.
 
 ## Who does what
 
-Two people (details and file ownership in [`TEAM.md`](TEAM.md)):
-- **Matthew (stream A: engineering, proof and submission).** No API credits needed: generative
-  design, FEA depth, part library, assemblies, the physical test, user testing, the video and
-  Devpost.
-- **Preston (stream B: AI and hosting).** Has a Claude Max plan **and API credits**, so every
-  Claude-dependent feature is his: the eval, photo/sketch → CAD, the design agent, design review,
-  requirements → verification, recorded replays, hosting.
+One person, Matthew, working with Claude Code sessions (how parallel sessions stay out of each
+other's way: [`TEAM.md`](TEAM.md)). **There is no API key yet**, so the ⚿ ideas are a decision:
 
-The credits problem is solved by the split: AI features are built against the scripted stub so
-CI never needs a key, and Preston runs the real-key checks, evals and recordings on his machine.
-Budget target: under $0.50 per agent run (a cheaper model for inner steps if needed).
+- **Without a key:** AI features can be built and tested against the scripted stub, but never
+  checked against real Claude, and the demo can't show them working. That is not enough to claim
+  them. So without a key, AI work stays small: fix the offline parser (P1) and state plainly that
+  the Claude path is untested.
+- **With a key** (even a small prepaid amount, used only on Matthew's machine): the first eval
+  (P0), then the design agent (P2–P3) with one recorded real run. Budget target: under $0.50 per
+  agent run.
+
+Engineering and proof never need a key, so they come first.
 
 ## Calendar
 
 Feature freeze: **Thu Dec 3**. Submit by **Sun Dec 6** (one day of buffer before the Dec 7
 deadline).
 
-### Week 1 · Nov 8–14 · foundations
+### Week 1 · Nov 8–15 · generative design
 - ✅ **The pre-split refactor** (done Nov 8; see TEAM.md): `api.py` into routers, `store.ts` into
   slices, `types.ts` per area, the e2e spec per area, templates parse their own phrases, CI.
-- **Preston:** onboarding, first real-key eval (P0), then **photo/sketch → CAD** (P1,
-  [brief](briefs/preston-01-vision-to-cad.md)).
-- **Matthew:** standoff template (A1), fine/imperial threads (A2), then start generative design (A3).
+- Push `main` and get CI green on GitHub.
+- **Generative design (A3)** as an overnight run
+  ([brief](briefs/matthew-01-generative-design.md)), then review, fix and merge it.
+- Offline-parser false positives (P1); standoff template (A1).
 
-### Week 2 · Nov 15–21 · the AI core and generative design
-- **Preston:** finish P1; design agent part 1, the tool layer and loop (P2).
-- **Matthew:** generative design (A3); FEA depth (A4).
+### Week 2 · Nov 16–22 · depth and hosting
+- FEA depth: modal + load-case envelope (A4); fine/imperial threads (A2).
+- Hosting (P6): build the Docker images for the first time; a public keyless URL.
+- **Decide on a key.** With one: the eval (P0), then start the design agent (P2).
 
-### Week 3 · Nov 22–28 · depth (US Thanksgiving is Nov 26, so plan for a short week)
-- **Preston:** agent timeline UI and recorded replays (P3); AI design review (P4).
-- **Matthew:** snap-fits, hinges, sheet metal + DXF, fits (A5); assemblies (A6).
-- **Matthew:** start the physical test (#7) early: printing and failing parts takes calendar time.
+### Week 3 · Nov 23–29 · real-world parts (US Thanksgiving is Nov 26: a short week)
+- Snap-fits, hinges, sheet metal + DXF, fits (A5); assemblies (A6), scoped to what fits.
+- Start the physical test (#7) early: print the original and the generated bracket and load
+  them to failure. Printing and failing parts takes calendar time.
+- With a key: agent timeline UI and recorded replays (P3).
 
-### Week 4 · Nov 29–Dec 3 · proof and polish
-- **Preston:** requirements → verification report (P5); hosting, share links and AR (P6).
-- **Matthew:** user testing (#13) and fixes; physical-test results into README/DEVPOST; voice
-  input (#14) if there's time.
-- STEP import (#5) **only if everything above is done**.
+### Week 4 · Nov 30–Dec 3 · proof and polish
+- User testing (#13) and fixes; physical-test results into README/DEVPOST.
+- Share links (P6); voice input (#14) if there's time.
+- STEP import (#5), AR, vision (P4) and design review (P5) **only if everything above is done**.
 - Thu Dec 3: feature freeze.
 
 ### Dec 4–6 · submission
-- Re-record the video (2–4 min) showing the agent, the vision path and the physical test.
+- Record the video (2–4 min): generative design live, the verification FEA, the physical test,
+  and the agent only if it really ran.
 - New screenshots; DEVPOST sections 1–8 final; the repo made public with a licence; every
-  link checked from a logged-out browser; all team members credited; submit.
+  link checked from a logged-out browser; submit.
 
 ## Definition of done for any feature
 

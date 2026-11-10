@@ -1,4 +1,4 @@
-"""Stateless CAD: build, validate and drawing views of a spec. Stream B adds part-library and assembly endpoints here."""
+"""Stateless CAD: build, validate and drawing views of a spec. New part-library and assembly endpoints here."""
 from __future__ import annotations
 
 import logging

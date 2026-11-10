@@ -73,7 +73,7 @@ merge.
 - **Never call this AI.** Topology optimisation is deterministic engineering code.
 - **Never loosen a tolerance** in an existing test to make it pass, and never edit the existing
   FEA tolerances in `tests/test_fea.py`.
-- **Keep stream-A functions backward compatible:** `fea.run_fea`, `fea.suggest`, `fea.optimize`,
+- **Keep the engineering functions backward compatible:** `fea.run_fea`, `fea.suggest`, `fea.optimize`,
   `fea.convergence` keep their signatures and return shapes. Add optional arguments and new
   functions only.
 - **Git:** work on `matthew/generative-design` (create it from the current `HEAD`). Commit after

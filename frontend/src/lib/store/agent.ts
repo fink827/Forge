@@ -1,4 +1,4 @@
-// Design-agent, vision and design-review state and actions (stream A). Empty until the agent lands.
+// Design-agent, vision and design-review state and actions. Empty until the agent lands.
 import type { StateCreator } from "zustand";
 import type { ForgeState } from "./index";
 

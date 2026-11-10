@@ -105,3 +105,55 @@ test("assembly: motor mount from plain language, measured mates, exploded view, 
   await expect(page.getByTestId("assembly-interference")).toContainText("Motor × Screw 1: 24.41 mm³");
   await expect(page.getByText(/the screw bottoms out before it clamps/)).toBeVisible();
 });
+
+test("sheet metal: bracket from plain language, flat pattern, verified DXF export", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a sheet metal bracket from 2 mm aluminium, 40 mm and 30 mm flanges, 50 mm wide, with two M4 holes in each flange.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  // L = 40 + 30 − BD, BD = 2·(2+2) − (π/2)·(2 + 0.44·2) = 3.476
+  await expect(page.getByText(/L = 40 \+ 30 − 3\.476 = 66\.524 mm/)).toBeVisible();
+  await page.getByRole("button", { name: "Make" }).click();
+  const flat = page.getByTestId("flat-pattern");
+  await expect(flat).toContainText("66.52 × 50.0 mm");
+  await expect(flat.locator("svg circle")).toHaveCount(4);
+  await page.getByRole("button", { name: "Export" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /DXF flat pattern/ }).click()]);
+  expect(download.suggestedFilename()).toMatch(/_flat\.dxf$/);
+  await expect(page.getByText(/read back: 66\.52 × 50\.00 mm, 4 holes, 1 bend line/)).toBeVisible();
+});
+
+test("snap-fit strain, an ISO 286 fit lookup, and a hinge with measured clearances", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a snap-fit clip 20 mm long, 2 mm thick and 8 mm wide with a 1.5 mm hook in PETG.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText(/ε = 1\.5 × 2 × 1\.5 \/ 20² = 1\.12 %, within PETG's 2\.38 %/)).toBeVisible();
+  await expect(page.getByText(/P = 6\.30 N/)).toBeVisible();
+  // the ISO 286 lookup lives in the same tab
+  const fit = page.getByTestId("fit-advisor");
+  await fit.getByLabel("ISO 286 fit").fill("40 H7/p6");
+  await fit.getByRole("button", { name: "Look up" }).click();
+  await expect(page.getByTestId("fit-result")).toContainText("interference fit");
+  await expect(page.getByTestId("fit-result")).toContainText("40.026 to 40.042 mm");
+  await expect(page.getByTestId("fit-result")).toContainText("1 to 42 µm");
+  await fit.getByLabel("ISO 286 fit").fill("25 H7/z6");
+  await fit.getByRole("button", { name: "Look up" }).click();
+  await expect(page.getByTestId("fit-error")).toContainText("isn't tabulated");
+
+  await page.getByRole("button", { name: "New Design" }).click();
+  const p2 = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await p2.fill("Make a hinge 40 mm long with 25 mm leaves, 3 mm thick, 5 knuckles and a 3 mm pin.");
+  await p2.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByTestId("assembly-interference")).toContainText("No two parts overlap: 3 pairs");
+  await expect(page.getByTestId("assembly-mates")).toContainText("smallest gap 0.3000 mm");
+  await expect(page.getByText(/4 shear planes/)).toBeVisible();
+});

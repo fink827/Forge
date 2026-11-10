@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { api, baseHeaders } from "@/lib/api";
 import { useForge } from "@/lib/store";
 
-interface Verification { ok: boolean; format: string; volume_error_pct?: number; watertight?: boolean; reimported_solids?: number; triangles?: number; bytes: number }
+interface Verification { ok: boolean; format: string; volume_error_pct?: number; watertight?: boolean; reimported_solids?: number; triangles?: number; bytes: number;
+  checks?: { flat_length_mm: number; flat_width_mm: number; holes: number; bend_lines: number } }
 
 export default function Toolbar() {
   const { project, build, rename, undo, redo, units, setUnits, saveComponent, busy, setDrawer } = useForge();
@@ -55,6 +56,7 @@ export default function Toolbar() {
     { fmt: "step", label: "STEP (AP214)", sub: "CAD interchange · assembly", icon: FileBox },
     { fmt: "stl", label: "STL", sub: "3D printing · binary mesh", icon: FileBox },
     { fmt: "3mf", label: "3MF", sub: "Modern slicers", icon: FileBox },
+    ...(build?.flat_pattern ? [{ fmt: "dxf", label: "DXF flat pattern", sub: "Laser / waterjet cutting · bend line", icon: FileBox }] : []),
     { fmt: "pdf", label: "PDF summary", sub: "Drawings, checks, BOM", icon: FileText },
     { fmt: "bom", label: "Bill of materials", sub: "CSV", icon: Table },
     { fmt: "json", label: "Design spec", sub: "Editable FORGE JSON", icon: FileJson },
@@ -133,6 +135,7 @@ export default function Toolbar() {
                       {verified.format === "step" && `re-imported ${verified.reimported_solids} solid(s), volume Δ ${verified.volume_error_pct?.toExponential(1)} %`}
                       {verified.format === "stl" && `${verified.triangles?.toLocaleString()} tris, ${verified.watertight ? "watertight" : "OPEN"}, volume Δ ${verified.volume_error_pct?.toFixed(3)} %`}
                       {verified.format === "3mf" && `${verified.triangles?.toLocaleString()} tris`}
+                      {verified.format === "dxf" && verified.checks && `read back: ${verified.checks.flat_length_mm.toFixed(2)} × ${verified.checks.flat_width_mm.toFixed(2)} mm, ${verified.checks.holes} holes, ${verified.checks.bend_lines} bend line`}
                     </div>
                   </>
                 )}

@@ -28,6 +28,10 @@ gaps you find.
     with `check_interference`, `mates()` and `explode()`; `engine._assembly` runs them after
     the build and `build["assembly"]` / `build["explode"]` carry the result
     (`templates/motor_mount.py` is the example; `tests/test_assembly.py`).
+  - `templates/sheet_metal.py` (+ `dxf.py`: R12 writer and reader; `export_bytes(spec, "dxf")`
+    verifies by reading back), `templates/snap_fit.py`, `templates/hinge.py`, `fits.py`
+    (ISO 286 tables, `/api/fits`). A template with `flat_pattern()` gets a DXF export and no
+    print/machining estimates; one with `checks_for(p, material)` gets material-aware checks.
   - `fea.py`: linear-static FEA (gmsh → P2 tets → vectorised stiffness → pyamg-preconditioned
     CG, direct fallback); faces matched to gmsh surfaces by centroid/area; validated in
     `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). `_Model` holds

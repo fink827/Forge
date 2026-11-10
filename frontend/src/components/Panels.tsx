@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { api } from "@/lib/api";
 import { fmtArea, fmtLen, fmtVol, useForge } from "@/lib/store";
-import type { Check, Views } from "@/lib/types";
+import type { Check, FitResult, FlatPattern, Views } from "@/lib/types";
 
 const KIND: Record<Check["kind"], { label: string; cls: string; tip: string }> = {
   geometric: { label: "Measured", cls: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25", tip: "Computed from the actual B-rep / mesh geometry" },
@@ -78,6 +78,47 @@ export function FeatureTree() {
           );
         })}
       </ol>
+    </div>
+  );
+}
+
+/** ISO 286 hole-basis fits: type "25 H7/g6" and get both sets of limits and the clearance range. */
+function FitAdvisor() {
+  const [text, setText] = useState("25 H7/g6");
+  const [res, setRes] = useState<FitResult | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const run = () => {
+    setErr(null);
+    api.fit(text).then(setRes).catch((e) => { setRes(null); setErr(String(e.message || e)); });
+  };
+  const um = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 1000).toFixed(v * 1000 % 1 ? 1 : 0)}`;
+  const tone = res?.kind === "clearance" ? "text-emerald-300" : res?.kind === "interference" ? "text-sky-300" : "text-amber-300";
+  return (
+    <div className="mt-4" data-testid="fit-advisor">
+      <div className="mb-1.5 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Shaft and hole fits (ISO 286)</h4><Kind k="rule" /></div>
+      <div className="flex gap-1.5">
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} aria-label="ISO 286 fit"
+          placeholder="25 H7/g6" className="min-w-0 flex-1 rounded-md bg-white/[0.04] px-2 py-1.5 font-mono text-[12px] text-slate-100 ring-1 ring-white/10 focus:outline-none focus:ring-[#ff6b2c]/50" />
+        <button onClick={run} className="rounded-md bg-white/[0.06] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1]">Look up</button>
+      </div>
+      {err && <div className="mt-1.5 text-[11px] text-red-300" data-testid="fit-error">{err}</div>}
+      {res && (
+        <div className="mt-1.5 rounded-lg bg-white/[0.025] p-2.5 text-[11.5px] ring-1 ring-white/[0.06]" data-testid="fit-result">
+          <div className="flex items-baseline gap-2"><span className="font-mono text-[13px] text-slate-100">{res.designation}</span>
+            <span className={clsx("font-medium capitalize", tone)}>{res.kind} fit</span></div>
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-300">
+            <dt className="font-sans text-slate-500">Hole {res.hole.code}</dt><dd>{res.hole.min_mm.toFixed(3)} to {res.hole.max_mm.toFixed(3)} mm ({um(res.hole.lower_mm)} / {um(res.hole.upper_mm)} µm)</dd>
+            <dt className="font-sans text-slate-500">Shaft {res.shaft.code}</dt><dd>{res.shaft.min_mm.toFixed(3)} to {res.shaft.max_mm.toFixed(3)} mm ({um(res.shaft.lower_mm)} / {um(res.shaft.upper_mm)} µm)</dd>
+            <dt className="font-sans text-slate-500">{res.kind === "interference" ? "Interference" : "Clearance"}</dt>
+            <dd>{res.kind === "interference"
+              ? `${(-res.max_clearance_mm * 1000).toFixed(0)} to ${(-res.min_clearance_mm * 1000).toFixed(0)} µm`
+              : `${(res.min_clearance_mm * 1000).toFixed(res.min_clearance_mm * 1000 % 1 ? 1 : 0)} to ${(res.max_clearance_mm * 1000).toFixed(res.max_clearance_mm * 1000 % 1 ? 1 : 0)} µm`}</dd>
+          </dl>
+          {res.use && <div className="mt-1.5 text-slate-400">{res.use.charAt(0).toUpperCase() + res.use.slice(1)}.</div>}
+          <div className="mt-1 text-[10.5px] leading-snug text-slate-500">{res.printing_note}</div>
+        </div>
+      )}
+      {!res && !err && <div className="mt-1 text-[10.5px] text-slate-500">Hole-basis fits from the ISO 286 tables: sizes 1 to 180 mm, holes H5 to H11, shafts d, e, f, g, h, js, k, m, n, p.</div>}
     </div>
   );
 }
@@ -182,6 +223,7 @@ export function AnalysisPanel() {
           );
         })}
       </div>
+      <FitAdvisor />
       <p className="mt-3 text-[10.5px] leading-snug text-slate-600">
         FORGE measures geometry exactly and applies documented, simplified formulas; the FEA tab runs a validated
         linear-static finite-element analysis. Neither certifies a part as safe — validate load-bearing parts by test.
@@ -250,6 +292,37 @@ function Drawing({ views }: { views: Views }) {
   );
 }
 
+/** The blank a sheet-metal part is cut from: outline, holes and the bend line, to scale. */
+function FlatPatternCard({ f }: { f: FlatPattern }) {
+  const pad = Math.max(f.length, f.width) * 0.12;
+  const sw = Math.max(f.length, f.width) / 260;
+  const fs = Math.max(f.length, f.width) * 0.05;
+  const r = f.hole_diameter / 2;
+  return (
+    <div data-testid="flat-pattern">
+      <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Flat pattern</h4><Kind k="geometric" /></div>
+      <svg viewBox={`${-pad} ${-f.width / 2 - pad} ${f.length + 2 * pad} ${f.width + 2 * pad + fs * 1.6}`} className="w-full rounded-lg bg-white/[0.02] ring-1 ring-white/[0.06]"
+           role="img" aria-label="Flat pattern of the sheet before bending">
+        <rect x={f.bend_zone[0]} y={-f.width / 2} width={f.bend_zone[1] - f.bend_zone[0]} height={f.width} fill="rgba(255,107,44,0.10)" />
+        <rect x={0} y={-f.width / 2} width={f.length} height={f.width} fill="none" stroke="#cbd5e1" strokeWidth={sw} />
+        {f.holes.map(([x, y], i) => <circle key={i} cx={x} cy={-y} r={r} fill="none" stroke="#cbd5e1" strokeWidth={sw} />)}
+        <line x1={f.bend_x} y1={-f.width / 2} x2={f.bend_x} y2={f.width / 2} stroke="#ff6b2c" strokeWidth={sw} strokeDasharray={`${sw * 5} ${sw * 3}`} />
+        <text x={f.length / 2} y={f.width / 2 + pad * 0.5 + fs} textAnchor="middle" fontSize={fs} fill="#94a3b8" fontFamily="monospace">{f.length.toFixed(2)} × {f.width.toFixed(2)} mm</text>
+      </svg>
+      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+        <Stat label="Flat blank" value={`${f.length.toFixed(2)} × ${f.width.toFixed(1)} mm`} sub={`${f.thickness} mm sheet`} />
+        <Stat label="Bend line" value={`${f.bend_x.toFixed(2)} mm`} sub="from the base flange's end" />
+        <Stat label="Bend allowance" value={`${f.bend_allowance.toFixed(3)} mm`} sub={`K = ${f.k_factor}`} />
+        <Stat label="Bend deduction" value={`${f.bend_deduction.toFixed(3)} mm`} sub={`${f.angle_deg}° at R${f.inside_radius}`} />
+      </div>
+      <div className="mt-1 text-[10.5px] leading-snug text-slate-500">
+        The orange band is the material that forms the bend; the dashed line is where the press brake&apos;s punch goes. Export → DXF flat pattern
+        gives this as a cutting file (layers CUT and BEND). The K-factor depends on the shop&apos;s tooling: ask for theirs.
+      </div>
+    </div>
+  );
+}
+
 export function ManufacturePanel() {
   const { build, units } = useForge();
   const [views, setViews] = useState<Views | null>(null);
@@ -266,6 +339,8 @@ export function ManufacturePanel() {
   const best = a.orientations[0];
   return (
     <div className="h-full overflow-y-auto px-3 py-3">
+      {!build.flat_pattern && (
+        <>
       <div className="mb-1.5 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Print orientation</h4><Kind k="geometric" /></div>
       <div className="rounded-lg bg-emerald-500/[0.06] p-2.5 text-[12px] text-slate-200 ring-1 ring-emerald-500/20">
         Recommended: <span className="font-semibold text-emerald-300">{best.orientation}</span>
@@ -282,6 +357,8 @@ export function ManufacturePanel() {
           ))}
         </tbody>
       </table>
+        </>
+      )}
 
       {a.fdm && (
         <>
@@ -305,6 +382,8 @@ export function ManufacturePanel() {
         </>
       )}
 
+      {build.flat_pattern && <FlatPatternCard f={build.flat_pattern} />}
+
       <div className="mb-1.5 mt-4 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Bill of materials</h4></div>
       <table className="w-full text-[11px]">
         <thead><tr className="text-left text-slate-500"><th className="font-normal">#</th><th className="font-normal">Part</th><th className="font-normal">Qty</th><th className="font-normal">Material</th><th className="text-right font-normal">Mass</th></tr></thead>
@@ -313,7 +392,7 @@ export function ManufacturePanel() {
                                                       mass_g: c.mass_g, process: "" }))).map((r) => (
             <tr key={r.item} className="border-t border-white/5">
               <td className="py-1 align-top text-slate-500">{r.item}</td><td className="pr-2">{r.part}</td><td className="align-top">{r.qty}</td>
-              <td className={clsx("align-top", r.process === "buy" ? "text-sky-300/80" : "text-slate-400")}>{r.process === "buy" ? "buy" : r.material}</td>
+              <td className={clsx("align-top", r.process === "buy" || r.process === "Purchased" ? "text-sky-300/80" : "text-slate-400")}>{r.process === "buy" || r.process === "Purchased" ? "buy" : r.material}</td>
               <td className="text-right align-top font-mono">{typeof r.mass_g === "number" ? `${r.mass_g.toFixed(2)} g` : "—"}</td>
             </tr>
           ))}

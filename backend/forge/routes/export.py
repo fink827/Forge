@@ -38,14 +38,16 @@ async def _export_response(spec: dict, fmt: str, component: str | None, project:
         pdf = await asyncio.to_thread(pdf_report, b, views, project, version, fea)
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{base}_summary.pdf"'})
-    if fmt not in ("stl", "step", "3mf"):
+    if fmt not in ("stl", "step", "3mf", "dxf"):
         raise HTTPException(400, f"Unsupported export format '{fmt}'")
     data, report = await POOL.run("export", spec, fmt, component)
     if not report.get("ok"):
         raise DesignError("Export failed verification — refusing to deliver an invalid file.",
                           [json.dumps(report)])
-    media = {"stl": "model/stl", "step": "model/step", "3mf": "model/3mf"}[fmt]
-    ext = {"stl": "stl", "step": "step", "3mf": "3mf"}[fmt]
+    media = {"stl": "model/stl", "step": "model/step", "3mf": "model/3mf", "dxf": "image/vnd.dxf"}[fmt]
+    ext = {"stl": "stl", "step": "step", "3mf": "3mf", "dxf": "dxf"}[fmt]
+    if fmt == "dxf":
+        base += "_flat"
     return Response(data, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="{base}.{ext}"',
         "X-Forge-Verification": json.dumps({k: v for k, v in report.items() if k != "entries"},

@@ -858,6 +858,17 @@ def suggest(spec: dict) -> dict:
         load = [f for f in holes if abs(f["axis"][0]) > 0.99 and f["radius"] < 5]      # the four motor screws
         text = (f"bolted down through its {len(fix)} foot holes; the motor's weight hangs on the "
                 f"{len(load)} screw holes of the face plate")
+    elif t == "snap_fit":
+        fix = facing(2, -1, "min")                                                      # the base's underside
+        x_land = p["thickness"] + p["undercut"]
+        load = [f for f in planes if abs(f["normal"][0]) > 0.99 and abs(f["center"][0] - x_land) < 1e-6 and f["center"][2] > 0]
+        direction = [-1.0, 0.0, 0.0]
+        text = "held by its base; the hook is pushed sideways, as it is while the parts are pushed together"
+    elif t == "sheet_metal_bracket":
+        fix = [f for f in holes if abs(f["axis"][2]) > 0.99]                           # holes in the base flange
+        load = [f for f in holes if abs(f["axis"][2]) <= 0.99 and f.get("span", 0) > 6.2]  # full holes in the upright, not the inside of the bend
+        text = (f"bolted down through the {len(fix)} holes of its base flange; the load hangs on the "
+                f"{len(load)} holes of the upright")
     if not fix or not load:
         fix = facing(2, -1, "min")
         top = largest(facing(2, 1, "max"))

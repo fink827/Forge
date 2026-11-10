@@ -57,7 +57,7 @@ export interface AssemblyReport { pairs_checked: number; clashes: AssemblyClash[
 export interface FlatPattern {
   length: number; width: number; bend_x: number; holes: [number, number][]; bend_zone: [number, number];
   bend_allowance: number; bend_deduction: number; outside_setback: number; angle_deg: number;
-  inside_radius: number; k_factor: number; thickness: number; cut_length: number; note: string;
+  inside_radius: number; k_factor: number; thickness: number; cut_length: number; hole_diameter: number; note: string;
 }
 export interface Orientation {
   orientation: string; up: number[]; overhang_area: number; contact_area: number; height: number;

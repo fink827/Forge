@@ -25,6 +25,7 @@ def bom_rows(build: dict) -> list[dict]:
     rows = []
     made = [c for c in build["analysis"]["components"]
             if not (build["spec"]["template"] == "belt_drive" and c["name"] == "Belt")]  # bought, listed below
+    sheet = hasattr(TEMPLATES[build["spec"]["template"]], "flat_pattern")
     bought: dict[str, dict] = {}
     for c in made:
         if c.get("bom_name") == "":  # belongs to another line (e.g. a motor's shaft)
@@ -47,8 +48,8 @@ def bom_rows(build: dict) -> list[dict]:
             "item": 0, "part": c.get("bom_name") or c["name"], "qty": c["quantity"], "material": c["material_name"],
             "volume_cm3": round(c["volume_mm3"] / 1000, 3), "mass_g": round(c["mass_g"], 2),
             "size_mm": " x ".join(f"{s:.2f}" for s in c["bbox"]["size"]),
-            "process": "3D print" if c["material"] in ("pla", "petg", "abs", "asa", "nylon", "tpu", "pc")
-            else "CNC machine",
+            "process": "Laser cut and bend" if sheet else
+            "3D print" if c["material"] in ("pla", "petg", "abs", "asa", "nylon", "tpu", "pc") else "CNC machine",
         })
     for i, r in enumerate(rows, 1):
         r["item"] = i

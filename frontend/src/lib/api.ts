@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -119,6 +119,8 @@ export const api = {
   },
   fea: (body: FeaBody & { project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
+  /** ISO 286 limits and clearances of a fit written like "25 H7/g6". */
+  fit: (fit: string) => post<FitResult>("/fits", { fit }),
   /** Natural frequencies and mode shapes; no fixtures means the part is free in space. */
   feaModal: (body: { spec: Spec; component?: string; fixtures: number[]; quality: string; modes?: number }) =>
     post<ModalResult>("/fea/modal", body),

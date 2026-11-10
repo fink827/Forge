@@ -8,16 +8,20 @@ from .enclosure import EnclosureTemplate
 from .fastener import ThreadedFastenerTemplate
 from .gear import SpurGearTemplate
 from .gear_pair import GearPairTemplate
+from .hinge import HingeTemplate
 from .motor_mount import MotorMountAssemblyTemplate
 from .plate import MountingPlateTemplate
 from .pulley import TimingPulleyTemplate
+from .sheet_metal import SheetMetalBracketTemplate
+from .snap_fit import SnapFitTemplate
 from .wheel import WheelTemplate
 
 TEMPLATES: dict[str, Template] = {
     t.id: t
     for t in (WheelTemplate(), BracketTemplate(), EnclosureTemplate(), SpurGearTemplate(),
               ShaftCouplerTemplate(), MountingPlateTemplate(), GearPairTemplate(), TimingPulleyTemplate(), BeltDriveTemplate(),
-              BearingHousingTemplate(), ThreadedFastenerTemplate(), MotorMountAssemblyTemplate(), CustomPartTemplate())
+              BearingHousingTemplate(), ThreadedFastenerTemplate(), MotorMountAssemblyTemplate(), SheetMetalBracketTemplate(), SnapFitTemplate(),
+              HingeTemplate(), CustomPartTemplate())
 }
 
 

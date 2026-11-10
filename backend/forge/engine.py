@@ -483,7 +483,10 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
     a0 = comp_out[0]["area_mm2"]
     fdm = None
     cnc = None
-    if "FDM" in prim_mat["process"]:
+    sheet = hasattr(rd.template, "flat_pattern")  # cut from sheet and bent: neither printed nor milled from a block
+    if sheet:
+        pass
+    elif "FDM" in prim_mat["process"]:
         shell = min(v0, a0 * 1.2)
         infill = max(v0 - shell, 0) * 0.20
         used = shell + infill
@@ -536,12 +539,13 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
                                  "drill or ream critical holes.",
                        "formula": "min(2·r) over cylindrical B-rep faces", "kind": "geometric"})
     best = orient[0]
-    checks.append({"id": "orientation", "title": "Print orientation",
-                   "status": "pass" if best["overhang_area"] < 0.05 * a0 else "warn",
-                   "detail": f"Best: {best['orientation']} — {best['overhang_area']:.0f} mm² of >45° "
-                             f"overhang, {best['contact_area']:.0f} mm² bed contact.",
-                   "formula": "score = Σ area(−n·up > cos45°, off-bed); unstable if A_contact < max(2%·A, 20 mm²)",
-                   "kind": "geometric"})
+    if not sheet:
+        checks.append({"id": "orientation", "title": "Print orientation",
+                       "status": "pass" if best["overhang_area"] < 0.05 * a0 else "warn",
+                       "detail": f"Best: {best['orientation']} — {best['overhang_area']:.0f} mm² of >45° "
+                                 f"overhang, {best['contact_area']:.0f} mm² bed contact.",
+                       "formula": "score = Σ area(−n·up > cos45°, off-bed); unstable if A_contact < max(2%·A, 20 mm²)",
+                       "kind": "geometric"})
     mev = comp_out[0]["mesh_volume_error_pct"]
     checks.append({"id": "mesh", "title": "Tessellation fidelity",
                    "status": "pass" if mev < 0.5 else "warn",
@@ -666,6 +670,8 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
     """Export CAD geometry. Returns (bytes, verification report)."""
     rd, comps = build_components(spec)
     fmt = fmt.lower()
+    if fmt == "dxf":
+        return _export_dxf(rd)
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, f"out.{fmt}")
         if fmt == "step":
@@ -694,6 +700,27 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
             data = fh.read()
         report = verify_export(fmt, path, comps, component, locals().get("mesh_tol"))
     return data, report
+
+
+def _export_dxf(rd) -> tuple[bytes, dict]:
+    """The flat pattern of a sheet-metal part as an R12 DXF, verified by reading the file back
+    with the independent parser: the blank's size, the number of holes and the bend lines must
+    be what the template computed."""
+    from . import dxf
+
+    if not hasattr(rd.template, "flat_pattern"):
+        raise DesignError(f"{rd.template.name} has no flat pattern: DXF export is for sheet-metal parts.")
+    flat = rd.template.flat_pattern(rd.params)
+    text = dxf.write(flat["entities"])
+    back = dxf.summary(dxf.read(text))
+    checks = {"flat_length_mm": back["width"], "flat_width_mm": back["height"], "holes": back["holes"],
+              "bend_lines": back["bend_lines"], "cut_length_mm": back["cut_length"]}
+    ok = (abs(back["width"] - flat["length"]) < 1e-4 and abs(back["height"] - flat["width"]) < 1e-4
+          and back["holes"] == len(flat["holes"]) and back["bend_lines"] == 1
+          and abs(back["cut_length"] - flat["cut_length"]) < 1e-3)
+    data = text.encode("ascii")
+    return data, {"format": "dxf", "bytes": len(data), "ok": ok, "checks": checks, "units": "mm",
+                  "layers": ["CUT", "BEND"], "note": flat["note"]}
 
 
 def verify_export(fmt: str, path: str, comps: list[Component], component: str | None,

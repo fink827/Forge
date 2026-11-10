@@ -5,6 +5,76 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Real-world parts: sheet metal with a DXF flat pattern, snap-fits, a hinge, ISO 286 fits (2026-11-10, branch `matthew/real-parts`, task A5)
+
+Three new templates and a fit lookup, each with its closed-form check. Deterministic
+engineering code, not AI.
+
+**Sheet-Metal Bracket** ("a sheet metal bracket from 2 mm aluminium, 40 mm and 30 mm flanges,
+50 mm wide, with two M4 holes in each flange").
+
+- Flanges are dimensioned to the outside corner, as on a drawing. The flat blank comes from the
+  bend-allowance formulas: BA = θ(R + K·T), OSSB = (R + T)·tan(θ/2), BD = 2·OSSB − BA,
+  L = A + B − BD. Worked example in the tests: T = R = 2, K = 0.44, 90°, 40 + 30 mm gives
+  BA 4.524, BD 3.476, L 66.524 mm.
+- The 3D solid and the formulas check each other: with K = 0.5 bending conserves volume, and
+  the bent solid's volume equals flat length × width × thickness to 1e-9 for twelve
+  combinations of angle (30° to 120°), thickness and radius. A right-angle bracket's bounding
+  box is exactly the two flange lengths.
+- **Export → DXF flat pattern**: an R12 DXF with the outline and holes on layer CUT and the
+  bend line on layer BEND (`forge/dxf.py`, own writer, no new dependency). The export is
+  verified by reading the file back with an independent parser: blank size, hole count, bend
+  line position and total cut length must match. The Make tab draws the same pattern.
+- Checks: inside radius against thickness, flat flange length against 4 × thickness, hole edge
+  to the bend against 2.5 × thickness (common shop guidelines, labelled as rules). No print
+  orientation or machining-stock estimate for sheet metal; the BOM says "Laser cut and bend".
+
+**Snap-Fit Clip** ("a snap-fit clip 20 mm long, 2 mm thick and 8 mm wide with a 1.5 mm hook in PETG").
+
+- Beam formulas for a constant rectangular section: strain ε = 3hy/(2L²), deflection force
+  P = Ebh³y/(4L³), mating force W = P(μ + tan α)/(1 − μ tan α); the pull-out force with the
+  return angle, and "locked" when μ·tan β ≥ 1. Example: ε = 1.125 %, P = 6.30 N, W = 6.69 N.
+- The strain is compared with the material's strength ÷ modulus (PETG 2.38 %, PLA 1.43 %),
+  which is the cautious end; the check says that guides allow more for a joint assembled once.
+  The same clip passes in PETG and warns or fails in PLA as the undercut grows.
+- Cross-check against FORGE's own FEA of the built clip (`test_snap_fit.py`): pushing the hook
+  with the formula's force deflects the finite-element model by the formula's deflection within
+  10 %, and the bending stress on the beam's back face matches M·c/I within 5 %.
+- A root-fillet check (R ≥ 0.5 × thickness) and an FEA preset that pushes the hook sideways.
+
+**Butt Hinge (assembly)** ("a hinge 40 mm long with 25 mm leaves, 3 mm thick, 5 knuckles and a 3 mm pin").
+
+- Two leaves with interleaved knuckles and a purchased steel pin; the knuckle radius equals the
+  leaf thickness, so the leaves lie flat when open and fold exactly onto each other when shut.
+  The opening angle is a parameter (0° to 270°).
+- Uses the assembly checks: zero overlap at 0°, 45°, 90°, 135°, 180° and 270°; the pin's
+  0.300 mm clearance in both leaves and the 0.3000 mm knuckle gap are measured on the solids.
+- Pin-joint estimates: shear capacity (knuckles − 1) × π/4·d² × 0.577·σ_y, and the bearing
+  stress that puts on the weaker leaf, with a warning when the plastic knuckles give way before
+  the steel pin does (they do, in PETG).
+
+**ISO 286 fits** (Analysis tab → *Shaft and hole fits*, `POST /api/fits`, `forge/fits.py`).
+
+- Type "25 H7/g6": both sets of limits, the clearance or interference range, the kind of fit
+  and what it is used for. Tables: IT5 to IT11 and shaft deviations d, e, f, g, h, js, k, m, n,
+  p for 1 to 180 mm (hole basis, H holes).
+- Checked against the standard's values: 12 tolerance values and 10 complete fits (25 H7/g6:
+  +7 to +41 µm clearance; 10 H7/k6: −10 to +14; 40 H7/p6: 1 to 42 µm interference; …).
+- It says plainly that every tabulated band is tighter than a desktop printer's ±0.15 mm, so
+  the hole must be drilled or reamed, and gives the usual printed clearances instead.
+
+Tests: `test_sheet_metal.py` (21), `test_snap_fit.py` (6), `test_hinge.py` (10), `test_fits.py`
+(31), and two browser tests. Screenshots: `docs/screenshots/26-sheet-metal-flat-pattern.png`,
+`27-snap-fit.png`, `28-hinge.png`.
+
+Limits: one bend per sheet-metal part, no corner reliefs, hems or multi-bend unfolding, and the
+K-factor is an input (it depends on the shop's tooling). The snap-fit is a straight beam of
+constant section (no taper, no annular or torsional snaps) and the formula ignores the stress
+concentration at the root. The hinge's strength figures are static estimates for a load
+across the pin; the motion preview doesn't swing the leaf (set the opening angle instead).
+Fits cover hole-basis H holes only; shaft-basis fits and the a, b, c, r, s and looser or
+tighter letters are not tabulated.
+
 ### Assemblies: measured mates, fastener selection, interference, exploded view (2026-11-10, branch `matthew/assemblies`, task A6)
 
 A new template, **Motor Mount (assembly)**: an L-bracket carrying a NEMA 17 stepper motor, a

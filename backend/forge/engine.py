@@ -581,7 +581,7 @@ def _assembly(rd, comps: list[Component], checks: list[dict]) -> dict | None:
         return None
     from . import assembly as asm
 
-    out: dict[str, Any] = {"pairs_checked": 0, "clashes": [], "mates": []}
+    out: dict[str, Any] = {"pairs_checked": 0, "clashes": [], "mates": [], "unverified": []}
     if tpl.check_interference:
         res = asm.interference(comps, tpl.interference_skip)
         out["pairs_checked"] = res["pairs_checked"]
@@ -592,13 +592,19 @@ def _assembly(rd, comps: list[Component], checks: list[dict]) -> dict | None:
                           "indices": _b64(np.array(tris, dtype=np.uint32)), "count": len(verts)}
             out["clashes"].append(cl)
         n = len(out["clashes"])
+        out["unverified"] = res["unverified"]
+        doubt = (" " + "; ".join(f"{u['a']} and {u['b']}" for u in res["unverified"][:3])
+                 + " could not be checked: the kernel's result for that pair failed its sanity test."
+                 if res["unverified"] else "")
         worst = sorted(out["clashes"], key=lambda c: -c["volume_mm3"])[:3]
         checks.append({
-            "id": "interference", "title": "Interference between parts", "status": "fail" if n else "pass",
+            "id": "interference", "title": "Interference between parts",
+            "status": "fail" if n else "warn" if res["unverified"] else "pass",
             "detail": (f"{n} pair{'s' if n != 1 else ''} of parts overlap: "
                        + "; ".join(f"{c['a']} and {c['b']} by {c['volume_mm3']:.2f} mm³" for c in worst)
                        + ("; …" if n > 3 else "") + ". The overlaps are drawn in red."
-                       if n else f"No two parts overlap ({res['pairs_checked']} pair{'s' if res['pairs_checked'] != 1 else ''} checked)."),
+                       if n else f"No two parts overlap ({res['pairs_checked']} pair{'s' if res['pairs_checked'] != 1 else ''} checked).")
+                      + doubt,
             "formula": "V(A ∩ B) for every pair of solids (exact B-rep boolean)", "kind": "geometric"})
     if mates:
         out["mates"] = asm.verify_mates(comps, mates)

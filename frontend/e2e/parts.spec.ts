@@ -157,3 +157,23 @@ test("snap-fit strain, an ISO 286 fit lookup, and a hinge with measured clearanc
   await expect(page.getByTestId("assembly-mates")).toContainText("smallest gap 0.3000 mm");
   await expect(page.getByText(/4 shear planes/)).toBeVisible();
 });
+
+test("inch and fine threads: a 1/4-20 UNC bolt from plain language, then an M8×1 from the size menu", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a 1/4-20 bolt 1 inch long");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText("1/4-20 UNC (UNC)")).toBeVisible();
+  await expect(page.getByText(/1\.27 mm \(20 threads per inch\)/)).toBeVisible();
+  await expect(page.getByText(/ASME B1\.1 basic profile/)).toBeVisible();
+  await page.getByRole("button", { name: "Params" }).click();
+  const size = page.locator("div.grid", { has: page.getByText("Thread size", { exact: true }) }).locator("select");
+  await expect(size.locator("option", { hasText: "1/4-20 UNC" })).toHaveCount(1);
+  await size.selectOption({ label: "M8×1" });
+  await expect(page.getByText("v2", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByText("M8×1 (ISO fine)")).toBeVisible();
+});

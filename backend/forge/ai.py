@@ -639,6 +639,8 @@ class RuleInterpreter:
 
         # --- explicit "A x B x C" dimensions
         m = re.search(rf"{NUM}\s*(?:mm)?\s*x\s*{NUM}\s*(?:mm)?(?:\s*x\s*{NUM})?{UNIT}", t)
+        if tid == "threaded_fastener":
+            m = None  # "M12x1.5x40" is diameter × pitch × length, read by the fastener's own parser
         if m and re.match(r"\s*(?:\w+\s+)?(?:pocket|slot|cutout|recess|window|rect\w*|square|section|opening)", t[m.end():]):
             m = None  # "10 x 10 mm pocket" is a feature, not the part size
         if m:

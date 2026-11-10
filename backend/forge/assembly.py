@@ -68,22 +68,46 @@ def min_distance(a: cq.Shape, b: cq.Shape) -> float:
     return float(d.Value())
 
 
-def _overlap(a: cq.Shape, b: cq.Shape) -> cq.Shape | None:
+def _inside(solid: cq.Shape, pt: cq.Vector, tol: float = 1e-5) -> bool:
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+
+    c = BRepClass3d_SolidClassifier(solid.wrapped, gp_Pnt(pt.x, pt.y, pt.z), tol)
+    return c.State() in (TopAbs_IN, TopAbs_ON)
+
+
+def _overlap(a: cq.Shape, b: cq.Shape) -> "cq.Shape | None | str":
+    """The solid common to a and b, None when they don't overlap, or "unverified" when the
+    kernel's answer fails a sanity check. A boolean between surfaces that line up exactly (two
+    helical threads in phase, say) can return one of its arguments whole; every vertex of a
+    true common solid lies in or on both parts, so that is tested before the result is believed."""
     ba, bb = a.BoundingBox(), b.BoundingBox()
     if (ba.xmin > bb.xmax or bb.xmin > ba.xmax or ba.ymin > bb.ymax or bb.ymin > ba.ymax
             or ba.zmin > bb.zmax or bb.zmin > ba.zmax):
         return None
     common = a.intersect(b)
     try:
-        return common if common.Volume() > VOLUME_TOL else None
+        if common.Volume() <= VOLUME_TOL:
+            return None
     except Exception:  # an empty compound has no volume
         return None
+    verts = common.Vertices()
+    step = max(1, len(verts) // 16)
+    for v in verts[::step]:
+        pt = cq.Vector(*v.toTuple())
+        if not (_inside(a, pt) and _inside(b, pt)):
+            return "unverified"
+    return common
 
 
 def interference(comps: list[Component], skip: tuple[tuple[str, str], ...] = ()) -> dict:
     """Overlap between every pair of parts. Returns {pairs_checked, clashes: [{a, b,
-    volume_mm3, center, bbox, _shape}]}: `_shape` is the overlapping solid, for display."""
+    volume_mm3, center, bbox, _shape}], unverified: [{a, b}]}: `_shape` is the overlapping
+    solid, for display; `unverified` lists pairs whose boolean result failed its sanity check
+    and is therefore not reported either way."""
     clashes = []
+    unverified = []
     n = 0
     skipset = {frozenset(s) for s in skip}
     for i in range(len(comps)):
@@ -94,13 +118,16 @@ def interference(comps: list[Component], skip: tuple[tuple[str, str], ...] = ())
             common = _overlap(comps[i].shape, comps[j].shape)
             if common is None:
                 continue
+            if isinstance(common, str):
+                unverified.append({"a": comps[i].name, "b": comps[j].name})
+                continue
             bb = common.BoundingBox()
             c = cq.Shape.centerOfMass(common)
             clashes.append({"a": comps[i].name, "b": comps[j].name, "volume_mm3": float(common.Volume()),
                             "center": [c.x, c.y, c.z],
                             "bbox": {"min": [bb.xmin, bb.ymin, bb.zmin], "max": [bb.xmax, bb.ymax, bb.zmax]},
                             "_shape": common})
-    return {"pairs_checked": n, "clashes": clashes}
+    return {"pairs_checked": n, "clashes": clashes, "unverified": unverified}
 
 
 def verify_mates(comps: list[Component], mates: list[Mate]) -> list[dict]:

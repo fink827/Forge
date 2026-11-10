@@ -1,14 +1,21 @@
-"""ISO metric threaded fasteners: hex bolt (ISO 4017 proportions), threaded rod / stud, hex nut
-(ISO 4032 proportions). Threads are real helical B-rep geometry (see forge.threads)."""
+"""Threaded fasteners: hex bolt, threaded rod / stud and hex nut, in ISO metric coarse and fine
+pitches and Unified inch sizes (UNC / UNF). Head and nut proportions come from the tables in
+forge.threads (ISO 4017 / 4032, ISO 8765 / 8673, ASME B18.2.1 / B18.2.2). Threads are real
+helical B-rep geometry."""
 from __future__ import annotations
 
 import math
-from typing import Any
+import re
+from typing import TYPE_CHECKING, Any
 
 import cadquery as cq
 
-from ..threads import SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, iso, simplified_rod, tap_cutter, thread_dims
+from ..threads import (SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, find_size, iso, simplified_rod, tap_cutter,
+                       thread_dims)
 from .base import Check, Component, FeatureNode, History, Param, Template
+
+if TYPE_CHECKING:
+    from ..parsing import ParseContext
 
 
 class ThreadedFastenerTemplate(Template):
@@ -16,9 +23,9 @@ class ThreadedFastenerTemplate(Template):
     name = "Threaded Fastener (bolt / rod / nut)"
     category = "Hardware"
     description = (
-        "ISO metric coarse-thread hex bolt, threaded rod or hex nut with real helical threads "
-        "(ISO 68-1 basic profile), sized from ISO 261/4017/4032 tables, with a radial print "
-        "clearance so printed bolts and nuts mate."
+        "Hex bolt, threaded rod or hex nut with real helical threads (60° basic profile): ISO metric "
+        "coarse and fine pitches (M8, M8×1) and Unified inch sizes (1/4-20 UNC, 1/4-28 UNF), sized "
+        "from the ISO and ASME tables, with a radial print clearance so printed bolts and nuts mate."
     )
     keywords = ("bolt", "hex bolt", "threaded rod", "all-thread", "all thread", "stud", "nut", "hex nut",
                 "machine screw", "fastener")
@@ -29,7 +36,7 @@ class ThreadedFastenerTemplate(Template):
               description="Hex bolt, fully threaded rod/stud, or hex nut",
               options=("hex_bolt", "threaded_rod", "hex_nut")),
         Param("size", "Thread size", "enum", "m8", group="Thread",
-              description="ISO metric coarse thread", options=SIZES),
+              description="ISO coarse (m8), ISO fine (m8x1) or Unified inch (1/4_20_unc)", options=SIZES),
         Param("length", "Length", "float", 30.0, 2, 500, "mm", "Body",
               "Bolt: under-head length; rod: overall length (ignored for nuts)",
               aliases=("length", "long")),
@@ -41,6 +48,22 @@ class ThreadedFastenerTemplate(Template):
         Param("lead_chamfer", "Lead-in chamfers", "bool", True, group="Thread",
               description="45° chamfer at thread starts (bolt tip / nut countersinks)"),
     )
+
+    def parse_text(self, ctx: ParseContext) -> str:
+        """Fine-pitch and inch sizes: 'M8x1 bolt', 'M10 x 1.25 nut', '1/4-20 bolt', '3/8-24 UNF'.
+        Coarse metric sizes ('M8 x 30') are read by the generic fastener rule afterwards."""
+        hit = find_size(ctx.text)
+        if hit:
+            key, m = hit
+            ctx.set("size", key)
+            rest = ctx.text[m.end():]
+            ln = re.match(r"\s*x\s*(\d+(?:\.\d+)?)\s*(mm|in(?:ch(?:es)?)?\b|\")?", rest)  # "M8x1x30", "1/4-20 x 1 inch"
+            ctx.consume(m)
+            if ln:
+                unit = ln.group(2) or ("in" if iso(key)["inch"] else "mm")
+                ctx.set("length", float(ln.group(1)) * (25.4 if unit.startswith("in") or unit == '"' else 1.0))
+                ctx.text = ctx.text.replace(ln.group(0), " ", 1)
+        return ctx.text
 
     @staticmethod
     def _t(p):
@@ -123,16 +146,16 @@ class ThreadedFastenerTemplate(Template):
 
     def feature_tree(self, p):
         t, td = self._t(p)
-        thr = f"{p['size'].upper()}×{t['P']:g}, clearance {self.clearance(p):g} mm"
+        thr = f"{t['label']}, clearance {self.clearance(p):g} mm"
         if p["kind"] == "hex_nut":
-            return [FeatureNode("Hex body", "extrude", f"{t['s']:g} mm A/F × {t['m']:g} mm (ISO 4032)", ["size"]),
+            return [FeatureNode("Hex body", "extrude", f"{t['s']:.4g} mm A/F × {t['m']:.4g} mm ({t['standard'].split(' / ')[-1]})", ["size"]),
                     FeatureNode("Internal thread", "helical cut", thr + (", countersunk both ends" if p["lead_chamfer"] else ""),
                                 ["size", "clearance", "lead_chamfer"])]
         if p["kind"] == "threaded_rod":
             return [FeatureNode("Thread", "helical extrude", f"{thr}, {p['length']:g} mm long", ["size", "length", "clearance", "lead_chamfer"])]
         tl = p["thread_length"] or p["length"]
-        return [FeatureNode("Hex head", "extrude", f"{t['s']:g} mm A/F × {t['k']:g} mm (ISO 4017)", ["size"]),
-                FeatureNode("Shank", "extrude", f"Ø{t['d'] - 2 * self.clearance(p):g} × {p['length'] - tl:g} mm",
+        return [FeatureNode("Hex head", "extrude", f"{t['s']:.4g} mm A/F × {t['k']:.4g} mm ({t['standard'].split(' / ')[1]})", ["size"]),
+                FeatureNode("Shank", "extrude", f"Ø{t['d'] - 2 * self.clearance(p):.4g} × {p['length'] - tl:g} mm",
                             ["length", "thread_length"], tl < p["length"]),
                 FeatureNode("Thread", "helical extrude", f"{thr}, {tl:g} mm" + (", 45° lead-in" if p["lead_chamfer"] else ""),
                             ["size", "thread_length", "clearance", "lead_chamfer"])]
@@ -147,8 +170,9 @@ class ThreadedFastenerTemplate(Template):
                   "print poorly with a 0.4 mm nozzle; use heat-set inserts, a tap/die, or resin/SLS for these",
                   "P, h = 5H/8", "rule"),
             Check("profile", "Thread profile", "info",
-                  "ISO 68-1 basic profile with a flat root (real bolts have a rounded root, d₃ = d − 1.2269·P); "
-                  f"radial clearance {self.clearance(p):g} mm applied"
+                  ("ASME B1.1 basic profile (the same 60° form as ISO 68-1) with a flat root; " if t["inch"] else
+                   "ISO 68-1 basic profile with a flat root (real bolts have a rounded root, d₃ = d − 1.2269·P); ")
+                  + f"radial clearance {self.clearance(p):g} mm applied"
                   + (f" (requested {p['clearance']:g} mm, capped at h/4 so the threads keep ≥ 50 % engagement)"
                      if self.clearance(p) < p["clearance"] else "")
                   + " — a printed bolt and nut of the same size mate",
@@ -156,7 +180,7 @@ class ThreadedFastenerTemplate(Template):
         ]
         if p["kind"] == "hex_nut":
             out.append(Check("engagement", "Thread engagement", "pass" if t["m"] / t["d"] >= 0.8 else "warn",
-                             f"nut height m/d = {t['m'] / t['d']:.2f} (ISO 4032 ≈ 0.8–0.9); plastic nuts strip "
+                             f"nut height m/d = {t['m'] / t['d']:.2f} (standard nuts are about 0.8 to 0.9); plastic nuts strip "
                              "before steel bolts — use ≥ 1.5·d engagement for load-bearing printed joints",
                              "m / d", "rule"))
         else:
@@ -169,10 +193,12 @@ class ThreadedFastenerTemplate(Template):
     def derived(self, p):
         t, td = self._t(p)
         return {
-            "Pitch": f"{t['P']:g} mm",
-            "Major Ø": f"{t['d']:g} mm (printed: {t['d'] + (2 if p['kind'] == 'hex_nut' else -2) * self.clearance(p):g} mm)",
+            "Thread": f"{t['label']} ({t['series']})",
+            "Pitch": f"{t['P']:.4g} mm" + (f" ({t['tpi']} threads per inch)" if t["inch"] else ""),
+            "Major Ø": f"{t['d']:.4g} mm (printed: {t['d'] + (2 if p['kind'] == 'hex_nut' else -2) * self.clearance(p):.4g} mm)",
             "Basic minor Ø": f"{td['d1']:.3f} mm",
             "Pitch Ø": f"{td['d2']:.3f} mm",
             "Tensile stress area": f"{td['As']:.2f} mm²",
-            "Across flats": f"{t['s']:g} mm",
+            "Across flats": f"{t['s']:.4g} mm",
+            "Standard": t["standard"],
         }

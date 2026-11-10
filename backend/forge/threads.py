@@ -1,4 +1,4 @@
-"""ISO metric screw threads as exact B-rep solids.
+"""ISO metric (coarse and fine) and Unified inch screw threads as exact B-rep solids.
 
 A single-start thread is invariant under a screw motion, so the threaded body is the twisted
 extrusion of its transverse cross-section: the section at z = 0 turns 360° per pitch. CadQuery's
@@ -14,6 +14,7 @@ a printed part's tooth strength and is labelled as such.
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 
 import cadquery as cq
@@ -33,11 +34,78 @@ ISO_COARSE: dict[str, dict[str, float]] = {
     "M20":  {"d": 20.0, "P": 2.5,  "s": 30.0, "k": 12.5, "m": 18.0},
     "M24":  {"d": 24.0, "P": 3.0,  "s": 36.0, "k": 15.0, "m": 21.5},
 }
-SIZES = tuple(k.lower() for k in ISO_COARSE)  # enum options are lower-case ("m8")
+# ISO 261 fine-pitch series: the first-choice fine pitch for each diameter, plus the second
+# choices M10×1 and M12×1.25 that are common on adjusters and vehicle fasteners. Head and nut
+# sizes are those of the same diameter's coarse bolt (ISO 8765 / 8676 bolts, ISO 8673 nuts).
+ISO_FINE: dict[str, float] = {"M8x1": 1.0, "M10x1.25": 1.25, "M10x1": 1.0, "M12x1.5": 1.5, "M12x1.25": 1.25,
+                              "M16x1.5": 1.5, "M20x1.5": 1.5, "M24x2": 2.0}
+
+# Unified inch threads, ASME B1.1: nominal diameter (in), threads per inch, then the hex across
+# flats and head height of a hex cap screw (ASME B18.2.1) and the thickness of a hex nut
+# (ASME B18.2.2), all in inches. The basic profile is the same 60° form as ISO 68-1
+# (H = √3/2·P, crest flat P/8, root flat P/4), so the same thread geometry applies.
+UNIFIED: dict[str, tuple[float, int, float, float, float]] = {
+    "1/4-20 UNC":  (1 / 4,  20, 7 / 16, 5 / 32,  7 / 32),
+    "5/16-18 UNC": (5 / 16, 18, 1 / 2,  13 / 64, 17 / 64),
+    "3/8-16 UNC":  (3 / 8,  16, 9 / 16, 15 / 64, 21 / 64),
+    "1/2-13 UNC":  (1 / 2,  13, 3 / 4,  5 / 16,  7 / 16),
+    "1/4-28 UNF":  (1 / 4,  28, 7 / 16, 5 / 32,  7 / 32),
+    "5/16-24 UNF": (5 / 16, 24, 1 / 2,  13 / 64, 17 / 64),
+    "3/8-24 UNF":  (3 / 8,  24, 9 / 16, 15 / 64, 21 / 64),
+    "1/2-20 UNF":  (1 / 2,  20, 3 / 4,  5 / 16,  7 / 16),
+}
+INCH = 25.4
 
 
-def iso(size: str) -> dict[str, float]:
-    return ISO_COARSE[size.upper()]
+def _enum_id(label: str) -> str:
+    """'M8x1' → 'm8x1', '1/4-20 UNC' → '1/4_20_unc' (what Param.coerce turns typed text into)."""
+    return label.lower().replace(" ", "_").replace("-", "_")
+
+
+def _table() -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for label, t in ISO_COARSE.items():
+        out[_enum_id(label)] = {**t, "label": f"{label}×{t['P']:g}", "series": "ISO coarse", "inch": False,
+                                "standard": "ISO 261 / ISO 4017 / ISO 4032"}
+    for label, pitch in ISO_FINE.items():
+        base = ISO_COARSE[label.split("x")[0]]
+        out[_enum_id(label)] = {**base, "P": pitch, "label": label.replace("x", "×"), "series": "ISO fine", "inch": False,
+                                "standard": "ISO 261 / ISO 8765 / ISO 8673"}
+    for label, (d, tpi, s, k, m) in UNIFIED.items():
+        out[_enum_id(label)] = {"d": d * INCH, "P": INCH / tpi, "s": s * INCH, "k": k * INCH, "m": m * INCH, "tpi": tpi,
+                                "label": label, "series": label.split()[-1], "inch": True,
+                                "standard": "ASME B1.1 / ASME B18.2.1 / ASME B18.2.2"}
+    return out
+
+
+THREADS: dict[str, dict] = _table()
+SIZES = tuple(THREADS)  # enum options: "m8", "m8x1", "1/4_20_unc", …
+COARSE_SIZES = tuple(k.lower() for k in ISO_COARSE)
+
+
+def iso(size: str) -> dict:
+    """Thread and hex dimensions (mm) for a size id or label: d, P, s (across flats), k (bolt
+    head height), m (nut height), label, series, standard."""
+    key = _enum_id(size)
+    if key not in THREADS:
+        raise KeyError(f"Unknown thread size '{size}'")
+    return THREADS[key]
+
+
+def find_size(text: str) -> tuple[str, re.Match] | None:
+    """The fine-pitch or inch thread named in lower-case text ('m8x1', 'm10 x 1.25', '1/4-20',
+    '3/8-24 unf'), with its match — or None. Coarse metric sizes ('m8') are not matched here."""
+    for m in re.finditer(r"\bm(\d+)\s*x\s*(\d+(?:\.\d+)?)(?![\d.])", text):
+        key = f"m{m.group(1)}x{float(m.group(2)):g}"
+        if key in THREADS:
+            return key, m
+    m = re.search(r"(?<![\d/])(1/4|5/16|3/8|1/2)\s*(?:\"|in(?:ch)?\b)?\s*-\s*(\d{2})\b(?:\s*(unc|unf))?", text)
+    if m:
+        for series in ((m.group(3),) if m.group(3) else ("unc", "unf")):
+            key = f"{m.group(1)}_{m.group(2)}_{series}"
+            if key in THREADS:
+                return key, m
+    return None
 
 
 def thread_dims(d: float, P: float) -> dict[str, float]:

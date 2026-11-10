@@ -4,6 +4,14 @@ import clsx from "clsx";
 import { useForge } from "@/lib/store";
 import type { ParamDef, ParamValue, Spec } from "@/lib/types";
 
+/** Enum ids as people write them: thread sizes become "M8×1" and "1/4-20 UNC", the rest lose their underscores. */
+function optionLabel(o: string) {
+  const inch = /^(\d+\/\d+)_(\d+)_(un[cf])$/.exec(o);
+  if (inch) return `${inch[1]}-${inch[2]} ${inch[3].toUpperCase()}`;
+  if (/^m\d+(\.\d+)?(x\d+(\.\d+)?)?$/.test(o)) return o.toUpperCase().replace("X", "×");
+  return o.replace(/_/g, " ");
+}
+
 function NumberField({ def, value, onCommit, units, glow }: { def: ParamDef; value: number; onCommit: (v: number) => void; units: "mm" | "in"; glow: boolean }) {
   const isLen = def.unit === "mm" && units === "in";
   const shown = isLen ? value / 25.4 : value;
@@ -103,7 +111,7 @@ export default function Parameters() {
                   ) : d.kind === "enum" ? (
                     <select value={String(v)} disabled={!!busy} onChange={(e) => setParam(d, e.target.value)}
                       className={clsx("w-full rounded-md bg-[#0b0e12] px-1.5 py-1 text-[12px] text-slate-100 outline-none ring-1", glow ? "ring-[#ff6b2c]/70" : "ring-white/[0.08]")}>
-                      {d.options.map((o) => <option key={o} value={o}>{o.replace(/_/g, " ")}</option>)}
+                      {d.options.map((o) => <option key={o} value={o}>{optionLabel(o)}</option>)}
                     </select>
                   ) : (
                     <NumberField def={d} value={Number(v)} units={units} glow={glow} onCommit={(n) => setParam(d, n)} />

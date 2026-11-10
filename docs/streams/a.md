@@ -5,6 +5,40 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 ## Shipped
 
+### Fine-pitch and inch threads (2026-11-10, branch `matthew/threads`, task A2)
+
+The threaded-fastener template (bolt, threaded rod, nut) and the tapped-hole feature now take
+28 sizes instead of 12: the ISO coarse series as before, eight ISO fine pitches (M8×1,
+M10×1.25, M10×1, M12×1.5, M12×1.25, M16×1.5, M20×1.5, M24×2) and eight Unified inch sizes
+(1/4-20, 5/16-18, 3/8-16, 1/2-13 UNC; 1/4-28, 5/16-24, 3/8-24, 1/2-20 UNF). Ask for
+"an M8x1 bolt 30 mm long", "M12x1.5x40 bolt" or "a 1/4-20 bolt 1 inch long".
+
+- Tables (`forge/threads.py`), cited where they are defined: ISO 261 for the fine pitches, with
+  head and nut sizes of the same diameter's coarse fastener (ISO 8765 / 8673); ASME B1.1 for
+  the Unified threads, with hex cap screw heads from ASME B18.2.1 and hex nuts from ASME
+  B18.2.2 (1/4 in: 7/16 in across flats, 5/32 in head, 7/32 in nut). The Unified basic profile
+  is the same 60° form as ISO 68-1, so the same helical geometry is used.
+- Done-criterion "bolt and nut mate with zero interference, positive control collides"
+  (`backend/tests/test_threads_fine_inch.py`), for M8×1 and 1/4-20 UNC: the nut moved along
+  the thread by a screw motion overlaps the bolt by 0 mm³ at three positions; half a pitch
+  out of phase it overlaps by about 10 mm³; a nut of the same diameter but the other pitch
+  (M8 coarse on M8×1, 1/4-28 on 1/4-20) overlaps too.
+- Thread volumes match the closed form (core cylinder plus the tooth swept along the helix)
+  to 1e-4 for M8×1, M12×1.25, 1/4-20 and 3/8-24. The tensile stress area of M8×1 comes out at
+  39.2 mm² (coarse M8: 36.6 mm²).
+- **A kernel artefact, found and guarded.** With a nut placed on a bolt by a pure translation
+  of whole pitches, the two helical seams line up exactly and OpenCascade's boolean returns the
+  whole nut as the "overlap" (668.56 mm³ for M8×1, the nut's own volume), which is impossible.
+  The assembly interference check now tests every reported overlap (each vertex of the common
+  solid must lie in or on both parts) and lists a pair that fails as "could not be checked"
+  instead of reporting a false clash. The coarse M8 case that the earlier test used does not
+  trigger it.
+
+Limits: the inch sizes use hex cap screw and hex nut proportions only; machine-screw sizes
+(#4 to #10), UNEF, pipe threads and left-hand threads are not included. The offline parser
+reads fine and inch sizes for fasteners; tapped holes in custom parts accept the new sizes in
+the spec, but the parser only reads coarse metric names for them.
+
 ### Real-world parts: sheet metal with a DXF flat pattern, snap-fits, a hinge, ISO 286 fits (2026-11-10, branch `matthew/real-parts`, task A5)
 
 Three new templates and a fit lookup, each with its closed-form check. Deterministic

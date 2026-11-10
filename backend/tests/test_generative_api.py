@@ -1,0 +1,219 @@
+"""The generative-design pipeline and its HTTP API: a streamed run on a tiny grid, mesh
+downloads that are re-read before delivery, refusals of ill-posed requests, the one-run-per-
+workspace guard and cancellation."""
+import base64
+import json
+import threading
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from forge.api import app
+from forge.engine import build_components, is_watertight, mesh_signed_volume
+from forge.routes import generative as gen
+from forge.spec import default_spec
+from forge.topopt import pipeline
+from forge.topopt.reconstruct import read_threemf
+from forge.worker import _job
+
+
+def beam():
+    s = default_spec("custom")
+    s["params"].update(base_shape="box", length=60, width=12, height=24)
+    s["features"] = []
+    s["material"] = "pla"
+    s["name"] = "Test beam"
+    _, (c, *_) = build_components(s)
+    fix = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x + 30) < 1e-6]
+    tip = [i for i, f in enumerate(c.shape.Faces()) if abs(f.Center().x - 30) < 1e-6]
+    return s, fix, tip
+
+
+def body(**over):
+    s, fix, tip = beam()
+    b = {"spec": s, "fixtures": fix, "loads": [{"faces": tip, "force_n": 30, "direction": [0, 0, -1]}],
+         "target_fraction": 0.5, "voxels": 2500, "max_iter": 14, "verify_quality": "coarse"}
+    b.update(over)
+    return b
+
+
+HEADERS = {"X-Forge-Client": "generative-test-workspace-0001"}
+
+
+@pytest.fixture(scope="module")
+def run():
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/generative/stream", json=body(), headers=HEADERS) as res:
+            assert res.status_code == 200 and res.headers["content-type"].startswith("application/x-ndjson")
+            events = [json.loads(line) for line in res.iter_lines() if line]
+        yield client, events
+
+
+def test_stream_reports_phases_iterations_shapes_then_the_result(run):
+    _, events = run
+    kinds = [e["type"] for e in events]
+    assert kinds[-1] == "result", events[-1]
+    assert [e["phase"] for e in events if e["type"] == "phase"] == ["voxelise", "optimise", "reconstruct", "verify"]
+    # the phases arrive in order, with the optimiser's iterations in between
+    order = [kinds.index(k) for k in ("voxelise", "start", "iter", "reconstruct", "verify", "result")]
+    assert order == sorted(order)
+    iters = [e for e in events if e["type"] == "iter"]
+    assert len(iters) == 14 and [e["i"] for e in iters] == list(range(1, 15))
+    assert all(e["compliance"] > 0 for e in iters) and iters[-1]["compliance"] < iters[0]["compliance"]
+    shapes = [e for e in events if e["type"] == "shape"]
+    assert len(shapes) >= 5 and shapes[-1]["final"]
+    P = np.frombuffer(base64.b64decode(shapes[-1]["positions"]), np.float32).reshape(-1, 3)
+    I = np.frombuffer(base64.b64decode(shapes[-1]["indices"]), np.uint32).reshape(-1, 3)
+    assert len(P) == shapes[-1]["vertex_count"] and I.max() < len(P)
+    assert P[:, 0].min() > -31.5 and P[:, 0].max() < 31.5 and mesh_signed_volume(P.astype(float), I) > 0
+    vox = next(e for e in events if e["type"] == "voxelise")
+    assert vox["domain"] == "part" and 1500 < vox["voxels"] < 3500 and vox["material"] == "PLA"
+
+
+def test_result_is_lighter_checked_and_independently_verified(run):
+    _, events = run
+    r = events[-1]["data"]
+    assert len(r["job"]) == 32
+    assert r["checks"]["ok"] and r["checks"]["watertight"] and r["checks"]["shells"] == 1
+    assert r["checks"]["exact_boundary"] == "part"
+    m = r["mass"]
+    assert m["original_g"] == pytest.approx(60 * 12 * 24 * 1.24 / 1000)
+    assert 0 < m["generated_g"] < m["original_g"] and m["saved_pct"] == pytest.approx(50, abs=4)
+    v = r["verification"]
+    assert v["method"] == "p2-tet" and v["mesh"]["element"] == "10-node quadratic tetrahedron"
+    assert v["results"]["safety_factor_p99"] > 1 and v["results"]["max_displacement_mm"] > 0
+    assert v["results"]["equilibrium_error"] < 1e-8
+    assert v["comparison"]["mass_saved_pct"] == pytest.approx(m["saved_pct"], abs=2.0)
+    assert v["original"]["max_displacement_mm"] < v["results"]["max_displacement_mm"]  # half the material is softer
+    # the optimiser's own prediction is reported next to the verified number. They are only close
+    # for a converged run (tests/test_topopt_verify.py: 5 %); these 14 iterations leave the
+    # design grey, and SIMP makes grey soft: measured 0.152 mm predicted vs 0.099 mm verified.
+    assert len(r["prediction"]["max_displacement_mm"]) == 1 and r["prediction"]["max_displacement_mm"][0] > 0
+    assert r["optimisation"]["gray_level"] > 0.2
+    assert r["optimisation"]["iterations"] == 14 and len(r["optimisation"]["history"]) == 14
+    assert not r["optimisation"]["converged"] and any("iteration cap" in n for n in r["notes"])
+    assert any("not B-rep" in x for x in r["limits"]) and any("stress" in x for x in r["limits"])
+    assert not any("AI" in x for x in r["limits"] + r["notes"])
+    json.dumps(r)  # the whole result is plain JSON
+
+
+def test_mesh_downloads_are_verified_and_private_to_the_workspace(run):
+    client, events = run
+    r = events[-1]["data"]
+    job = r["job"]
+    stl = client.get(f"/api/generative/{job}/export.stl", headers=HEADERS)
+    assert stl.status_code == 200 and stl.headers["content-type"] == "model/stl"
+    assert "test_beam_generative.stl" in stl.headers["content-disposition"]
+    rep = json.loads(stl.headers["x-forge-verification"])
+    assert rep["ok"] and rep["watertight"] and rep["kind"] == "triangle mesh (not B-rep)"
+    assert rep["triangles"] == r["mesh"]["triangle_count"] and len(stl.content) == 84 + 50 * rep["triangles"]
+    assert b"not B-rep" in stl.content[:80]
+    assert rep["mesh_volume_mm3"] == pytest.approx(r["checks"]["volume_mm3"], rel=1e-3)
+    m3 = client.get(f"/api/generative/{job}/export.3mf", headers=HEADERS)
+    assert m3.status_code == 200
+    V, T = read_threemf(m3.content)
+    assert is_watertight(T) and mesh_signed_volume(V, T) == pytest.approx(r["checks"]["volume_mm3"], rel=1e-3)
+    step = client.get(f"/api/generative/{job}/export.step", headers=HEADERS)
+    assert step.status_code == 400 and "not B-rep" in step.json()["detail"]
+    assert client.get(f"/api/generative/{job}/export.obj", headers=HEADERS).status_code == 400
+    assert client.get(f"/api/generative/{'0' * 32}/export.stl", headers=HEADERS).status_code == 404
+    other = client.get(f"/api/generative/{job}/export.stl", headers={"X-Forge-Client": "another-workspace-00000002"})
+    assert other.status_code == 404  # someone else's result
+
+
+@pytest.mark.parametrize("change,status,needle", [
+    (dict(fixtures=[]), 422, "fixed face"),
+    (dict(loads=[]), 422, "Add a load"),
+    (dict(target_fraction=0.99), 422, "less than or equal to 0.95"),
+    (dict(target_fraction=0.01), 422, "greater than or equal to 0.05"),
+    (dict(target_fraction=0.5, target_mass_g=5.0), 422, "not both"),
+    (dict(min_member_mm=0.1), 422, "greater than or equal to 0.8"),
+    (dict(resolution="ultra"), 422, "fast"),
+    (dict(domain="sphere"), 422, "part"),
+    (dict(keep_outs=[{"type": "box", "min": [0, 0, 0]}]), 422, "min and max"),
+    (dict(voxels=10), 422, "greater than or equal to 500"),
+])
+def test_bad_requests_are_refused_before_any_work(change, status, needle):
+    with TestClient(app) as client:
+        r = client.post("/api/generative/stream", json=body(**change), headers=HEADERS)
+    assert r.status_code == status, r.text
+    assert needle in r.text
+
+
+def test_a_face_cannot_be_both_fixed_and_loaded():
+    b = body()
+    b["fixtures"] = b["fixtures"] + b["loads"][0]["faces"]
+    with TestClient(app) as client:
+        r = client.post("/api/generative/stream", json=b, headers=HEADERS)
+    assert r.status_code == 422 and "both fixed and loaded" in r.json()["error"]
+
+
+def test_problems_found_inside_the_run_arrive_as_an_error_event():
+    # a mass target below what the keep shells weigh can only be found after voxelising
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/generative/stream", json=body(target_fraction=None, target_mass_g=0.5),
+                           headers=HEADERS) as res:
+            events = [json.loads(line) for line in res.iter_lines() if line]
+    assert events[-1]["type"] == "error" and "below what must stay" in events[-1]["message"]
+    assert "result" not in [e["type"] for e in events]
+    assert not gen._running  # the workspace's slot was released
+
+
+def test_one_run_per_workspace_and_a_free_worker_for_everything_else():
+    gen._running.clear()
+    try:
+        assert gen.claim("ws-a", now=100.0) is None
+        assert "already in progress" in gen.claim("ws-a", now=101.0)
+        # with the default two workers only one generative run fits; the other worker stays free
+        assert gen.MAX_GLOBAL == 1 and "busy" in gen.claim("ws-b", now=102.0)
+        gen.release("ws-a")
+        assert gen.claim("ws-b", now=103.0) is None
+        # a slot that was never released expires after the run timeout
+        assert gen.claim("ws-c", now=103.0 + gen.TIMEOUT_S + 31) is None
+        assert list(gen._running) == ["ws-c"]
+    finally:
+        gen._running.clear()
+
+
+def test_a_second_run_in_the_same_workspace_gets_429():
+    gen._running.clear()
+    gen._running["generative-test-workspace-0001"] = __import__("time").monotonic()
+    try:
+        with TestClient(app) as client:
+            r = client.post("/api/generative/stream", json=body(), headers=HEADERS)
+        assert r.status_code == 429 and "already in progress" in r.json()["error"]
+    finally:
+        gen._running.clear()
+
+
+def test_cancel_flag_stops_the_run_between_iterations():
+    s, fix, tip = beam()
+    setup = {"fixtures": fix, "loads": [{"faces": tip, "force_n": 30, "direction": [0, 0, -1]}]}
+    options = {"target": {"mass_fraction": 0.5}, "voxels": 2500, "max_iter": 200}
+    flag = threading.Event()
+    seen = []
+
+    class Progress:
+        def put(self, ev):
+            seen.append(ev["type"])
+            if seen.count("iter") == 3:
+                flag.set()  # what the API does when the client disconnects
+
+    status, payload = _job("generative", (s, setup, options), Progress(), flag)
+    assert status == "design_error" and payload[0] == ["cancelled"]
+    assert seen.count("iter") == 3 and "reconstruct" not in seen
+
+
+def test_pipeline_refuses_what_the_problem_builder_refuses():
+    from forge.engine import DesignError
+
+    s, fix, tip = beam()
+    with pytest.raises(DesignError, match="Self-weight"):
+        pipeline.run(s, {"fixtures": fix, "loads": [{"faces": tip, "force_n": 30}], "gravity": {"g": 1}})
+
+
+def test_health_reports_generative_availability():
+    with TestClient(app) as client:
+        h = client.get("/api/health").json()
+    assert h["generative"] is True and h["fea"] is True

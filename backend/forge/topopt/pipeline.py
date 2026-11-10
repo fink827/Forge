@@ -1,0 +1,241 @@
+"""The generative-design run end to end: part → problem → optimise → mesh → verify.
+
+`run` is what the worker process executes. It reports progress as events (dicts), so the UI can
+show the phases and watch the shape form:
+
+    {"type": "phase", "phase": "voxelise" | "optimise" | "reconstruct" | "verify"}
+    {"type": "voxelise", …problem summary}
+    {"type": "start", …}            the optimiser's own start event
+    {"type": "iter", i, compliance, volume_fraction, change, beta, seconds}   (many)
+    {"type": "shape", i, positions, indices, …}   the current design as a small iso-surface mesh
+    {"type": "reconstruct", checks, report, triangles}
+    {"type": "verify", method, results, comparison}
+
+and returns the full result (see `run`). Every number in it is computed here, in this run.
+"""
+from __future__ import annotations
+
+import base64
+import time
+import warnings
+from typing import Callable
+
+import numpy as np
+
+from ..engine import DesignError, mesh_signed_volume
+from .problem import PartProblem, problem_from_part
+from .reconstruct import PAD, clean_density, mesh_payload, reconstruct
+from .solver import HEX, Cancelled, TopoptError, node_id, optimize
+
+LIMITS = [
+    "Linear-elastic, isotropic material and small deflections — the same assumptions as the FEA tab.",
+    "The optimiser maximises stiffness for a given mass. It does not constrain stress: check the verified "
+    "safety factor, and raise the mass target or the minimum member size if it is too low.",
+    "The result is a triangle mesh, not B-rep: STL and 3MF only, no STEP, and it can't be edited by parameters.",
+    "Surfaces shared with the original part and its round bores are exact; new free-form surfaces follow the "
+    "voxels to about half a voxel.",
+    "Print orientation, supports and layer direction are not considered. FDM parts are weaker across layers.",
+    "Supports are ideal (fully fixed faces): a bolt hole the load doesn't need may be dropped, and is then reported.",
+]
+
+
+def available() -> bool:
+    """Generative design needs the FEA stack (gmsh, pyamg) and scikit-image."""
+    from .. import fea
+
+    if not fea.available():
+        return False
+    try:
+        import pyamg  # noqa: F401
+        import skimage.measure  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def preview_mesh(shape, step: int, data: str, h: float, origin, max_triangles: int = 24_000) -> dict | None:
+    """A quick iso-surface (ρ = 0.5) of a density snapshot, for the live view. Not the final
+    mesh: no clean-up, no exact surfaces, no smoothing beyond a light blur."""
+    from scipy import ndimage
+    from skimage.measure import marching_cubes
+
+    rho = np.frombuffer(base64.b64decode(data), np.uint8).reshape(shape).astype(np.float32) / 255.0
+    cell = h * step
+    field = ndimage.gaussian_filter(np.pad(rho, 1), sigma=0.6, mode="constant")
+    if field.max() <= 0.5 or field.min() >= 0.5:
+        return None
+    stride = 1
+    for stride in (1, 2, 3):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            v, t, _, _ = marching_cubes(field, level=0.5, spacing=(cell,) * 3, step_size=stride, allow_degenerate=False)
+        if len(t) <= max_triangles:
+            break
+    P = v + (np.asarray(origin, float) - cell + 0.5 * cell)  # samples at cell centres, one padding layer
+    if mesh_signed_volume(P, t) < 0:  # outward-facing triangles for the viewer's lighting
+        t = t[:, ::-1]
+    return {"positions": base64.b64encode(np.ascontiguousarray(P, np.float32).tobytes()).decode(),
+            "indices": base64.b64encode(np.ascontiguousarray(t, np.uint32).tobytes()).decode(),
+            "vertex_count": int(len(P)), "triangle_count": int(len(t))}
+
+
+def simp_prediction(pp: PartProblem, opt: dict) -> dict:
+    """What the optimiser's own (voxel) model says about its final design."""
+    p = pp.problem
+    i, j, k = np.nonzero(opt["density"] > 0.5)
+    nodes = np.unique(node_id(p.shape, i, j, k)[:, None] + node_id(p.shape, HEX[:, 0], HEX[:, 1], HEX[:, 2])[None, :])
+    return {"max_displacement_mm": [float(np.linalg.norm(u[nodes], axis=1).max()) for u in opt["displacement"]],
+            "compliance_nmm": opt["compliances"]}
+
+
+def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable[[dict], None] | None = None,
+        cancel: Callable[[], bool] | None = None) -> dict:
+    """Run the whole pipeline. `setup` as for `fea.run_fea`; `options` as for `problem_from_part`
+    plus `verify_quality` (coarse | normal | fine) and `snapshot_every`.
+
+    Returns {problem, optimisation, prediction, mesh, checks, report, mass, verification, limits,
+    notes, timing_s}. Raises `DesignError` with a user-facing message when the request is ill-posed
+    or the optimised design can't be meshed or loaded."""
+    options = dict(options or {})
+    t0 = time.perf_counter()
+    times: dict[str, float] = {}
+
+    def emit(ev: dict) -> None:
+        if on_event is not None:
+            try:
+                on_event(ev)
+            except Exception:  # noqa: BLE001 — a lost progress message must never fail the run
+                pass
+
+    def check() -> None:
+        if cancel is not None and cancel():
+            raise Cancelled()
+
+    if not available():
+        raise DesignError("Generative design isn't available on this server (it needs the gmsh mesher, pyamg and "
+                          "scikit-image, which have no build for this platform).")
+
+    # ---- 1. the part becomes a design problem
+    emit({"type": "phase", "phase": "voxelise"})
+    t = time.perf_counter()
+    pp = problem_from_part(spec, setup, options)
+    p = pp.problem
+    if options.get("snapshot_every"):
+        p.snapshot_every = int(options["snapshot_every"])
+    else:  # a preview every 2–3 iterations keeps the stream light
+        p.snapshot_every = 2 if p.domain.sum() <= 40_000 else 3
+    times["voxelise"] = time.perf_counter() - t
+    emit({"type": "voxelise", **pp.summary(), "material": pp.material["name"], "component": pp.component,
+          "seconds": round(times["voxelise"], 2)})
+    check()
+
+    # ---- 2. optimise
+    emit({"type": "phase", "phase": "optimise"})
+    t = time.perf_counter()
+
+    def relay(ev: dict) -> None:
+        if ev["type"] == "density":
+            try:
+                m = preview_mesh(ev["shape"], ev["step"], ev["data"], p.h, p.origin)
+            except Exception:  # noqa: BLE001 — a preview is never worth failing the run for
+                m = None
+            if m is not None:
+                emit({"type": "shape", "i": ev["i"], "final": bool(ev.get("final")), **m})
+        else:
+            emit(ev)
+
+    try:
+        opt = optimize(p, relay, cancel)
+    except TopoptError as e:
+        raise DesignError(str(e)) from e
+    times["optimise"] = time.perf_counter() - t
+    check()
+
+    # ---- 3. density field → mesh
+    emit({"type": "phase", "phase": "reconstruct"})
+    t = time.perf_counter()
+    mesh = reconstruct(p, opt["density"], pp.holes, pp.boundary())
+    times["reconstruct"] = time.perf_counter() - t
+    checks, report = mesh["checks"], mesh["report"]
+    emit({"type": "reconstruct", "checks": checks, "report": report, "triangles": mesh["triangles"],
+          "seconds": round(times["reconstruct"], 2)})
+    if not checks["ok"]:
+        bad = [k for k in ("watertight", "oriented", "positive_volume", "volume_ok", "inside_domain") if not checks[k]]
+        if checks["shells"] != 1:
+            bad.append("shells")
+        raise DesignError("The generated shape failed its mesh checks (" + ", ".join(bad) + ") and was not "
+                          "delivered. Try a larger minimum member size or a higher mass target.")
+    check()
+
+    # ---- 4. independent verification
+    emit({"type": "phase", "phase": "verify"})
+    t = time.perf_counter()
+    from .verify import MeshingFailed, verify, verify_voxels
+
+    notes = list(pp.notes)
+    try:
+        ver = verify(pp, mesh, quality=options.get("verify_quality", "normal"))
+    except MeshingFailed as e:
+        from .. import fea
+
+        cases = setup.get("load_cases") or [{"loads": setup.get("loads") or []}]
+        ver = verify_voxels(pp, clean_density(p, opt["density"])[0])
+        orig = fea.run_fea(pp.spec, {"component": pp.component, "fixtures": setup.get("fixtures"),
+                                     "loads": cases[0]["loads"], "quality": "normal"})
+        o, r = orig["results"], ver["results"]
+        ver["original"] = {k: o[k] for k in ("mass_g", "volume_mm3", "max_von_mises_mpa", "p99_von_mises_mpa",
+                                             "max_displacement_mm", "safety_factor", "safety_factor_p99")}
+        ver["comparison"] = {"mass_saved_pct": 100 * (1 - r["mass_g"] / o["mass_g"]),
+                             "stiffness_ratio": o["max_displacement_mm"] / r["max_displacement_mm"],
+                             "deflection_ratio": r["max_displacement_mm"] / o["max_displacement_mm"],
+                             "stress_ratio_p99": r["p99_von_mises_mpa"] / o["p99_von_mises_mpa"]}
+        ver["fallback_reason"] = str(e)
+    times["verify"] = time.perf_counter() - t
+    emit({"type": "verify", "method": ver["method"], "results": ver["results"], "comparison": ver["comparison"],
+          "seconds": round(times["verify"], 2)})
+
+    # ---- result
+    density = float(pp.material["density"])
+    mass = checks["volume_mm3"] * density / 1000
+    isl, holes = report["islands"], report["holes"]
+    if isl["count"]:
+        notes.append(f"{isl['count']} unconnected piece{'s' if isl['count'] != 1 else ''} of the optimised design "
+                     f"({isl['volume_mm3'] * density / 1000:.2f} g) carried no load and "
+                     f"{'were' if isl['count'] != 1 else 'was'} removed.")
+    if holes["lost"]:
+        n = len(holes["lost"])
+        notes.append(f"{n} of the part's {holes['total']} holes {'are' if n != 1 else 'is'} no longer in the design: "
+                     "the optimiser left the material around "
+                     f"{'them' if n != 1 else 'it'} unconnected. Raise the mass target if "
+                     f"{'those holes are' if n != 1 else 'that hole is'} needed.")
+    if report["cavities"]["count"]:
+        notes.append(f"{report['cavities']['count']} sealed internal void(s) were filled "
+                     f"(+{report['cavities']['filled_mm3'] * density / 1000:.2f} g).")
+    if checks["min_wall_mm"] is not None and checks["min_wall_mm"] < 0.8:
+        notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
+                     "Raise the minimum member size for FDM.")
+    if not opt["converged"]:
+        notes.append(f"The optimiser stopped at its iteration cap ({opt['iterations']}); the design was still "
+                     f"changing slightly (largest density change {opt['change']:.3f}).")
+    times["total"] = time.perf_counter() - t0
+    return {
+        "problem": pp.summary(),
+        "component": pp.component,
+        "material": {"id": pp.material["id"], "name": pp.material["name"], "density": density},
+        "optimisation": {k: opt[k] for k in ("iterations", "converged", "compliance", "volume_fraction", "gray_level",
+                                             "history", "elements", "dofs", "solver", "timing", "beta", "change")},
+        "prediction": simp_prediction(pp, opt),
+        "mesh": mesh_payload(mesh["P"], mesh["I"]),
+        "bbox": mesh["bbox"],
+        "checks": checks,
+        "report": report,
+        "mass": {"original_g": pp.original_mass_g, "target_g": pp.target_mass_g, "generated_g": mass,
+                 "saved_pct": 100 * (1 - mass / pp.original_mass_g)},
+        "verification": ver,
+        "limits": LIMITS,
+        "notes": notes,
+        "timing_s": {k: round(v, 2) for k, v in times.items()},
+    }
+
+
+__all__ = ["run", "available", "preview_mesh", "simp_prediction", "LIMITS", "PAD"]

@@ -20,6 +20,11 @@ def _fea_available() -> bool:
     return fea.available()
 
 
+def _generative_available() -> bool:
+    from ..topopt import pipeline
+    return pipeline.available()
+
+
 @router.get("/api/health")
 async def health():
     import importlib.metadata as md
@@ -37,7 +42,7 @@ async def health():
             "kernel": f"OpenCascade via OCP {ocp_version}", "cadquery": cadquery.__version__,
             "llm": {"configured": cfg["configured"], "byok": cfg["byok"], "model": cfg["model"],
                     "mode": "llm" if cfg["configured"] else "byok" if cfg["byok"] else "rules"},
-            "templates": len(TEMPLATES), "fea": _fea_available()}
+            "templates": len(TEMPLATES), "fea": _fea_available(), "generative": _generative_available()}
 
 
 @router.get("/api/templates")

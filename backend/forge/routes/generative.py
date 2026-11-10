@@ -1,0 +1,203 @@
+"""Generative design: topology optimisation of a part, streamed live, with mesh downloads.
+
+`POST /api/generative/stream` answers with NDJSON: the phases, one `iter` per optimiser
+iteration, a `shape` (small iso-surface mesh of the current design) every few iterations, then
+`reconstruct`, `verify` and finally `result` — or `error`. Nothing here is AI: it is a
+deterministic optimiser, a mesher and the validated FEA.
+
+The finished mesh stays in this process's memory under a random job id (the last few jobs
+only) so `GET /api/generative/{job}/export.stl|3mf` can deliver it; the files are re-read and
+checked before they leave, like every other FORGE export. There is no STEP: the result is a
+triangle mesh, not B-rep.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import tempfile
+import time
+import uuid
+from collections import OrderedDict
+from typing import Any, Literal
+
+import numpy as np
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from ..engine import DesignError, is_watertight, mesh_signed_volume, read_stl
+from ..worker import POOL, WORKERS
+from .common import _slug, _validate_spec, client_id, ndjson
+from .fea import FeaLoad
+
+log = logging.getLogger("forge.api")
+router = APIRouter()
+
+TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_TIMEOUT", "600"))
+MAX_GLOBAL = max(1, WORKERS - 1)  # always leave a worker free for builds and exports
+MAX_JOBS = 16
+
+_running: dict[str, float] = {}  # workspace → start time of its run
+_jobs: "OrderedDict[str, dict]" = OrderedDict()  # job id → finished mesh
+
+
+class KeepOut(BaseModel):
+    type: Literal["box", "cylinder"]
+    min: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    max: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    p0: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    p1: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    radius: float | None = Field(default=None, gt=0, le=1e4)
+
+
+class GenerativeRequest(BaseModel):
+    spec: dict[str, Any]
+    component: str | None = Field(default=None, max_length=120)
+    fixtures: list[int] = Field(max_length=64)
+    loads: list[FeaLoad] = Field(max_length=8)
+    # the mass to aim for: a fraction of the original part's mass, or grams
+    target_fraction: float | None = Field(default=None, ge=0.05, le=0.95)
+    target_mass_g: float | None = Field(default=None, gt=0, le=1e7)
+    min_member_mm: float = Field(default=2.0, ge=0.8, le=100)
+    resolution: Literal["fast", "high"] = "fast"
+    domain: Literal["part", "bbox"] = "part"
+    keep_outs: list[KeepOut] = Field(default_factory=list, max_length=16)
+    verify_quality: Literal["coarse", "normal", "fine"] = "normal"
+    # explicit overrides, mainly for quick previews and tests
+    voxels: int | None = Field(default=None, ge=500, le=200_000)
+    max_iter: int | None = Field(default=None, ge=5, le=300)
+
+
+def _workspace(owner: str, request: Request) -> str:
+    """Who a run belongs to: the browser's workspace id, or the peer address without one."""
+    if owner != "local":
+        return owner
+    return "ip:" + (request.client.host if request.client else "?")
+
+
+def claim(key: str, now: float | None = None) -> str | None:
+    """Reserve the one generative slot of a workspace. Returns a refusal message, or None."""
+    now = time.monotonic() if now is None else now
+    for k in [k for k, t in _running.items() if now - t > TIMEOUT_S + 30]:
+        _running.pop(k, None)  # a run that never released (its stream was never read)
+    if key in _running:
+        return "A generative run is already in progress in this workspace — cancel it or wait for it to finish."
+    if len(_running) >= MAX_GLOBAL:
+        return "The server is busy with another generative run — try again in a minute."
+    _running[key] = now
+    return None
+
+
+def release(key: str) -> None:
+    _running.pop(key, None)
+
+
+def _store(data: dict, key: str, name: str) -> dict:
+    job = uuid.uuid4().hex
+    m = data["mesh"]
+    _jobs[job] = {"P": np.frombuffer(base64.b64decode(m["positions"]), np.float32).reshape(-1, 3).astype(np.float64),
+                  "I": np.frombuffer(base64.b64decode(m["indices"]), np.uint32).reshape(-1, 3).astype(np.int64),
+                  "owner": key, "name": name, "volume_mm3": data["checks"]["volume_mm3"]}
+    while len(_jobs) > MAX_JOBS:
+        _jobs.popitem(last=False)
+    return {"job": job, **data}
+
+
+def _setup(req: GenerativeRequest) -> tuple[dict, dict]:
+    if not req.fixtures:
+        raise DesignError("Pick at least one fixed face — without supports the part would just fly away.")
+    for ld in req.loads:
+        if (ld.direction != "normal") if isinstance(ld.direction, str) else len(ld.direction) != 3:
+            raise HTTPException(422, "Load direction must be 'normal' or a 3-vector.")
+    live = [ld for ld in req.loads if ld.faces and ld.force_n != 0]
+    if not live:
+        raise DesignError("Add a load: pick the faces it acts on and a force in newtons.")
+    if {f for ld in live for f in ld.faces} & set(req.fixtures):
+        raise DesignError("A face can't be both fixed and loaded.")
+    if req.target_fraction is not None and req.target_mass_g is not None:
+        raise HTTPException(422, "Give the mass target as a fraction or in grams, not both.")
+    for ko in req.keep_outs:
+        if (ko.type == "box" and (ko.min is None or ko.max is None)) or \
+                (ko.type == "cylinder" and (ko.p0 is None or ko.p1 is None or ko.radius is None)):
+            raise HTTPException(422, "A keep-out box needs min and max; a cylinder needs p0, p1 and radius.")
+    setup = {"component": req.component, "fixtures": req.fixtures, "loads": [ld.model_dump() for ld in live]}
+    target = {"mass_g": req.target_mass_g} if req.target_mass_g is not None else \
+        {"mass_fraction": req.target_fraction if req.target_fraction is not None else 0.5}
+    options = {"target": target, "min_member_mm": req.min_member_mm, "resolution": req.resolution,
+               "domain": req.domain, "keep_outs": [ko.model_dump(exclude_none=True) for ko in req.keep_outs],
+               "verify_quality": req.verify_quality}
+    if req.voxels:
+        options["voxels"] = req.voxels
+    if req.max_iter:
+        options["max_iter"] = req.max_iter
+    return setup, options
+
+
+@router.post("/api/generative/stream")
+async def generative_stream(req: GenerativeRequest, request: Request, owner: str = Depends(client_id)):
+    spec = _validate_spec(req.spec)
+    setup, options = _setup(req)
+    key = _workspace(owner, request)
+    refused = claim(key)
+    if refused:
+        return JSONResponse(status_code=429, content={"error": refused, "errors": []})
+    name = spec.get("name", "part")
+
+    async def events():
+        try:
+            async for ev in POOL.stream("generative", spec, setup, options, timeout=TIMEOUT_S, cancellable=True):
+                if ev.get("type") == "result":
+                    ev = {"type": "result", "data": _store(ev["data"], key, name)}
+                yield ev
+        finally:
+            release(key)
+
+    return ndjson(events())
+
+
+def _export(job: dict, fmt: str) -> tuple[bytes, dict]:
+    """The mesh as STL or 3MF bytes, re-read and checked before delivery."""
+    from ..topopt.reconstruct import read_threemf, stl_bytes, threemf_bytes
+
+    P, I = job["P"], job["I"]
+    title = f"FORGE generative mesh (not B-rep): {job['name']}"
+    if fmt == "stl":
+        data = stl_bytes(P, I, title)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "g.stl")
+            with open(path, "wb") as fh:
+                fh.write(data)
+            V, T = read_stl(path)
+    else:
+        data = threemf_bytes(P, I, title)
+        V, T = read_threemf(data)
+    vol = mesh_signed_volume(V, T) if len(T) else 0.0
+    exp = float(job["volume_mm3"])
+    rep = {"format": fmt, "kind": "triangle mesh (not B-rep)", "bytes": len(data), "triangles": int(len(T)),
+           "watertight": is_watertight(T) if len(T) else False, "mesh_volume_mm3": vol,
+           "expected_volume_mm3": exp, "volume_error_pct": abs(vol - exp) / exp * 100 if exp else None}
+    rep["ok"] = bool(rep["watertight"] and len(T) == len(I) and exp and rep["volume_error_pct"] < 0.1)
+    return data, rep
+
+
+@router.get("/api/generative/{job_id}/export.{fmt}")
+async def generative_export(job_id: str, fmt: str, request: Request, owner: str = Depends(client_id)):
+    fmt = fmt.lower()
+    if fmt in ("step", "stp"):
+        raise HTTPException(400, "Generative results are triangle meshes, not B-rep, so there is no STEP file — "
+                                 "download STL or 3MF.")
+    if fmt not in ("stl", "3mf"):
+        raise HTTPException(400, f"Unsupported export format '{fmt}'")
+    job = _jobs.get(job_id)
+    if job is None or job["owner"] != _workspace(owner, request):
+        raise HTTPException(404, "This generative result is no longer on the server — generate it again.")
+    _jobs.move_to_end(job_id)
+    data, rep = await asyncio.to_thread(_export, job, fmt)
+    if not rep["ok"]:
+        raise DesignError("Export failed verification — refusing to deliver an invalid file.", [json.dumps(rep)])
+    return Response(data, media_type={"stl": "model/stl", "3mf": "model/3mf"}[fmt], headers={
+        "Content-Disposition": f'attachment; filename="{_slug(job["name"])}_generative.{fmt}"',
+        "X-Forge-Verification": json.dumps(rep, default=float)})

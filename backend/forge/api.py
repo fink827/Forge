@@ -94,10 +94,11 @@ async def _timeout(_: Request, e: CadTimeout):
 
 
 # ----------------------------------------------------------------------------- routes
-from .routes import chat, export, fea, meta, parts, projects  # noqa: E402
+from .routes import chat, export, fea, generative, meta, parts, projects  # noqa: E402
 from .routes.common import MAX_PROJECTS, client_id  # noqa: E402,F401  (re-exported)
 
 __all__ = ["app", "client_id", "client_ip", "MAX_PROJECTS"]
 
 for _r in (meta.router, parts.router, fea.router, export.router, chat.router, projects.router):
     app.include_router(_r)
+app.include_router(generative.router)

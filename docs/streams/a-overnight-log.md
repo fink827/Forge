@@ -197,7 +197,7 @@ keeps 62–63 % of the stiffness.
 | Safety factor (p99) | 5.35 | 4.09 | 23.3 |
 | Voxel cross-check (0/1 model) | — | 1.387 mm, 12.9 MPa | 0.0529 mm, 2.18 MPa |
 
-The two solvers agree within 4 % on deflection and 5 % on p99 stress in both cases.
+The two solvers agree within 4.2 % on deflection and 5.4 % on p99 stress in both cases.
 
 **Decisions / things found:**
 
@@ -224,3 +224,35 @@ The two solvers agree within 4 % on deflection and 5 % on p99 stress in both cas
 5. Verification mesh budget: 2.5k / 4.5k / 10k vertices for coarse / normal / fine.
    Typical cost on the bracket: 5–7 s gmsh, 7–8 s P2 solve (≈ 90k dofs), ≈ 5 s for the
    original part's FEA → about 20 s.
+
+### 00:14 — Phase 5 done: API and worker (≈ 20 min of work, box 1 h)
+
+(The Mac slept from about 23:55 to 00:02 in the middle of this phase — `caffeinate` was not
+running. Nothing was lost; the uncommitted files were intact.)
+
+New: `backend/forge/topopt/pipeline.py` (`run`: problem → optimise → reconstruct → verify, with
+events), `backend/forge/routes/generative.py`, `backend/tests/test_generative_api.py` (20 tests,
+45 s). Changed: `worker.py` (job kind `generative`; `CadPool.stream(..., cancellable=True)`),
+`api.py` (one `include_router` line), `routes/meta.py` (`/api/health` gains `generative`).
+
+- `POST /api/generative/stream` (NDJSON): `phase`, `voxelise`, `start`, `iter` (one per
+  iteration), `shape` (a small iso-surface of the current design every 2–3 iterations, made
+  server-side with marching cubes), `reconstruct`, `verify`, then `result` or `error`.
+  Pydantic limits on every field; cheap checks (no fixtures, fixture = load face, target out
+  of range) are refused with 422 before any work starts.
+- **Export decision:** `GET /api/generative/{job}/export.stl|3mf`. The finished mesh stays in
+  the API process's memory under a random job id (last 16 jobs, private to the workspace that
+  made it). Chosen over "send the mesh back for export" because it gives a plain download
+  link like the other exports. Each file is re-read and checked (watertight, triangle count,
+  volume within 0.1 %) before it leaves, with the report in `X-Forge-Verification`. `.step`
+  answers 400 with the reason (mesh, not B-rep). Limit: a job is gone after a server restart
+  (404 "generate it again").
+- **Limits:** one generative run per workspace, and at most `workers − 1` at once on the server
+  (1 with the default 2 workers), so builds and exports always have a free worker; 429 with a
+  message otherwise. Worker timeout 600 s (`FORGE_GENERATIVE_TIMEOUT`).
+- **Cancellation:** when the client stops reading, the stream sets a flag the optimiser checks
+  between iterations. Checked for real against the running server through the Next.js proxy:
+  11 `iter` events arrived in the first 8 s (so the proxy doesn't buffer), and 4 s after the
+  connection was dropped the worker was at 0 % CPU and the workspace's slot was free again.
+
+Timing through the API, tiny test grid (2.5k voxels, 14 iterations, coarse verification): 11 s.

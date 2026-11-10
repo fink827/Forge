@@ -22,8 +22,16 @@ class CadTimeout(Exception):
     pass
 
 
-def _job(kind: str, args: tuple, progress: Any = None) -> tuple[str, Any]:
+def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tuple[str, Any]:
     try:
+        if kind == "generative":
+            from .topopt import pipeline
+            from .topopt.solver import Cancelled
+            try:
+                return "ok", pipeline.run(*args, on_event=progress.put if progress is not None else None,
+                                          cancel=cancel.is_set if cancel is not None else None)
+            except Cancelled:
+                return "design_error", (["cancelled"], "The generative run was cancelled.")
         if kind == "build":
             return "ok", engine.build_design(*args)
         if kind == "export":
@@ -99,11 +107,27 @@ class CadPool:
                 self._manager = mp.get_context("spawn").Manager()
             return self._manager.Queue()
 
-    async def stream(self, kind: str, *args: Any, timeout: float = TIMEOUT_S) -> AsyncIterator[dict]:
+    async def stream(self, kind: str, *args: Any, timeout: float = TIMEOUT_S,
+                     cancellable: bool = False) -> AsyncIterator[dict]:
         """Like `run`, but yields the job's progress events (dicts) while it runs, then
-        `{"type": "result", "data": ...}` or `{"type": "error", "message", "errors"}`."""
+        `{"type": "result", "data": ...}` or `{"type": "error", "message", "errors"}`.
+
+        With `cancellable`, the job gets a flag that is set when the consumer stops listening
+        (the client disconnected or pressed Cancel), so a long run doesn't keep a worker busy."""
         q = self._queue()
-        fut = self._get().submit(_job, kind, args, q)
+        cancel = self._manager.Event() if cancellable else None
+        fut = self._get().submit(_job, kind, args, q, cancel)
+        try:
+            async for ev in self._relay(fut, q, timeout):
+                yield ev
+        finally:
+            if cancel is not None and not fut.done():
+                try:
+                    cancel.set()
+                except Exception:  # noqa: BLE001 — the manager may already be shutting down
+                    pass
+
+    async def _relay(self, fut: Any, q: Any, timeout: float) -> AsyncIterator[dict]:
         deadline = time.monotonic() + timeout
 
         def drain(block: bool) -> list:

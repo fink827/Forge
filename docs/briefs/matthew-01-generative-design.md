@@ -22,6 +22,8 @@ verification, a live UI, three hero demos and the evidence for the Devpost, all 
 
 ## Part 0: for Matthew (5 minutes, before you leave it)
 
+0. **Be on the branch that has this brief:** `git switch matthew/generative-brief` (it's
+   `main` plus this brief; the run branches off it).
 1. **Plug in the Mac** and keep it awake: in a terminal tab, run `caffeinate -dims` and leave it
    open.
 2. **Start the app's servers once** so the e2e tests can find the frontend (see `CLAUDE.md` →

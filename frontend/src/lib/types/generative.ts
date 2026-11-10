@@ -13,6 +13,8 @@ export interface GenRequest {
   target_fraction?: number; target_mass_g?: number; min_member_mm: number;
   resolution: GenResolution; domain: GenDomain; verify_quality?: "coarse" | "normal" | "fine";
   overhang?: GenPrintDir;
+  /** mirror symmetry about the part's x, y or z mid-plane: only half is optimised */
+  symmetry?: "x" | "y" | "z";
 }
 
 /** A triangle mesh as base64 buffers (float32 positions, uint32 indices). */
@@ -22,6 +24,7 @@ export interface GenProblem {
   shape: number[]; voxel_mm: number; origin: number[]; voxels: number; part_voxels: number; volume_error_pct: number;
   volume_fraction: number; target_mass_g: number; original_mass_g: number; keep_fraction: number;
   filter_radius_mm: number; fixed_nodes: number; load_cases: number; holes: number; notes: string[]; domain: GenDomain;
+  symmetry?: "x" | "y" | "z" | null; solved_voxels?: number;
 }
 export interface GenIter { i: number; compliance: number; volume_fraction: number; change: number; beta: number; seconds: number }
 

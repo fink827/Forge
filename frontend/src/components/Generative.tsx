@@ -198,6 +198,18 @@ export default function GenerativePanel() {
           {PRINT_DIRS.map((d) => <option key={d.v} value={d.v}>{d.label}</option>)}
         </select>
       </label>
+      <label className="mt-1.5 flex items-center gap-2 text-[10.5px] text-slate-500"
+        title="If the part, its supports and its load are mirror images across a plane through the part's centre, only half is optimised: about twice as fast, and the result is exactly symmetric. An asymmetric request is refused with the reason.">
+        Mirror symmetry
+        <select value={gen.symmetry ?? ""} disabled={running} data-testid="gen-symmetry"
+          onChange={(e) => setGen({ symmetry: (e.target.value || null) as "x" | "y" | "z" | null })}
+          className="rounded-md bg-white/[0.04] px-2 py-1 text-[11.5px] text-slate-100 ring-1 ring-white/10 focus:outline-none">
+          <option value="">off</option>
+          <option value="x">across X (left / right)</option>
+          <option value="y">across Y (front / back)</option>
+          <option value="z">across Z (top / bottom)</option>
+        </select>
+      </label>
       <div className="mt-2 flex items-center gap-1.5">
         <span className="text-[10.5px] text-slate-500">Resolution</span>
         {RES.map((o) => (
@@ -244,7 +256,8 @@ export default function GenerativePanel() {
           </div>
           {gen.problem && (
             <div className="mt-1.5 font-mono text-[10px] leading-relaxed text-slate-500">
-              {gen.problem.voxels.toLocaleString()} voxels of {gen.problem.voxel_mm.toFixed(2)} mm · grid {gen.problem.shape.join("×")} ·
+              {gen.problem.voxels.toLocaleString()} voxels of {gen.problem.voxel_mm.toFixed(2)} mm · grid {gen.problem.shape.join("×")}
+              {gen.problem.symmetry ? ` · solving half (mirror across ${gen.problem.symmetry.toUpperCase()})` : ""} ·
               {" "}{(100 * gen.problem.keep_fraction).toFixed(0)} % kept around supports, loads and holes
             </div>
           )}

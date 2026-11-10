@@ -69,8 +69,13 @@ class PartProblem:
     tess: tuple | None = None  # (P, I, face_ranges): the original part's tessellation
     holes: list = field(default_factory=list)
     notes: list = field(default_factory=list)
-    bbox_max: tuple = (0.0, 0.0, 0.0)  # the part's bounding-box maximum (its minimum is problem.origin)
+    bbox_max: tuple = (0.0, 0.0, 0.0)  # the part's bounding box (the grid may start slightly outside it)
     _all_faces: tuple | None = None  # (points, face id per point) over the whole original surface, built on demand
+    bbox_min: tuple = (0.0, 0.0, 0.0)
+    # mirror symmetry: the half of `problem` on the low side of the plane, with the plane's nodes
+    # held in its normal direction — what the optimiser actually solves — and the plane's axis
+    half: Problem | None = None
+    symmetry: str | None = None
 
     @property
     def h(self) -> float:
@@ -82,7 +87,7 @@ class PartProblem:
         or, for a bounding-box domain, the box."""
         p = self.problem
         if p.meta.get("domain") == "bbox":
-            lo = np.asarray(p.origin, float)
+            lo = np.asarray(self.bbox_min, float)
             hi = np.asarray(self.bbox_max, float)
             return {"kind": "box", "min": lo.tolist(), "max": hi.tolist()}
         P, I, ranges = self.tess
@@ -119,7 +124,8 @@ class PartProblem:
                 "original_mass_g": self.original_mass_g, "keep_fraction": self.keep_fraction,
                 "filter_radius_mm": self.filter_radius_mm, "fixed_nodes": int(p.fixed.any(axis=1).sum()),
                 "load_cases": len(p.loads), "holes": len(self.holes), "notes": list(self.notes),
-                "domain": p.meta.get("domain", "part")}
+                "domain": p.meta.get("domain", "part"), "symmetry": self.symmetry,
+                "solved_voxels": int((self.half or p).domain.sum())}
 
 
 # ----------------------------------------------------------------------------- voxelisation
@@ -168,8 +174,81 @@ def voxelise(P: np.ndarray, I: np.ndarray, origin, h: float, shape) -> np.ndarra
     return votes >= 2
 
 
-def _grid(bb_min: np.ndarray, bb_max: np.ndarray, h: float) -> tuple[int, int, int]:
-    return tuple(int(max(1, math.ceil((bb_max[i] - bb_min[i]) / h - 1e-6))) for i in range(3))
+def _grid(bb_min: np.ndarray, bb_max: np.ndarray, h: float, sym_axis: int | None = None):
+    """Grid shape and origin covering the bounding box. Along a symmetry axis the grid has an
+    even number of cells and is centred on the box, so the mirror plane is a plane of nodes."""
+    shape = [int(max(1, math.ceil((bb_max[i] - bb_min[i]) / h - 1e-6))) for i in range(3)]
+    origin = np.array(bb_min, float)
+    if sym_axis is not None:
+        n = 2 * int(max(1, math.ceil((bb_max[sym_axis] - bb_min[sym_axis]) / (2 * h) - 1e-6)))
+        shape[sym_axis] = n
+        origin[sym_axis] = 0.5 * (bb_min[sym_axis] + bb_max[sym_axis]) - 0.5 * n * h
+    return tuple(shape), origin
+
+
+AXES = {"x": 0, "y": 1, "z": 2}
+
+
+def half_problem(prob: Problem, axis: int) -> Problem:
+    """The low half of a mirror-symmetric problem, with the mirror plane's nodes held along its
+    normal. Refuses (with the reason) if the domain, the kept regions, the supports or the loads
+    are not symmetric about the plane. Small differences from sampling are tolerated and removed
+    by using the low half as the truth; the half loads are rescaled so the full load is exact."""
+    from dataclasses import replace
+
+    name = "xyz"[axis]
+    n = prob.shape[axis]
+    m = n // 2
+    why = (f"Mirror symmetry about the {name} mid-plane was asked for, but {{}} not symmetric about it. "
+           "Turn symmetry off or choose another plane.")
+
+    def mismatch(a: np.ndarray) -> float:
+        return float((a != np.flip(a, axis)).sum()) / max(int(a.sum()), 1)
+
+    if mismatch(prob.domain) > 0.02:
+        raise DesignError(why.format("the part is"))
+    for mask in (prob.solid, prob.void):
+        if mask is not None and mask.any() and mismatch(mask) > 0.10:
+            raise DesignError(why.format("the kept or keep-out regions are"))
+    nn = tuple(v + 1 for v in prob.shape)
+    fixed = prob.fixed.reshape(*nn, 3)
+    if mismatch(fixed.any(axis=-1)) > 0.15:
+        raise DesignError(why.format("the fixed faces are"))
+    el = [slice(None)] * 3
+    el[axis] = slice(0, m)
+    nd = [slice(None)] * 3
+    nd[axis] = slice(0, m + 1)
+    plane = [slice(None)] * 3
+    plane[axis] = m
+    fixed_h = fixed[tuple(nd)].copy()
+    fixed_h[tuple(plane) + (axis,)] = True  # no displacement through the mirror plane
+    sign = np.ones(3)
+    sign[axis] = -1.0
+    tang = [i for i in range(3) if i != axis]
+    loads = []
+    for lc in prob.loads:
+        F = np.zeros((prob.n_nodes, 3))
+        np.add.at(F, np.asarray(lc.nodes), np.asarray(lc.forces, float))
+        F = F.reshape(*nn, 3)
+        if np.abs(F - np.flip(F, axis) * sign).sum() > 0.25 * np.abs(F).sum():
+            raise DesignError(why.format("the load is"))
+        Fh = F[tuple(nd)].copy()
+        Fh[tuple(plane)] *= 0.5  # a node on the plane belongs to both halves
+        Fh[tuple(plane) + (axis,)] = 0.0
+        full, half = F[..., tang].sum(axis=(0, 1, 2)), Fh[..., tang].sum(axis=(0, 1, 2))
+        for k, t in enumerate(tang):  # the half must carry exactly half of the full resultant
+            if abs(half[k]) > 1e-12 and abs(full[k]) > 1e-12:
+                Fh[..., t] *= 0.5 * full[k] / half[k]
+        Fh = Fh.reshape(-1, 3)
+        nodes = np.flatnonzero(np.abs(Fh).sum(axis=1) > 0)
+        loads.append(LoadCase(nodes, Fh[nodes], lc.weight))
+    shape = list(prob.shape)
+    shape[axis] = m
+    return replace(prob, shape=tuple(shape), fixed=fixed_h.reshape(-1, 3), loads=loads,
+                   domain=np.ascontiguousarray(prob.domain[tuple(el)]),
+                   solid=None if prob.solid is None else np.ascontiguousarray(prob.solid[tuple(el)]),
+                   void=None if prob.void is None else np.ascontiguousarray(prob.void[tuple(el)]),
+                   meta={**prob.meta, "symmetry": name})
 
 
 # ----------------------------------------------------------------------------- surface sampling
@@ -309,7 +388,8 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     """Build the optimisation problem. `setup` is the FEA setup ({component?, fixtures, loads});
     `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: draft|fast|high,
     voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?,
-    overhang?: print direction ("+z", "-x", …) for a design that prints without supports}."""
+    overhang?: print direction ("+z", "-x", …) for a design that prints without supports,
+    symmetry?: "x" | "y" | "z" — solve half the part, mirrored about that mid-plane}."""
     from scipy.spatial import cKDTree
 
     from ..fea import _faces_info
@@ -374,29 +454,33 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     if min_member > 0.5 * float(size.max()):
         raise DesignError("The minimum member size is more than half the part.")
     h0 = max(h0, min_member / MAX_FILTER_VOXELS)  # no point resolving far below the member size
+    symmetry = options.get("symmetry") or None
+    if symmetry is not None and symmetry not in AXES:
+        raise DesignError("Symmetry must be about the x, y or z mid-plane.")
+    sym_axis = AXES[symmetry] if symmetry else None
     best = None
     for d in (0.0, -0.02, 0.02, -0.04, 0.04, -0.06, 0.06, -0.08, 0.08, -0.1, 0.1):
         h = h0 * (1 + d)
-        gs = _grid(bb_min, bb_max, h)
-        ins = voxelise(P, I, bb_min, h, gs)
+        gs, org = _grid(bb_min, bb_max, h, sym_axis)
+        ins = voxelise(P, I, org, h, gs)
         err = abs(ins.sum() * h ** 3 / part_vol - 1)
         count = int(ins.sum()) if domain_kind == "part" else int(np.prod(gs))
         if count > 1.2 * budget and best is not None:
             continue  # a finer grid than the budget allows
         if best is None or err < best[0] - 1e-4:
-            best = (err, h, gs, ins)
+            best = (err, h, gs, ins, org)
         if err < 0.004:
             break
-    _, h, gshape, inside = best
+    _, h, gshape, inside, org = best
     if not inside.any():
         raise DesignError("The part is too thin to voxelise at this resolution — use the high resolution.")
     domain = inside.copy() if domain_kind == "part" else np.ones(gshape, bool)
-    origin = tuple(float(v) for v in bb_min)
+    origin = tuple(float(v) for v in org)
     nx, ny, nz = gshape
 
     # ---- geometry helpers on the grid
     ci, cj, ck = np.nonzero(domain)
-    centres = (np.stack([ci, cj, ck], axis=1) + 0.5) * h + bb_min
+    centres = (np.stack([ci, cj, ck], axis=1) + 0.5) * h + org
     act_flat = np.ravel_multi_index((ci, cj, ck), gshape)
     off = node_id(gshape, HEX[:, 0], HEX[:, 1], HEX[:, 2])
     used = np.zeros((nx + 1) * (ny + 1) * (nz + 1), bool)
@@ -544,6 +628,12 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
         prob.max_iter = int(options["max_iter"])
     if mat["id"] == "tpu":
         notes.append("TPU is far from linear-elastic; treat the result as qualitative.")
+    half = None
+    if sym_axis is not None:
+        if prob.overhang and AXES[prob.overhang[1]] == sym_axis:
+            raise DesignError("The print direction can't be along the symmetry plane's normal: layers stacked "
+                              "that way are not mirror images of each other.")
+        half = half_problem(prob, sym_axis)
     return PartProblem(
         problem=prob, spec=rd.canonical(), setup=setup, component=comp.name, material=mat, inside=inside,
         part_volume_mm3=part_vol, voxel_volume_mm3=float(inside.sum() * h ** 3),
@@ -551,4 +641,5 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
         keep_fraction=keep_frac, filter_radius_mm=float(rmin),
         samples={"fixtures": {"points": fpts, "areas": fareas, "normals": fnrm}, "loads": load_samples},
         holes=hole_list,
-        notes=notes, tess=(P, I, face_ranges), bbox_max=tuple(float(v) for v in bb_max))
+        notes=notes, tess=(P, I, face_ranges), bbox_max=tuple(float(v) for v in bb_max),
+        bbox_min=tuple(float(v) for v in bb_min), half=half, symmetry=symmetry)

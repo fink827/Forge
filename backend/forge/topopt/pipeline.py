@@ -146,9 +146,8 @@ def stress_check(ver: dict, min_member_mm: float, target_sf: float = TARGET_SF) 
     return out, notes
 
 
-def simp_prediction(pp: PartProblem, opt: dict) -> dict:
-    """What the optimiser's own (voxel) model says about its final design."""
-    p = pp.problem
+def simp_prediction(p, opt: dict) -> dict:
+    """What the optimiser's own (voxel) model says about its final design (`p`: the problem it solved)."""
     i, j, k = np.nonzero(opt["density"] > 0.5)
     nodes = np.unique(node_id(p.shape, i, j, k)[:, None] + node_id(p.shape, HEX[:, 0], HEX[:, 1], HEX[:, 2])[None, :])
     return {"max_displacement_mm": [float(np.linalg.norm(u[nodes], axis=1).max()) for u in opt["displacement"]],
@@ -204,18 +203,38 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     def relay(ev: dict) -> None:
         if ev["type"] == "density":
             try:
+                if pp.half is not None:  # show both halves
+                    ax = "xyz".index(pp.symmetry)
+                    g = np.frombuffer(base64.b64decode(ev["data"]), np.uint8).reshape(ev["shape"])
+                    g = np.concatenate([g, np.flip(g, ax)], axis=ax)
+                    ev = {**ev, "shape": list(g.shape), "data": base64.b64encode(np.ascontiguousarray(g).tobytes()).decode()}
                 m = preview_mesh(ev["shape"], ev["step"], ev["data"], p.h, p.origin)
             except Exception:  # noqa: BLE001 — a preview is never worth failing the run for
                 m = None
             if m is not None:
                 emit({"type": "shape", "i": ev["i"], "final": bool(ev.get("final")), **m})
+        elif ev["type"] == "iter" and pp.half is not None:
+            emit({**ev, "compliance": 2 * ev["compliance"]})  # both halves
         else:
             emit(ev)
 
+    solved = pp.half or p  # with mirror symmetry only the low half is optimised
+    sym_axis = "xyz".index(pp.symmetry) if pp.half is not None else None
+    if pp.half is not None:
+        pp.half.snapshot_every = p.snapshot_every
     try:
-        opt = optimize(p, relay, cancel)
+        opt = optimize(solved, relay, cancel)
     except TopoptError as e:
         raise DesignError(str(e)) from e
+    prediction = simp_prediction(solved, opt)
+    if sym_axis is not None:  # unfold: the other half is the mirror image
+        for key in ("density", "filtered"):
+            opt[key] = np.concatenate([opt[key], np.flip(opt[key], sym_axis)], axis=sym_axis)
+        opt["compliance"] *= 2
+        opt["compliances"] = [2 * c for c in opt["compliances"]]
+        prediction["compliance_nmm"] = opt["compliances"]
+        for row in opt["history"]:
+            row["compliance"] *= 2
     times["optimise"] = time.perf_counter() - t
     check()
 
@@ -325,7 +344,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         "material": {"id": pp.material["id"], "name": pp.material["name"], "density": density},
         "optimisation": {k: opt[k] for k in ("iterations", "converged", "compliance", "volume_fraction", "gray_level",
                                              "history", "elements", "dofs", "solver", "timing", "beta", "change")},
-        "prediction": simp_prediction(pp, opt),
+        "prediction": prediction,
         "mesh": mesh_payload(mesh["P"], mesh["I"]),
         "bbox": mesh["bbox"],
         "checks": checks,

@@ -29,6 +29,9 @@ and it needs no API key.
    - *Box*: material may also grow anywhere in the part's bounding box. Bolt holes stay
      clear, with room for a bolt head. This is where the organic shapes come from.
    - *Draft* 8k voxels, *Fast* 30k, *High* 120k (about ½ min, 1–2 min and 3–5 min on an M1).
+   - *Mirror symmetry* (optional): if the part, its supports and its load are mirror images
+     across a mid-plane, only half is optimised (about twice as fast, exactly symmetric result).
+     An asymmetric request is refused with the reason.
    - *Print without supports* (optional): choose the direction the layers stack in and the
      optimiser obeys the 45° overhang rule, so every voxel rests on material below it.
 5. **Generate**. The panel shows the phase, the iteration and a live chart; the viewport shows
@@ -72,6 +75,8 @@ over HTTP: `POST /api/generative/stream` (NDJSON), `GET /api/generative/{job}/ex
 | Verified deflection vs the optimiser's own prediction (cantilever, 50 % mass) | −5.3 % (limit 15 %); the 0/1 voxel model agrees too |
 | Verified mass | mesh volume × density, exactly |
 | Overhang filter: gradient vs finite differences (four of the six print directions), and through the optimiser (two) | relative error < 1e-5 (filter), < 2e-4 (compliance) |
+| Symmetry: half model vs full model, solid beam | compliance and deflection equal to 0.2 % |
+| Symmetry: optimised half run vs full run (beam, 9k voxels) | mass 10.72 vs 10.72 g, verified deflection 0.0823 vs 0.0817 mm; optimiser 9.9 s vs 21.1 s |
 | Overhang rule on an optimised cantilever | 102 of 824 solid voxels unsupported without the rule, **0** with it; compliance 19.26 vs 19.11 N·mm |
 | Run time on an Apple M1 (`docs/evidence/generative/benchmarks.json`) | optimiser alone: 12k voxels 22 s, 64k voxels 129 s |
 
@@ -111,6 +116,10 @@ Generative design:
   on its own, so the optimiser may leave a second bolt hole unconnected. It is then removed as
   an island and the result says which hole was lost.
 - **Self-weight is not supported** in generative runs (the request is refused with the reason).
+- **Sealed internal voids are filled** (and reported): the result is always one closed shell.
+  The filled material counts, so such a result is heavier than the target.
+- **Holes are round bores open at both ends.** Material is kept around them and they are re-cut
+  exactly. Blind recesses and pockets are ordinary surfaces, not holes.
 - **Mesh output, not B-rep.** STL and 3MF only. No STEP and no parameters: a generated part
   can't be edited afterwards, only regenerated.
 - **Voxel resolution.** New free-form surfaces follow the voxels to about half a voxel. Faces

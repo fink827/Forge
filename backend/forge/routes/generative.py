@@ -68,6 +68,8 @@ class GenerativeRequest(BaseModel):
     verify_quality: Literal["coarse", "normal", "fine"] | None = None  # default: normal (coarse for a draft)
     # print direction: design it to print along this axis without supports (None = no such rule)
     overhang: Literal["+x", "-x", "+y", "-y", "+z", "-z"] | None = None
+    # mirror symmetry about the part's x, y or z mid-plane: only half is optimised
+    symmetry: Literal["x", "y", "z"] | None = None
     # explicit overrides, mainly for quick previews and tests
     voxels: int | None = Field(default=None, ge=500, le=200_000)
     max_iter: int | None = Field(default=None, ge=5, le=300)
@@ -133,6 +135,8 @@ def _setup(req: GenerativeRequest) -> tuple[dict, dict]:
                "verify_quality": req.verify_quality}
     if req.overhang:
         options["overhang"] = req.overhang
+    if req.symmetry:
+        options["symmetry"] = req.symmetry
     if req.voxels:
         options["voxels"] = req.voxels
     if req.max_iter:

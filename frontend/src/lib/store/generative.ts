@@ -16,6 +16,8 @@ export interface GenState {
   domain: GenDomain;
   /** print direction for a support-free design, or null for no overhang rule */
   printDir: GenPrintDir | null;
+  /** mirror plane (through the part's centre, normal along this axis), or null */
+  symmetry: "x" | "y" | "z" | null;
   running: boolean;
   phase: GenPhase | null;
   /** spec hash of the design this run or result belongs to */
@@ -35,16 +37,16 @@ export interface GenState {
   resultKey: string | null;
 }
 export const GEN0: GenState = {
-  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part", printDir: null,
+  open: false, targetPct: 60, minMember: 2, resolution: "fast", domain: "part", printDir: null, symmetry: null,
   running: false, phase: null, hash: null, problem: null, iters: [], shape: null, result: null, error: null,
   show: "generated", stress: false, exporting: null, exportNote: null, resultKey: null,
 };
 
 /** Everything a result depends on besides the design itself: change any of it and the result is out of date. */
 export const genKey = (sim: { fixtures: number[]; load: { faces: number[]; force_n: number; direction: unknown } },
-                       gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain" | "printDir">) =>
+                       gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain" | "printDir" | "symmetry">) =>
   JSON.stringify([[...sim.fixtures].sort(), [...sim.load.faces].sort(), sim.load.force_n, sim.load.direction,
-                  gen.targetPct, gen.minMember, gen.resolution, gen.domain, gen.printDir]);
+                  gen.targetPct, gen.minMember, gen.resolution, gen.domain, gen.printDir, gen.symmetry]);
 
 /** True while the viewport belongs to generative design (FEA tab, Generate mode). */
 export const genActive = (s: { rightTab: string; gen: GenState }) => s.rightTab === "simulate" && s.gen.open;
@@ -81,7 +83,7 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
       const result = await api.generativeStream({
         spec: build.spec, component: sim.component ?? undefined, fixtures: sim.fixtures, loads,
         target_fraction: gen.targetPct / 100, min_member_mm: gen.minMember, resolution: gen.resolution, domain: gen.domain,
-        overhang: gen.printDir ?? undefined,
+        overhang: gen.printDir ?? undefined, symmetry: gen.symmetry ?? undefined,
       }, (e) => {
         if (e.type === "phase") upd({ phase: e.phase });
         else if (e.type === "voxelise") upd({ problem: e });

@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, Spec, StepImportResult, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, ShareLink, SharedDesign, Spec, StepImportResult, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -120,6 +120,12 @@ export const api = {
   },
   fea: (body: FeaBody & { project_id?: string; version_id?: string; description?: string }) =>
     post<FeaResult>("/fea", body),
+  /** Make (or fetch) the read-only link to the project's current version. */
+  shareProject: (pid: string) => post<ShareLink>(`/projects/${pid}/share`, {}),
+  projectShares: (pid: string) => req<{ shares: ShareLink[] }>(`/projects/${pid}/share`),
+  stopSharing: (pid: string) => req<{ revoked: number }>(`/projects/${pid}/share`, { method: "DELETE" }),
+  /** What a share link shows (public, read-only). */
+  shared: (token: string) => req<SharedDesign>(`/share/${encodeURIComponent(token)}`),
   /** Read a STEP part, recognise its holes, design a plate that bolts to it. */
   importStep: (body: { filename: string; data_b64: string; pattern?: number; thickness?: number; screw?: string }) =>
     post<StepImportResult>("/import/step", body),

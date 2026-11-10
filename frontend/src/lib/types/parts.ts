@@ -1,6 +1,10 @@
 // Part-library, manufacturing and assembly types. Add new types here, not in common.ts.
 import type { Spec } from "./common";
 
+/** A read-only link to one version of a project. */
+export interface ShareLink { token: string; version: number | null; created_at: number }
+export interface SharedDesign { name: string; version: number; spec: Spec; shared_at: number }
+
 /** What FORGE recognised in an imported STEP part, and the plate it designed for it. */
 export interface ImportHole { diameter: number; axis: number[]; depth: number; center: number[]; open?: boolean[]; through?: boolean }
 export interface ImportPattern {

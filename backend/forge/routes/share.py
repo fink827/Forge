@@ -1,0 +1,50 @@
+"""Read-only share links: the owner of a project makes a link to its current version; anyone
+with the link can view that version, and nothing else."""
+from __future__ import annotations
+
+import re
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from .. import db
+from .common import _project_or_404, client_id
+
+router = APIRouter()
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
+def _numbered(p: dict, shares: list[dict]) -> list[dict]:
+    num = {v["id"]: v["number"] for v in p["versions"]}
+    return [{"token": s["token"], "version": num.get(s["version_id"]), "created_at": s["created_at"]} for s in shares]
+
+
+@router.post("/api/projects/{pid}/share")
+def share_project(pid: str, owner: str = Depends(client_id)):
+    """Share the project's current version. Later edits are not visible through the link:
+    it shows the version that was current when it was made."""
+    p = _project_or_404(pid, owner)
+    if not p["head_version_id"]:
+        raise HTTPException(400, "There is nothing to share yet: the project has no design.")
+    s = db.create_share(pid, p["head_version_id"])
+    return _numbered(p, [s])[0]
+
+
+@router.get("/api/projects/{pid}/share")
+def project_shares(pid: str, owner: str = Depends(client_id)):
+    p = _project_or_404(pid, owner)
+    return {"shares": _numbered(p, db.list_shares(pid))}
+
+
+@router.delete("/api/projects/{pid}/share")
+def stop_sharing(pid: str, owner: str = Depends(client_id)):
+    _project_or_404(pid, owner)
+    return {"revoked": db.delete_shares(pid)}
+
+
+@router.get("/api/share/{token}")
+def shared(token: str):
+    """Public: the shared version's name, number and spec. No workspace id is needed or checked."""
+    s = db.get_share(token) if _TOKEN.match(token) else None
+    if not s:
+        raise HTTPException(404, "This link is not shared any more, or never existed.")
+    return s

@@ -86,7 +86,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - If the live link is down: the demo video below, or run it locally (README → Quick start).
 
 ## 6. Screenshots
-See the image gallery list at the end of this file (`docs/screenshots/`, 28 images).
+See the image gallery list at the end of this file (`docs/screenshots/`, 31 images).
 
 ## 7. Source code
 [GitHub link]. Setup instructions are in `README.md` (Quick start: backend `bash run.sh`,
@@ -164,6 +164,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   clip whose assembly strain and push-in force come from beam theory and agree with FORGE's
   own FEA of the clip; a hinge with measured clearances; fine-pitch and inch threads
   (M8×1, 1/4-20 UNC) that mate with zero interference; standoffs; and an ISO 286 fit lookup.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Design around a part you already have.** Import a STEP file and FORGE finds its round holes,
+  tells through from blind, recognises the bolt pattern (4 × Ø3 on a 31 mm square for a NEMA 17
+  motor) and designs a plate that bolts to it. The plate is then measured against the imported
+  solid: no overlap, seated on the face, every hole in line. This is geometry code, not AI.
+- <!-- draft from 2026-11-10 session; verify numbers -->
+  **Share links.** One click makes a read-only page for a design: the 3D view, the measured
+  analysis, and STEP/STL downloads, rebuilt from the specification for whoever opens it.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
 - A one-click **guided demo** drives the real app end to end in under a minute.
@@ -196,7 +204,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 583 backend tests and 25 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
+- **Tests:** 595 backend tests and 27 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 54-prompt offline-parser
@@ -301,6 +309,10 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 26. <!-- draft from 2026-11-10 session; verify numbers --> `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
 27. <!-- draft from 2026-11-10 session; verify numbers --> `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
 28. <!-- draft from 2026-11-10 session; verify numbers --> `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
+
+29. <!-- draft from 2026-11-10 session; verify numbers --> `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
+30. <!-- draft from 2026-11-10 session; verify numbers --> `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
+31. <!-- draft from 2026-11-10 session; verify numbers --> `31-share-page.png`: a shared design as someone with the link sees it.
 
 ## Try it
 - Code: [GitHub link]

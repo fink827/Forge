@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS fea_runs (
   version_id TEXT NOT NULL, summary_json TEXT NOT NULL, created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_fea_version ON fea_runs(version_id, created_at);
+CREATE TABLE IF NOT EXISTS shares (
+  token TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  version_id TEXT NOT NULL, created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shares_project ON shares(project_id, created_at);
 CREATE TABLE IF NOT EXISTS components (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, spec_json TEXT NOT NULL, summary_json TEXT,
   created_at REAL NOT NULL
@@ -227,6 +232,47 @@ def latest_fea_run(vid: str) -> dict | None:
         r = c.execute("SELECT summary_json FROM fea_runs WHERE version_id = ? ORDER BY created_at DESC LIMIT 1",
                       (vid,)).fetchone()
     return json.loads(r["summary_json"]) if r else None
+
+
+# ----------------------------------------------------------------------------- share links
+def create_share(pid: str, vid: str) -> dict:
+    """A read-only link to one version of a project. The token is the only secret: 128 random
+    bits, unguessable, and not derived from the project or the browser that made it."""
+    import secrets
+
+    with conn() as c:
+        row = c.execute("SELECT token, created_at FROM shares WHERE project_id=? AND version_id=?", (pid, vid)).fetchone()
+        if row:  # sharing the same version twice gives the same link
+            return {"token": row["token"], "version_id": vid, "created_at": row["created_at"]}
+        token, now = secrets.token_urlsafe(16), time.time()
+        c.execute("INSERT INTO shares VALUES (?,?,?,?)", (token, pid, vid, now))
+    return {"token": token, "version_id": vid, "created_at": now}
+
+
+def list_shares(pid: str) -> list[dict]:
+    with conn() as c:
+        rows = c.execute("SELECT token, version_id, created_at FROM shares WHERE project_id=? ORDER BY created_at", (pid,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_shares(pid: str) -> int:
+    with conn() as c:
+        return c.execute("DELETE FROM shares WHERE project_id=?", (pid,)).rowcount
+
+
+def get_share(token: str) -> dict | None:
+    """What a share link shows: the project's name and that one version's spec. Nothing else of
+    the workspace is reachable through it: not other versions, not the chat, not the owner's
+    id, and not the version's message (it can be the sentence the owner typed)."""
+    with conn() as c:
+        row = c.execute("SELECT s.version_id, s.created_at, p.name FROM shares s JOIN projects p ON p.id = s.project_id "
+                        "WHERE s.token=?", (token,)).fetchone()
+    if not row:
+        return None
+    v = get_version(row["version_id"])
+    if not v:
+        return None
+    return {"name": row["name"], "version": v["number"], "spec": v["spec"], "shared_at": row["created_at"]}
 
 
 def summary_from_build(b: dict) -> dict[str, Any]:

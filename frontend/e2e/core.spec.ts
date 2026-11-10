@@ -143,3 +143,38 @@ test("offline parser refuses a request about something else, and says what it ig
   await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Not understood, so ignored: gator.")).toBeVisible();
 });
+
+test("share link: a read-only page for one version, opened from another browser, then revoked", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByTestId("share-button").click();
+  const link = page.getByTestId("share-link");
+  await expect(link).toHaveValue(/\/s\/[A-Za-z0-9_-]{20,}$/);
+  await expect(page.getByTestId("share-popover")).toContainText("Read-only link to version 1");
+  const url = await link.inputValue();
+
+  // someone else, with their own empty workspace
+  const other = await browser.newContext();
+  const visitor = await other.newPage();
+  await visitor.goto(url);
+  await expect(visitor.getByTestId("share-name")).toHaveText("L-Bracket", { timeout: 30_000 });
+  await expect(visitor.getByText("Shared design · read-only")).toBeVisible();
+  await expect(visitor.getByText("Engineering checks")).toBeVisible({ timeout: 30_000 });   // measured by rebuilding the spec
+  await expect(visitor.getByText(/11\.\d+ g/).first()).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Params", exact: true })).toHaveCount(0);   // nothing to edit with
+  const [download] = await Promise.all([visitor.waitForEvent("download"), visitor.getByTestId("share-step").click()]);
+  expect(download.suggestedFilename()).toMatch(/\.step$/);
+  // a copy lands in the visitor's own workspace, not in the owner's
+  await visitor.getByTestId("share-copy").click();
+  await expect(visitor.getByText("L-Bracket (copy)").first()).toBeVisible({ timeout: 30_000 });
+  await expect(visitor.getByText("v1", { exact: true })).toBeVisible({ timeout: 30_000 });   // the copy is open and editable
+  await expect(visitor.getByRole("button", { name: "Params", exact: true })).toBeVisible();
+
+  // the owner stops sharing: the link is dead
+  await page.getByTestId("share-stop").click();
+  await visitor.goto(url);
+  await expect(visitor.getByTestId("share-missing")).toContainText("not shared any more");
+  await other.close();
+});

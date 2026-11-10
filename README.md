@@ -278,7 +278,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 583 backend tests (~15 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 595 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
 ```
 
 ```bash
@@ -355,6 +355,10 @@ The suite covers:
 - **Sliding supports and pins** (FEA tab): a face can rest on a frictionless surface, a bore on a
   pin; supports that leave the part free to move are refused and the free motion is named.
 - **More parts:** fine-pitch and inch threads (M8×1, 1/4-20 UNC), standoffs and spacers.
+- **STEP import:** read someone else's part, recognise its bolt pattern, and get a plate that
+  bolts to it, measured against the imported solid.
+- **Share links:** a read-only page for one version of a design, with the 3D view, the measured
+  analysis and STEP/STL downloads.
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the

@@ -32,6 +32,9 @@ gaps you find.
     verifies by reading back), `templates/snap_fit.py`, `templates/hinge.py`, `fits.py`
     (ISO 286 tables, `/api/fits`). A template with `flat_pattern()` gets a DXF export and no
     print/machining estimates; one with `checks_for(p, material)` gets material-aware checks.
+  - `importer.py`: STEP import, hole and bolt-pattern recognition, adapter-plate design and its
+    measured fit check (`/api/import/step`); `routes/share.py` + `db.shares`: read-only share
+    links, shown by `frontend/src/app/s/[token]` (`components/Share.tsx`).
   - `fea.py`: linear-static FEA (gmsh → P2 tets → vectorised stiffness → pyamg-preconditioned
     CG, direct fallback); faces matched to gmsh surfaces by centroid/area; validated in
     `tests/test_fea.py`. `/api/fea` runs it in the worker pool (90 s timeout). `_Model` holds
@@ -64,7 +67,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 583 pytest tests (≈15 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 595 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),

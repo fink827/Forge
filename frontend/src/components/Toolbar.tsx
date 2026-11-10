@@ -1,5 +1,5 @@
 "use client";
-import { Bookmark, ChevronDown, Download, Menu, FileBox, FileJson, FileText, Loader2, Redo2, Ruler, Table, Undo2 } from "lucide-react";
+import { Bookmark, Check, ChevronDown, Copy, Download, Link2, Menu, FileBox, FileJson, FileText, Loader2, Redo2, Ruler, Table, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { api, baseHeaders } from "@/lib/api";
@@ -16,10 +16,17 @@ export default function Toolbar() {
   const [verified, setVerified] = useState<Verification | null>(null);
   const [exportErr, setExportErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [share, setShare] = useState<{ open: boolean; url: string | null; version: number | null; copied: boolean; error: string | null }>(
+    { open: false, url: null, version: null, copied: false, error: null });
+  const shareBox = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => setShare({ open: false, url: null, version: null, copied: false, error: null }), [project?.id]);
   useEffect(() => setName(project?.name || ""), [project?.name]);
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (menu.current && !menu.current.contains(e.target as Node)) setOpen(false); };
+    const h = (e: MouseEvent) => {
+      if (menu.current && !menu.current.contains(e.target as Node)) setOpen(false);
+      if (shareBox.current && !shareBox.current.contains(e.target as Node)) setShare((s) => ({ ...s, open: false }));
+    };
     window.addEventListener("mousedown", h);
     return () => window.removeEventListener("mousedown", h);
   }, []);
@@ -27,6 +34,24 @@ export default function Toolbar() {
   const vs = project ? [...project.versions].sort((a, b) => a.number - b.number) : [];
   const hi = vs.findIndex((v) => v.id === project?.head_version_id);
   const head = hi >= 0 ? vs[hi] : null;
+
+  async function doShare() {
+    if (!project) return;
+    try {
+      const s = await api.shareProject(project.id);
+      const url = `${window.location.origin}/s/${s.token}`;
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch { /* no clipboard permission: the link is shown to copy by hand */ }
+      setShare({ open: true, url, version: s.version, copied, error: null });
+    } catch (e) {
+      setShare({ open: true, url: null, version: null, copied: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  async function stopSharing() {
+    if (!project) return;
+    await api.stopSharing(project.id).catch(() => null);
+    setShare({ open: false, url: null, version: null, copied: false, error: null });
+  }
 
   async function doExport(fmt: string, component?: string) {
     if (!project || !head) return;
@@ -100,6 +125,35 @@ export default function Toolbar() {
         className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
         <Bookmark size={13} className={saved ? "fill-[#ff6b2c] text-[#ff6b2c]" : ""} /><span className="hidden md:inline">{saved ? "Saved" : "Save component"}</span>
       </button>
+
+      <div className="relative" ref={shareBox}>
+        <button disabled={!head || !!busy} onClick={doShare} data-testid="share-button" title="Make a read-only link to this version"
+          className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
+          <Link2 size={13} /><span className="hidden md:inline">Share</span>
+        </button>
+        {share.open && (
+          <div className="absolute right-0 top-10 z-50 w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-white/10 bg-[#12161b] p-3 text-[12px] shadow-2xl" data-testid="share-popover">
+            {share.error ? <div className="text-red-300">{share.error}</div> : (
+              <>
+                <div className="font-medium text-slate-100">Read-only link to version {share.version}</div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <input readOnly value={share.url ?? ""} data-testid="share-link" onFocus={(e) => e.target.select()}
+                    className="min-w-0 flex-1 rounded-md bg-white/[0.04] px-2 py-1.5 font-mono text-[11px] text-slate-200 ring-1 ring-white/10 focus:outline-none" />
+                  <button title="Copy the link" onClick={async () => { try { await navigator.clipboard.writeText(share.url ?? ""); setShare((s) => ({ ...s, copied: true })); } catch { /* ignore */ } }}
+                    className="grid h-7 w-7 place-items-center rounded-md text-slate-300 ring-1 ring-white/10 hover:bg-white/5">
+                    {share.copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+                  Anyone with the link can view this version, measure it and download it. They can&apos;t change it, and they see nothing
+                  else of your workspace. Later edits don&apos;t show through the link: share again for a newer version.
+                </p>
+                <button onClick={stopSharing} data-testid="share-stop" className="mt-2 text-[11.5px] text-red-300/90 hover:text-red-200">Stop sharing this design</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="relative" ref={menu}>
         <button disabled={!head} onClick={() => setOpen(!open)}

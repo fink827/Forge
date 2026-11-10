@@ -7,7 +7,7 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
 the one above it, so merging the last one brings everything, and merging them in this order
-is always a fast-forward. Only `matthew/generative-design` has been pushed.
+is always a fast-forward. The first eight were pushed on 2026-11-10; the last two have not been.
 
 | Order | Branch | Task | What it adds |
 |---|---|---|---|
@@ -20,11 +20,39 @@ is always a fast-forward. Only `matthew/generative-design` has been pushed.
 | 7 | `matthew/parser-refusals` | P1 | Offline parser refuses requests about something else and says what it ignored |
 | 8 | `matthew/fea-supports` | idea 9 | FEA sliding supports and pins |
 | 9 | `matthew/step-import` | idea 5 | STEP import: recognise holes, design a plate that fits, measured against the import |
+| 10 | `matthew/share-links` | P6 (part) | Read-only share links |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
 Each section below says what was built, how it was checked, and its limits.
 
 ## Shipped
+
+### Share links (2026-11-10, branch `matthew/share-links`, part of P6)
+
+A **Share** button in the toolbar makes a read-only link to the design's current version,
+`/s/<token>`. Whoever opens it sees the part in the same 3D viewer with the Analysis, Features
+and Make tabs, can measure it, play its motion, explode an assembly, download STEP or STL, and
+press *Open a copy in FORGE* to start an independent design in their own workspace.
+
+- The page is not a picture: it rebuilds the geometry from the shared specification with the
+  same CAD kernel, so every number on it is measured.
+- What the link gives away, and what it doesn't (`backend/tests/test_share.py`, 4 tests): the
+  project's name and that one version's specification, nothing else. Not other versions, not
+  the chat, not the owner's workspace id, and not the version's message, which can be the
+  sentence the owner typed. The token is 128 random bits and is the only secret.
+- A link shows the version it was made for; later edits don't show through it, and sharing
+  again gives a new link for the newer version. *Stop sharing* revokes every link of the
+  project; deleting the project does too. Only the owner's browser can share or revoke.
+- One browser test: the owner shares, a second browser with an empty workspace opens the
+  link, downloads STEP, opens a copy (which lands in the visitor's workspace only), and after
+  the owner stops sharing the link shows "not shared any more". The production build includes
+  the new route. Screenshot: `docs/screenshots/31-share-page.png`.
+
+Limits: this is the share-link half of P6; there is still no hosted instance, so today a link
+only works for someone who can reach the machine FORGE runs on. No expiry date on links, no
+view counter. FEA results and generative-design results are not part of a shared page (the
+visitor can run them after opening a copy). There are no accounts: "owner" means the browser
+that made the project.
 
 ### STEP import: design around someone else's part (2026-11-10, branch `matthew/step-import`, roadmap idea 5)
 

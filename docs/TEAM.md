@@ -67,8 +67,10 @@ week, fold those notes into README / HANDOFF / DEVPOST in one commit.
 
 ## Briefs for long runs
 
-Unattended runs get a brief in `docs/briefs/`. The current one is
-[`matthew-01-generative-design.md`](briefs/matthew-01-generative-design.md) (A3).
+Unattended runs get a brief in `docs/briefs/`:
+[`matthew-01-generative-design.md`](briefs/matthew-01-generative-design.md) (A3, done) and
+[`matthew-02-afternoon-hardening.md`](briefs/matthew-02-afternoon-hardening.md) (evidence for
+quoted numbers, PDF report, parameter sweeps, UI fixes, docs; no new features).
 
 ## Task queue, with done-criteria
 

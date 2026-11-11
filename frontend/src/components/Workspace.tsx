@@ -104,18 +104,24 @@ const TABS: { id: RightTab; label: string; icon: typeof Bot }[] = [
 const EXAMPLES = [
   "Design a 65 mm diameter wheel, 15 mm wide, with a 4 mm D-shaped shaft hole and a recessed groove for a rubber tire.",
   "Make an electronics enclosure 100 x 60 x 35 mm with 2 mm walls, M3 screw bosses, a lid and ventilation slots.",
+  "Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.",
+  "Make a sheet metal bracket from 2 mm aluminium, 40 mm and 30 mm flanges, 50 mm wide, with two M4 holes in each flange.",
+  "Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.",
+  "Make an M8 x 30 hex bolt.",
   "Generate a module 1.5 spur gear with 24 teeth, 8 mm face width and a 5 mm D-shaft bore.",
   "Design a rigid shaft coupler from a 5 mm motor shaft to an 8 mm lead screw, 25 mm long with M3 set screws.",
-  "Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.",
   "Design a pillow block for a 608 bearing with M5 mounting slots.",
-  "Make an M8 x 30 hex bolt.",
   "Make a 60 x 30 x 8 mm bar with a row of 4 M5 tapped holes 12 mm apart.",
   "Design a 3:1 helical gear pair, module 1.5, 20° helix.",
   "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.",
+  "Make a snap-fit clip 20 mm long, 2 mm thick and 8 mm wide with a 1.5 mm hook in PETG.",
+  "Make a hinge 40 mm long with 25 mm leaves, 3 mm thick, 5 knuckles and a 3 mm pin.",
+  "Make an M4 hex standoff 12 mm long.",
+  "Make a 1/4-20 bolt 1 inch long.",
 ];
 
-const CAPS = ["Exact B-rep (OpenCascade)", "Verified STEP / STL", "Real ISO threads", "FEA, validated vs. beam theory",
-              "Gears & belt drives that move", "Measured, not guessed"];
+const CAPS = ["Exact B-rep (OpenCascade)", "Verified STEP / STL / DXF", "Real ISO and inch threads", "FEA: stress and vibration, validated",
+              "Generative design, checked by FEA", "Assemblies with measured mates", "Gears & belt drives that move", "Measured, not guessed"];
 
 function TourCaption() {
   const { tour, stopTour } = useForge();
@@ -144,8 +150,9 @@ function EmptyState() {
           From an idea to an <span className="bg-gradient-to-r from-[#ffb17a] to-[#ff5a1f] bg-clip-text text-transparent">engineered object</span> in seconds.
         </h1>
         <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-slate-400">
-          Describe a mechanical part. FORGE turns it into a validated parametric spec, builds real B-rep CAD geometry,
-          measures it, runs finite-element stress analysis, animates mechanisms and exports verified STEP & STL.
+          Describe a mechanical part or a small assembly. FORGE turns it into a validated parametric spec, builds real B-rep
+          CAD geometry, measures it, runs finite-element analysis, can reshape it to carry a load with less material,
+          animates mechanisms and exports verified STEP, STL and DXF.
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {CAPS.map((c) => <span key={c} className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-slate-400 ring-1 ring-white/[0.08]">{c}</span>)}

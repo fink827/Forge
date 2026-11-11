@@ -7,7 +7,7 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
 the one above it, so merging the last one brings everything, and merging them in this order
-is always a fast-forward. All ten were pushed to GitHub on 2026-11-10.
+is always a fast-forward. The first ten were pushed to GitHub on 2026-11-10; the eleventh has not been.
 
 | Order | Branch | Task | What it adds |
 |---|---|---|---|
@@ -21,11 +21,35 @@ is always a fast-forward. All ten were pushed to GitHub on 2026-11-10.
 | 8 | `matthew/fea-supports` | idea 9 | FEA sliding supports and pins |
 | 9 | `matthew/step-import` | idea 5 | STEP import: recognise holes, design a plate that fits, measured against the import |
 | 10 | `matthew/share-links` | P6 (part) | Read-only share links |
+| 11 | `matthew/voice-and-discovery` | item 14 | Voice input, more start-screen examples, review guide, user-testing protocol, video outline |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
 Each section below says what was built, how it was checked, and its limits.
 
 ## Shipped
+
+### Voice input, start-screen examples, and review and test documents (2026-11-10, branch `matthew/voice-and-discovery`)
+
+- **Voice input** (roadmap item 14). A microphone button in the prompt box dictates a request
+  with the browser's own speech recognition. The text lands in the box and waits: nothing is
+  sent until Enter, so a mis-heard request can be corrected first. The button is not shown in
+  browsers without speech recognition. The tooltip says that the browser turns the speech into
+  text (in Chrome the audio goes to Google's speech service) and that FORGE receives only the
+  text.
+  **Tested with a stand-in, not a microphone:** the two browser tests replace the recognition
+  API with one that "hears" a fixed sentence, because a headless browser has no microphone.
+  They cover FORGE's side (button, text, explicit send, no button when unsupported). Nobody
+  has spoken to it yet.
+- **Start screen.** Sixteen example prompts instead of ten, now including the motor-mount
+  assembly, sheet-metal bracket, snap-fit clip, hinge, standoff and an inch bolt; a backend
+  test reads the list from `Workspace.tsx` and checks that every one builds with nothing
+  reported as ignored. The capability chips and the introduction mention generative design,
+  assemblies, vibration and DXF.
+- **Documents for the steps only a person can do:**
+  [`REVIEW.md`](../REVIEW.md) (what to try in each branch, how to merge, the decisions to
+  confirm), [`evidence/user-testing/protocol.md`](../evidence/user-testing/protocol.md) with
+  an empty results sheet, and [`demo/video-outline.md`](../demo/video-outline.md). The
+  protocol and the outline are plans; no testing has been done and no new video recorded.
 
 ### Share links (2026-11-10, branch `matthew/share-links`, part of P6)
 

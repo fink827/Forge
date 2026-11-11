@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, ArrowUp, Bot, Cpu, Info, Loader2, Sparkles, User } from "lucide-react";
+import { AlertTriangle, ArrowUp, Bot, Cpu, Info, Loader2, Mic, Sparkles, Square, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { useForge } from "@/lib/store";
@@ -104,10 +104,56 @@ function Bubble({ m }: { m: Message }) {
   );
 }
 
+// The browser's own speech recognition (Web Speech API). Not in TypeScript's DOM types.
+interface SpeechResultEvent { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }
+interface Recogniser {
+  lang: string; continuous: boolean; interimResults: boolean;
+  onresult: ((e: SpeechResultEvent) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null;
+  start(): void; stop(): void;
+}
+function speechRecognition(): (new () => Recogniser) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: new () => Recogniser; webkitSpeechRecognition?: new () => Recogniser };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/** Dictation into the prompt box. The browser turns speech into text; FORGE only ever gets the
+ *  text, and nothing is sent until the user presses Enter, so a mis-heard request can be fixed
+ *  first. Hidden in browsers without speech recognition. */
+function useDictation(text: string, setText: (t: string) => void) {
+  const [supported, setSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const rec = useRef<Recogniser | null>(null);
+  const base = useRef("");
+  useEffect(() => { setSupported(!!speechRecognition()); return () => rec.current?.stop(); }, []);
+  const toggle = () => {
+    if (listening) { rec.current?.stop(); return; }
+    const R = speechRecognition();
+    if (!R) return;
+    const r = new R();
+    r.lang = "en-US"; r.continuous = false; r.interimResults = true;
+    base.current = text.trim();
+    r.onresult = (e) => {
+      let heard = "";
+      for (let i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
+      setText((base.current ? base.current + " " : "") + heard.trim());
+    };
+    r.onerror = (e) => setError(e.error === "not-allowed" ? "Microphone access was refused." : e.error === "no-speech" ? "Nothing was heard." : `Voice input failed (${e.error}).`);
+    r.onend = () => { setListening(false); rec.current = null; };
+    rec.current = r;
+    setError(null);
+    setListening(true);
+    try { r.start(); } catch { setListening(false); setError("Voice input couldn't start."); }
+  };
+  return { supported, listening, error, toggle };
+}
+
 export function PromptBox({ autoFocus, large }: { autoFocus?: boolean; large?: boolean }) {
   const [text, setText] = useState("");
   const { sendMessage, busy, build } = useForge();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation(text, setText);
   useEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus]);
   const submit = async () => {
     const t = text.trim();
@@ -122,9 +168,20 @@ export function PromptBox({ autoFocus, large }: { autoFocus?: boolean; large?: b
         placeholder={build ? "Describe a change… e.g. “make it 20% wider and add traction grooves”" : "Describe a part with dimensions, e.g. “a 65 mm wheel, 15 mm wide, 4 mm D-shaft…”"}
         className={clsx("block w-full resize-none bg-transparent px-3.5 pt-3 pb-10 text-slate-100 outline-none placeholder:text-slate-600", large ? "text-[14px]" : "text-[12.5px]")} />
       <div className="absolute inset-x-2 bottom-2 flex items-center">
-        <span className="px-1.5 text-[10.5px] text-slate-600">Enter to send · Shift+Enter for newline</span>
-        <button onClick={submit} disabled={!text.trim() || !!busy}
-          className="ml-auto grid h-7 w-7 place-items-center rounded-lg bg-[#ff6b2c] text-black transition hover:bg-[#ff7d45] disabled:bg-white/10 disabled:text-slate-500">
+        <span className="px-1.5 text-[10.5px] text-slate-600" data-testid="prompt-hint">
+          {voice.listening ? "Listening… speak your request, then check it and press Enter" : voice.error ?? "Enter to send · Shift+Enter for newline"}
+        </span>
+        {voice.supported && (
+          <button onClick={voice.toggle} disabled={!!busy} data-testid="voice-button" aria-pressed={voice.listening}
+            aria-label={voice.listening ? "Stop listening" : "Speak your request"}
+            title="Speak your request. Your browser turns the speech into text (in Chrome the audio goes to Google's speech service); FORGE receives only the text, and nothing is sent until you press Enter."
+            className={clsx("ml-auto mr-1 grid h-7 w-7 place-items-center rounded-lg transition disabled:opacity-40",
+              voice.listening ? "bg-red-500/20 text-red-300 ring-1 ring-red-500/40" : "text-slate-400 hover:bg-white/5 hover:text-slate-100")}>
+            {voice.listening ? <Square size={12} /> : <Mic size={14} />}
+          </button>
+        )}
+        <button onClick={submit} disabled={!text.trim() || !!busy} aria-label="Send"
+          className={clsx(!voice.supported && "ml-auto", "grid h-7 w-7 place-items-center rounded-lg bg-[#ff6b2c] text-black transition hover:bg-[#ff7d45] disabled:bg-white/10 disabled:text-slate-500")}>
           {busy?.kind === "chat" ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
         </button>
       </div>

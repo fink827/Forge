@@ -178,3 +178,45 @@ test("share link: a read-only page for one version, opened from another browser,
   await expect(visitor.getByTestId("share-missing")).toContainText("not shared any more");
   await other.close();
 });
+
+test("voice input: dictated text lands in the prompt box and is only sent on Enter (speech simulated)", async ({ page }) => {
+  // Headless browsers have no microphone or speech service, so the browser's recognition API is replaced by a
+  // stand-in that "hears" one sentence. What is under test is FORGE's side: the button, the text, the explicit send.
+  await page.addInitScript(() => {
+    class FakeRecognition {
+      lang = ""; continuous = false; interimResults = false;
+      onresult: ((e: unknown) => void) | null = null; onend: (() => void) | null = null; onerror: ((e: unknown) => void) | null = null;
+      start() {
+        setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "make an M4 hex standoff" }], { isFinal: false })] }), 150);
+        setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "make an M4 hex standoff 12 mm long" }], { isFinal: true })] }), 400);
+        setTimeout(() => this.onend?.(), 600);
+      }
+      stop() { this.onend?.(); }
+    }
+    // Chromium exposes the API under both names; FORGE prefers the unprefixed one
+    Object.assign(window, { SpeechRecognition: FakeRecognition, webkitSpeechRecognition: FakeRecognition });
+  });
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  const mic = page.getByTestId("voice-button").first();
+  await expect(mic).toHaveAttribute("aria-label", "Speak your request");
+  await mic.click();
+  await expect(page.getByTestId("prompt-hint").first()).toContainText("Listening");
+  await expect(prompt).toHaveValue("make an M4 hex standoff 12 mm long");
+  await expect(page.getByTestId("prompt-hint").first()).toContainText("Enter to send");   // listening ended on its own
+  await expect(page.getByText("→ v1")).toHaveCount(0);                                     // nothing was sent by itself
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Created a Standoff \/ Spacer/)).toBeVisible();
+});
+
+test("voice input: no microphone button where the browser has no speech recognition", async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+    delete (window as unknown as Record<string, unknown>).SpeechRecognition;
+  });
+  await page.goto("/");
+  await expect(page.getByPlaceholder(/Describe a part with dimensions/).first()).toBeVisible();
+  await expect(page.getByTestId("voice-button")).toHaveCount(0);
+  await expect(page.getByTestId("prompt-hint").first()).toContainText("Enter to send");
+});

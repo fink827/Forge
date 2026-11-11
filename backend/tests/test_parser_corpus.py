@@ -236,3 +236,29 @@ def test_ordinary_requests_report_nothing_ignored():
     assert request_subject(" make me a lifelike alligator statue with plates ") == "lifelike alligator statue"
     assert request_subject(" i need a pulley for a 6 mm belt ") == "pulley"
     assert unknown_words("a gear with 24 teeth and a d-shaft bore") == []
+
+
+def test_every_start_screen_example_builds():
+    """The example prompts on the app's start screen (frontend/src/components/Workspace.tsx) must
+    each create a valid part with the offline parser, with nothing reported as ignored."""
+    import os
+    import re
+
+    from forge.ai import apply_action
+
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "src", "components", "Workspace.tsx")
+    if not os.path.exists(path):
+        pytest.skip("frontend sources are not next to the backend here")
+    src = open(path, encoding="utf-8").read()
+    start = src.index("const EXAMPLES = [")
+    prompts = re.findall(r'^\s*"(.*)",$', src[start:src.index("];", start)], re.M)
+    assert len(prompts) >= 16
+    kinds = set()
+    for p in prompts:
+        res = R.interpret(p, None)
+        assert res.action.action == "create", (p, res.action.explanation)
+        spec, errors = apply_action(res.action, None)
+        assert not errors and resolve(spec).ok, (p, errors)
+        assert not any(a.startswith("Not understood") for a in res.action.assumptions), (p, res.action.assumptions)
+        kinds.add(res.action.template)
+    assert {"motor_mount", "sheet_metal_bracket", "snap_fit", "hinge", "standoff", "threaded_fastener", "gear_pair"} <= kinds

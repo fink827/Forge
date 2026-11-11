@@ -18,9 +18,9 @@ gaps you find.
 
 ## Layout (repo root: `Slay Hacks/forge/`)
 - `backend/forge/`
-  - `templates/`: 12 parametric families (wheel, bracket, enclosure, gear (spur/helical),
-    gear_pair (spur/helical), coupler, plate, timing_pulley, belt_drive, bearing_housing,
-    threaded_fastener, custom). Rotating templates implement `kinematics()` for the motion
+  - `templates/`: 17 templates: wheel, bracket, enclosure, gear (spur/helical), gear_pair
+    (spur/helical), coupler, plate, timing_pulley, belt_drive, bearing_housing,
+    threaded_fastener, motor_mount, sheet_metal_bracket, snap_fit, hinge, standoff, custom. Rotating templates implement `kinematics()` for the motion
     preview.
   - `assembly.py`: interference between components (exact boolean common, per pair) and
     measured mates (`Mate` in `templates/base.py`: coaxial, fit, contact, clearance);
@@ -67,7 +67,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 596 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 677 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -75,12 +75,50 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 16 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 30 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
-  `docs/screenshots/*.png` (16 Devpost images, 3200×1920, real headless WebGL).
+  `docs/screenshots/*.png` (31 Devpost images, 3200×1920, real headless WebGL).
 - `docs/DEPLOY.md` (keyless hosting guide), `docs/DEVPOST.md` (submission draft),
   `README.md` (feature status and the measured/estimated breakdown).
+
+## Modules added on 2026-11-10, and where their tests are
+
+Everything here is on the stacked, unmerged branches listed in `docs/REVIEW.md`; per-feature
+notes, numbers and limits are in `docs/streams/a.md`.
+
+| File | What it is for | Tests |
+|---|---|---|
+| `backend/forge/topopt/` | Generative design (topology optimisation, mesh reconstruction, verification); see the next section | `tests/test_topopt*.py`, `tests/test_generative_api.py` |
+| `backend/forge/routes/generative.py` | `POST /api/generative/stream` (a streamed run, NDJSON) and `GET /api/generative/{job_id}/export.{fmt}` (the result as STL/3MF) | `tests/test_generative_api.py` |
+| `backend/forge/assembly.py` | Overlap between parts (exact boolean) and measured mates | `tests/test_assembly.py`, `tests/test_hinge.py` |
+| `backend/forge/fasteners.py` | ISO 4762 / 273 / 888 tables, screw-length selection | `tests/test_assembly.py` |
+| `backend/forge/templates/motor_mount.py` | NEMA 17 motor-mount assembly (the assembly example) | `tests/test_assembly.py` |
+| `backend/forge/templates/sheet_metal.py` | One-bend sheet-metal bracket with a flat pattern | `tests/test_sheet_metal.py` |
+| `backend/forge/dxf.py` | R12 DXF writer and independent reader (flat-pattern export and its check) | `tests/test_sheet_metal.py` |
+| `backend/forge/templates/snap_fit.py` | Cantilever snap-fit clip, beam formulas | `tests/test_snap_fit.py` |
+| `backend/forge/templates/hinge.py` | Butt hinge assembly | `tests/test_hinge.py` |
+| `backend/forge/fits.py` | ISO 286 hole-basis fits, `/api/fits` | `tests/test_fits.py` |
+| `backend/forge/templates/standoff.py` | Standoff / spacer, parses its own phrases | `tests/test_standoff.py` |
+| `backend/forge/importer.py` | STEP import, hole and bolt-pattern recognition, adapter plate and its measured check | `tests/test_step_import.py` |
+| `backend/forge/routes/share.py` | Read-only share links (`db.shares`) | `tests/test_share.py` |
+| `backend/scripts/generative_evidence.py` | Regenerates `docs/evidence/generative/` | (script; numbers checked by the topopt tests) |
+| `backend/scripts/feature_evidence.py` | Regenerates `docs/evidence/features/results.json` and its README: every number the docs quote for the 2026-11-10 features | `tests/test_feature_evidence.py` |
+| `backend/scripts/sweep_templates.py` | Random parameter sweep of the newer part types; writes `docs/evidence/features/sweep.md` | `tests/test_template_sweep.py` |
+| `backend/scripts/topopt_bench.py` | Benchmarks for the topology-optimisation solver | (script) |
+| `frontend/src/components/Generative.tsx` | FEA tab → Generative design mode | `e2e/generative.spec.ts` |
+| `frontend/src/lib/store/generative.ts`, `lib/types/generative.ts` | Its state, stream handling and types | `e2e/generative.spec.ts` |
+| `frontend/src/components/Share.tsx` | Share button, dialog and the shared page's viewer | `e2e/core.spec.ts` ("share link") |
+| `frontend/src/app/s/[token]/page.tsx` | The `/s/<token>` route | `e2e/core.spec.ts` ("share link") |
+
+Changed rather than added, with tests to look at: `fea.py` (vibration `modal`, load cases,
+sliding supports: `tests/test_fea_depth.py`, `tests/test_fea_supports.py`), `threads.py` (fine
+and inch sizes, the 52-turn limit: `tests/test_threads_fine_inch.py`,
+`tests/test_template_sweep.py`), `ai.py` (refusals and ignored words:
+`tests/test_parser_corpus.py`), `report.py` (assembly, flat-pattern and load-case sections:
+`tests/test_report_sections.py`), `components/Panels.tsx` (grouped mates) and
+`components/Workspace.tsx` (tab row, STEP import card, voice input: `e2e/core.spec.ts`,
+`e2e/parts.spec.ts`).
 
 ## Generative design (`backend/forge/topopt/`, added 2026-11-10)
 Deterministic topology optimisation of a part: the user picks fixed and loaded faces and a mass

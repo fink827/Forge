@@ -70,7 +70,9 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   bend per sheet-metal part and the K-factor is an input; the snap-fit formulas ignore the
   stress concentration at the root; natural frequencies are undamped and for a solid part
   (a printed part with infill is less stiff); load cases are analysed separately, not combined
-  with factors; ISO 286 fits cover hole-basis H holes from 1 to 180 mm.
+  with factors; ISO 286 fits cover hole-basis H holes from 1 to 180 mm; real helical threads are
+  capped at 52 turns per part (the CAD kernel's helical sweep fails past about 64, and meshing
+  slows steeply before that).
 - **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
   verifiable standard data was available); smooth-loft shells don't have uniform walls; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no

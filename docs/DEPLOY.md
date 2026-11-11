@@ -81,6 +81,30 @@ Caddy/nginx, requests pass two proxies (the reverse proxy, then Next.js), so set
   shared across replicas. Put a CDN/WAF rate limit in front for anything bigger than a
   hackathon demo.
 
+## What the 2026-11-10 features change for a deployment
+
+Checked against the code on the stacked branches in `docs/REVIEW.md` (not yet merged into
+`main`):
+
+- **One new Python dependency:** `scikit-image==0.26.0` in `backend/requirements.txt` (marching
+  cubes for generative-design meshes). The Docker image installs `requirements.txt`, so it is
+  picked up, but **the Docker image has still never been built** (this Mac has no Docker), so
+  that is unverified.
+- **One new page route:** `/s/[token]` (read-only share links), served by the frontend like any
+  other page; the API it calls is `/api/share/<token>`, under the existing `/api` proxy.
+- **Share links live in the SQLite database** (`db.shares`). On a host without a persistent
+  disk the database, and with it every share link, every project and every stored FEA run,
+  vanishes on each restart or redeploy. Give the backend a persistent disk at `/data`
+  (`FORGE_DB=/data/forge.db` in the image; the compose file already mounts a volume there) if
+  links should survive.
+- **No new required environment variables.** One optional one: `FORGE_GENERATIVE_TIMEOUT`
+  (seconds, default 600) caps a generative-design run. Generative design streams its progress
+  over one long HTTP response, so a proxy in front of the backend must not cut responses
+  shorter than that.
+- Real helical threads are capped at 52 turns per part, a limit timed on an Apple M1 against the
+  default `FORGE_CAD_TIMEOUT` of 45 s (about 22 s at the limit). A slower host may need a
+  longer `FORGE_CAD_TIMEOUT`.
+
 ## Verifying a deployment
 
 ```bash

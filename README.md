@@ -149,7 +149,12 @@ still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSI
 | Timing Belt Pulley | GT2 2 mm / HTD 3M / HTD 5M; exact pitch and outside diameters (PD = z·p/π, OD = PD − 2·PLD); GT2 grooves follow the community-measured profile used by droftarts' parametric pulley (0.764 mm deep, 1.494 mm wide at the OD); HTD grooves are round-bottom with tapered flanks (an approximation, labelled as one); flanges, hub, radial set screws, any bore |
 | Bearing Housing | ISO 625 … 6204 deep-groove bearings; round flange (bolt circle), square flange (4 corner bolts) or pillow block with tensioning slots; pocket = D + fit allowance; retaining lip sized to bear on the outer race only |
 | Belt Drive (assembly) | two real timing pulleys and a closed-loop belt with a whole number of teeth; exact centre distance from the open-belt length; wrap angle, teeth in mesh, ratio, tension note; belt in the BOM; optional base plate; motion preview |
-| Threaded Fastener | **real ISO metric threads** (ISO 68-1 basic profile, M2–M24 coarse): hex bolt (ISO 4017 head, full or partial thread, 45° lead-in), threaded rod, hex nut (ISO 4032, countersunk). Radial print clearance capped at h/4 so a printed bolt and nut mate (tested: zero interference in phase, collision half a pitch out) |
+| Threaded Fastener | **real helical threads** (ISO 68-1 basic profile; M2–M24 coarse, eight ISO 261 fine pitches such as M8×1, and eight Unified inch sizes such as 1/4-20 UNC and 3/8-24 UNF): hex bolt (ISO 4017 head, full or partial thread, 45° lead-in), threaded rod, hex nut (ISO 4032, countersunk). Radial print clearance capped at h/4 so a printed bolt and nut mate (tested: zero interference in phase, collision half a pitch out) |
+| Motor Mount (assembly) | L-bracket, NEMA 17 motor envelope, rigid coupler and output shaft; FORGE picks the four ISO 4762 screws for the motor's tapped holes, measures all 17 mates on the built solids and intersects every pair of parts; exploded view; a hand-set screw length that runs into the motor shows as red overlaps |
+| Sheet-Metal Bracket | one bend; flat length from the bend-allowance formulas (K-factor as an input); DXF flat pattern (outline, holes, bend line) verified by reading it back; shop-rule checks for radius, flange and hole-to-bend distances |
+| Snap-Fit Clip | cantilever hook on a base; assembly strain, deflection and mating force from beam theory, judged against the material's strength ÷ modulus, and cross-checked against FORGE's own FEA in the tests |
+| Butt Hinge (assembly) | two leaves with interleaved knuckles and a steel pin; opening angle 0° to 270° (no overlap at the six angles tested, 0° to 270°); pin clearance and knuckle gap measured on the solids; pin-joint shear and bearing estimates |
+| Standoff / Spacer | hex or round, M2 to M8; spacer, female-female or male-female; tap-drill pilot holes or real helical threads (a printed M5 rod screws in with zero overlap) |
 | Custom Part | box / cylinder / tube / **revolved / lofted / swept** base plus an ordered, validated feature list: hole, **tapped hole** (real internal thread, through or blind, countersunk, patternable), circular/grid hole patterns, pocket, slot, boss, **revolve (add or cut, partial angles)**, **loft** (circle/rounded-rect sections, ruled or smooth, add or cut), **sweep** (circle/tube/rect profile along a polyline with radiused or mitred bends, or a spline; add or cut), **linear pattern** (1D or 2D), **shell** (open top/bottom/both or closed), fillet, chamfer |
 
 ## Engineering intelligence — what is measured vs. estimated
@@ -223,6 +228,19 @@ singular, and deflections beyond 5 % of the part's size are flagged as outside s
 displacement theory. Normal-quality runs take 2–8 s; FEA is not offered on parts with real
 threads. Each run is stored with the version and printed as a "Structural check" in its PDF.
 
+**Vibration, load cases and sliding supports.** The same finite-element model, on its own
+coarser mesh, gives the six lowest natural frequencies with animated mode shapes (within 0.9 %
+of Euler–Bernoulli theory on a test beam). Several load cases (four in the tab, eight through
+the API) are solved with one stiffness matrix and preconditioner, with the governing case and
+a worst-of-all stress envelope. Supports can slide: a flat face resting on a frictionless surface or a
+bore on a pin. Supports that leave the part free to move are refused and the free motion is
+named ("free to turn about an axis along Z"). Numbers and their regeneration:
+`docs/evidence/features/`.
+
+**Generative design.** FEA tab → Generative design: a 3D topology optimiser carves the part to
+a mass target, the result becomes a watertight STL/3MF, and the same FEA verifies it against
+the original (`docs/evidence/generative/`). A deterministic optimiser, not AI.
+
 **Presets.** Suggest picks a physical setup per part type: a bracket bolted to the wall
 through its upright holes with the shelf loaded, a plate bolted at its outermost holes, a
 bearing housing bolted down with a radial load in its pocket (holes are told apart from
@@ -235,6 +253,17 @@ save as a new version, and post the table of runs. The runs stream into the FEA 
 finish (`POST /api/optimize/stream`, NDJSON), drawn live on a mass-vs-safety-factor chart. The default bracket goes 4.0 → 2.4 mm
 (−38 % mass, 8 runs, ~30 s) — and then deflects 9 mm, which FORGE points out. Add *"…and
 deflect less than 1 mm"* and stiffness governs instead: 4.0 → 5.1 mm.
+
+### Assemblies, fits and imported parts
+
+Assemblies are checked by measurement, not by construction: every pair of parts is intersected
+with the kernel's boolean and each declared mate (coaxial, fit, contact, clearance) is measured
+on the finished solids. The mates table groups mates that only differ in a number and hold
+with the same measurement; one that fails always keeps its own row. **ISO 286 fits** (Analysis
+tab): type "25 H7/g6" for both sets of limits, the clearance range and what the fit is for.
+**STEP import** (start screen): FORGE reads someone else's part, finds its round holes and bolt
+patterns, and designs a plate that bolts to the chosen pattern, measured against the imported
+solid; the inferred screw size can be overruled on the card.
 
 ### Motion
 
@@ -250,6 +279,16 @@ drafting convention (Z up; front view +X right; right view +Y right). The export
 projector leaves the front view mirrored and the right view on its side; FORGE re-orients
 them (measured empirically and pinned by `tests/test_drawings.py`). Orthographic views carry
 overall dimensions in the app and the PDF.
+
+### Requests, sharing and reports
+
+Without an API key the rule-based parser handles requests; it refuses a request whose subject
+names no part it knows ("a lifelike alligator statue") and lists any words it ignored. Voice
+input dictates into the prompt box with the browser's own speech recognition and never sends
+by itself. **Share** makes a read-only link to one version (`/s/<token>`), rebuilt from its
+specification for whoever opens it. The PDF report covers measurements, checks, BOM, an
+assembly's overlaps and mates, a sheet-metal flat pattern drawn to scale, and the stored FEA
+run with its load cases.
 
 ### Thumbnails
 
@@ -278,11 +317,13 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 596 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 677 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
+cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 16 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 30 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;
@@ -323,19 +364,27 @@ The suite covers:
 * pulley OD per belt standard (GT2/HTD3M/HTD5M), groove count, axial stack; exact flange-housing
   volumes for three bearings; pillow-block axis height from the B-rep; parser phrases;
 * thumbnails (fitted SVG, spec-hash cache, workspace isolation) and spoof-resistant client IPs;
-* a 54-case offline-parser corpus of realistic create and edit prompts (each must also validate);
+* a 104-case offline-parser corpus of realistic create and edit prompts (83 create, 21 edit; each must also validate);
 * threads: analytic volume for M3/M8/M12, bolt + nut and tapped hole + rod mating with
   positive controls (half-pitch and turned parts must collide), clearance capping, fast
   simplified drawings, exports; helical gears: volume = section area × width, opposite-hand
   pair meshes and same-hand collides, lower undercut limit;
 * loft/sweep: exact frustum, prismatoid, Pappus (radiused bend), mitred and cut-channel
-  volumes; exact ruled-loft shells for each opening; folding/fit validation; parser phrases.
+  volumes; exact ruled-loft shells for each opening; folding/fit validation; parser phrases;
+* the newer features against closed forms: natural frequencies vs beam theory, load-case
+  superposition, sliding supports (uniaxial strain, fixed–guided beam), assembly overlaps and
+  mates (a deliberate clash of π/4·2.98²·3.5 mm³ per screw), bend allowance and the DXF read
+  back, snap-fit beam formulas vs FEA, ISO 286 limits, fine and inch thread mating, STEP-import
+  recognition with wrong plates that must fail, share-link privacy, and the PDF report's
+  assembly, flat-pattern and load-case sections;
+* a fixed-seed random parameter sweep of the newer part types (every set builds cleanly or is
+  refused with a message a user can act on) and the evidence script's cheap groups.
 
 ## Feature status
 
 **Complete and tested**
-- NL → validated spec → OpenCascade B-rep for 10 part families plus the feature-based custom
-  part, including 2-part and 3-part assemblies.
+- NL → validated spec → OpenCascade B-rep for 16 part families plus the feature-based custom
+  part, including assemblies of up to nine parts.
 - Feature tree → 3D face highlight (and face → feature), traced through the build history.
 - Custom-part revolve, linear pattern and shell; timing-belt pulley and bearing housing.
 - Real ISO metric threads (bolts, rods, nuts, tapped holes), helical gears, loft and sweep.
@@ -359,6 +408,9 @@ The suite covers:
   bolts to it, measured against the imported solid.
 - **Share links:** a read-only page for one version of a design, with the 3D view, the measured
   analysis and STEP/STL downloads.
+- **Offline parser that knows its limits:** it refuses requests about something it can't build
+  and reports the words it ignored. **Voice input** dictates into the prompt box (the text
+  waits for Enter).
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the
@@ -394,8 +446,10 @@ The suite covers:
   A fresh-clone bug was fixed (compose required the git-ignored `backend/.env`).
 
 **Not supported (FORGE says so instead of faking it)**
-- Fine-pitch, multi-start, tapered (NPT) and non-metric threads; freeform/organic surfaces;
-  sheet-metal unfolding.
+- Multi-start, tapered (NPT), left-hand and machine-screw (#4 to #10) threads; real threads
+  longer than 52 turns in one part (the kernel's helical sweep fails past about 64 turns, and
+  meshing slows steeply before that); freeform/organic surfaces; sheet metal with more than
+  one bend.
 - Standard timing-belt groove data: GT2 uses a community-measured profile, HTD an
   approximation (ISO 13050 / manufacturer groove data couldn't be obtained); pitch and OD are
   exact.

@@ -95,7 +95,7 @@
   text. The first `curl` right after the restart returned nothing (old server still shutting
   down); the retry worked.
 
-### Task 3 · Sweep the new part types (19:46 to 20:40) · `matthew/robustness`
+### Task 3 · Sweep the new part types (19:46 to 20:30) · `matthew/robustness`
 
 - New `backend/scripts/sweep_templates.py`: 60 seeded random parameter sets per template inside
   each `Param`'s min/max (the threaded fastener: every size × kind once, 84 sets cut to 60 that
@@ -156,7 +156,7 @@
   `test_custom_ops.py` with the first (60-turn) limit: 119 passed.
 - Commit `4733290`.
 
-### Task 4 · Three UI rough edges (20:31 to 20:50) · `matthew/ui-fixes`
+### Task 4 · Three UI rough edges (20:31 to 20:41) · `matthew/ui-fixes`
 
 1. **Tab row.** Measured first: at 1600 px the six tabs needed 410 px in a 391 px row, so
    "Make" ended 13 px past the panel. Now the buttons size to their label (`flex-auto`, no
@@ -186,6 +186,45 @@
   overlaps with every mate still holding; 29 the new "Screw: as detected" select beside the
   thickness; 30 the plate on the ghosted motor. The other screenshots also show the tab row
   but were not retaken (their tab icons and text are 0.5 px smaller now; nothing else changed).
+
+### Task 5 · Fold the notes into the main docs (20:42 to 21:05) · `matthew/docs-fold`
+
+Nothing was removed from `docs/streams/a.md`.
+1. **README.md**: template table gains the motor mount, sheet-metal bracket, snap-fit clip,
+   hinge and standoff, and the fastener row now lists fine and inch sizes; new short sections
+   for vibration / load cases / sliding supports, generative design, assemblies / fits / STEP
+   import, and requests / sharing / reports (parser refusals, voice input, share links, the PDF
+   sections); feature list: 16 part families + custom (was "10"), assemblies of up to nine
+   parts (was "2-part and 3-part"), parser refusals and voice input added. "Not supported"
+   still listed fine-pitch and non-metric threads and sheet-metal unfolding, which are now
+   supported: replaced by what really isn't (multi-start, NPT, left-hand, #4 to #10 threads;
+   threads over 52 turns; more than one bend). Test counts from `pytest --co -q`: **677**
+   backend (was 596) and `grep -c "^test("`: **30** browser (was 16 in README); corpus 104
+   (83 create, 21 edit; was "54"); the two new scripts listed.
+   Caught myself twice while writing and fixed it before committing: the vibration analysis
+   uses its own coarser mesh (I had written "the same mesh"), and the hinge has no overlap at
+   the six angles tested (I had written "at any angle").
+2. **HANDOFF.md**: a table of every module, script and component added on 2026-11-10 with its
+   purpose and its tests, plus the changed files worth reading; counts updated (17 templates,
+   677 / 30 tests, 31 screenshots). Every path checked with `ls`.
+3. **DEPLOY.md**: new section. `scikit-image==0.26.0` (checked in `requirements.txt`; the
+   Dockerfile installs that file), `/s/[token]` (calls `/api/share/<token>`), share links in
+   SQLite vanish without a persistent disk (with every project), and the Docker image has
+   still never been built. **Correction to the brief:** there *is* one new environment
+   variable, optional: `FORGE_GENERATIVE_TIMEOUT` (default 600 s, `routes/generative.py`). The
+   doc says "no new required variables, one optional" and why a proxy must allow long
+   streamed responses. Also notes the 52-turn limit against `FORGE_CAD_TIMEOUT`.
+4. **SUBMISSION_CHECKLIST.md**: re-dated (2026-11-10, 21:00 EST) and re-checked row by row.
+   Changed: screenshot row (31 counted; which were retaken), source row (sixteen branches, no
+   LICENSE), video row (the 2026-11-07 video shows none of the 2026-11-10 features), the
+   credentials rule (the old text said the only `sk-ant-` string was a test fake; `git grep`
+   also finds placeholders and the key regex, none real), the limits rule, and the judging
+   row (677 + 30; `main` counted in a temporary worktree: **299** backend + 14 browser, the
+   file said 298). The 🔲 rows only Matthew can do are unchanged.
+5. `DEVPOST.md`: every `<!-- draft … -->` marker kept. One addition inside the draft-marked
+   limits paragraph: real threads are capped at 52 turns per part (a limit, rule 7).
+- Not touched: `docs/ROADMAP.md` says "298 backend + 14 browser tests" for day 0; `main` has
+  299 today, and I can't tell what day 0 had.
 
 ## Needs a human
 

@@ -1,7 +1,8 @@
-"""Random parameter sweep of the 2026-11-10 part types: find specs that are accepted but break.
+"""Random parameter sweep of the part types (by default the 2026-11-10 ones; --older for the rest): find specs that are accepted but break.
 
     .venv/bin/python scripts/sweep_templates.py                    # 60 sets per template, 4 workers
     .venv/bin/python scripts/sweep_templates.py --n 12 --only hinge --seed 7
+    .venv/bin/python scripts/sweep_templates.py --older --n 30 --seed 20261111   # the earlier part types
 
 For each template, draw seeded random parameter sets inside every Param's min/max (enums and
 booleans at random; for the threaded fastener every size × kind once, the rest at random). Each
@@ -34,6 +35,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 TEMPLATES_SWEPT = ("motor_mount", "sheet_metal_bracket", "snap_fit", "hinge", "standoff", "threaded_fastener")
+TEMPLATES_OLDER = ("bracket", "mounting_plate", "enclosure", "spur_gear", "gear_pair", "timing_pulley", "belt_drive",
+                   "shaft_coupler", "bearing_housing", "wheel", "custom")   # swept 2026-11-11 (--older)
 APP_TIMEOUT_S = 45.0          # forge/worker.py: FORGE_CAD_TIMEOUT default
 STEP_SKIP_THREADS = True      # real helical threads: STEP export re-tessellates the helix; see --step-threads
 BAD_TEXT = re.compile(r"Traceback|Exception|Standard_Failure|NoneType|object has no attribute|KeyError|"
@@ -109,7 +112,7 @@ def check(job: tuple[str, dict, bool]) -> dict:
         asm = b.get("assembly")
         chk = {c["id"]: c["status"] for c in b["analysis"]["checks"]}
         flagged = None
-        if asm and tid in ("motor_mount", "hinge"):
+        if asm:              # every assembly: motor mount, hinge, gear pair, belt drive, enclosure
             # a screw length set by hand that runs into the motor is the documented, deliberate clash:
             # the overlap is drawn red and both the interference and the screw-length checks fail
             if (asm["clashes"] and tid == "motor_mount" and params.get("screw_length") and chk.get("screw") == "fail"
@@ -213,14 +216,18 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=20261110)
-    ap.add_argument("--only", nargs="*", choices=TEMPLATES_SWEPT)
+    ap.add_argument("--only", nargs="*", choices=TEMPLATES_SWEPT + TEMPLATES_OLDER)
+    ap.add_argument("--older", action="store_true", help="sweep the part types from before 2026-11-10 instead "
+                    "(writes sweep-older.md unless --out is given)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--step-threads", action="store_true", help="also export STEP for real-thread parts (slow)")
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(ROOT), "docs", "evidence", "features", "sweep.md"))
+    ap.add_argument("--out")
     ap.add_argument("--json", help="also write every result to this JSON file")
     a = ap.parse_args()
     t = time.time()
-    res = run(a.only or TEMPLATES_SWEPT, a.n, a.seed, a.workers, a.step_threads)
+    a.out = a.out or os.path.join(os.path.dirname(ROOT), "docs", "evidence", "features",
+                                  "sweep-older.md" if a.older else "sweep.md")
+    res = run(a.only or (TEMPLATES_OLDER if a.older else TEMPLATES_SWEPT), a.n, a.seed, a.workers, a.step_threads)
     secs = time.time() - t
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:

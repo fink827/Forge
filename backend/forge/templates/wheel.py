@@ -126,7 +126,8 @@ class WheelTemplate(Template):
         if p["lightening_holes"]:
             span = r["rim_inner"] - r["hub_r"]
             if p["lightening_hole_diameter"] >= span - 1.0:
-                e.append(f"Lightening holes must be < {span - 1.0:.1f} mm to fit between hub and rim.")
+                e.append(f"Lightening holes must be < {span - 1.0:.1f} mm to fit between hub and rim." if span > 1.0 else
+                         "There is no room for lightening holes between the hub and the rim: set lightening holes to 0.")
             else:
                 pcd_r = (r["rim_inner"] + r["hub_r"]) / 2
                 pitch = 2 * pcd_r * math.sin(math.pi / p["lightening_holes"])
@@ -154,8 +155,9 @@ class WheelTemplate(Template):
                 limit = min(limit, (p["width"] - p["tire_groove_width"]) / 2 - 0.2,
                             p["tire_groove_depth"] - 0.1)
             if edge >= limit:
-                e.append(f"Rim edge rounding must be < {max(limit, 0):.2f} mm with the current "
-                         "rim / groove geometry.")
+                e.append(f"Rim edge rounding must be < {limit:.2f} mm with the current rim / groove geometry."
+                         if limit > 0 else "There is no room for rim edge rounding with the current rim / groove "
+                         "geometry: set the rim fillet and chamfer to 0.")
         if p["edge_fillet"] and p["edge_chamfer"]:
             e.append("Choose either a rim fillet or a rim chamfer, not both.")
         return e

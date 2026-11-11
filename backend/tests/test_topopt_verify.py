@@ -71,7 +71,16 @@ def test_supports_and_loads_are_mapped_with_the_right_areas(cantilever_case):
     pp, r, m, v = cantilever_case
     mp = v["mapping"]
     assert mp["load_area_original_mm2"] == pytest.approx(12 * 24, rel=1e-3)
-    assert mp["load_area_ratio"] == pytest.approx(1.0, abs=0.10)
+    # The limit verify() itself enforces: 10 %, plus the half-cell bevel marching cubes cuts around
+    # the face's outline (perimeter × cell / 2). This used to be a flat ±10 %, which the design sat
+    # close to: 0.926 on macOS, 0.847 on Linux CI (2026-11-11), and 0.854 to 0.957 on macOS when
+    # the voxel count or iteration count is changed by 2 to 3 % (decided by Matthew, option A).
+    from forge.topopt.verify import AREA_TOL
+
+    smp = pp.samples["loads"][0][0]
+    bevel = smp["perimeter"] * 0.5 * m["checks"]["cell_mm"] / float(smp["areas"].sum())
+    assert 1 - AREA_TOL - bevel <= mp["load_area_ratio"] <= 1 + AREA_TOL
+    assert bevel < 0.10                       # the allowance itself stays small: about 0.07 here
     assert mp["fixed_area_ratio"] == pytest.approx(1.0, abs=0.10)
     res = v["results"]
     assert res["applied_n"] == pytest.approx([0, 0, -FORCE], abs=1e-9)

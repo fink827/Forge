@@ -58,7 +58,9 @@ class ShaftCouplerTemplate(Template):
         for tag in ("a", "b"):
             d = p[f"bore_{tag}_diameter"] + p["bore_clearance"]
             if R - d / 2 < 1.5:
-                e.append(f"Wall around bore {tag.upper()} would be {R - d / 2:.2f} mm — need ≥ 1.5 mm.")
+                e.append(f"Wall around bore {tag.upper()} would be {R - d / 2:.2f} mm — need ≥ 1.5 mm." if R > d / 2 else
+                         f"Bore {tag.upper()} (Ø{d:.2f} with clearance) is wider than the coupler (Ø{2 * R:g}): "
+                         f"make the coupler at least Ø{math.ceil(10 * (d + 3) - 1e-9) / 10:.1f} mm or the bore smaller.")
             if p[f"bore_{tag}_type"] in ("d_shaft", "double_d") and p["flat_depth"] >= d / 2:
                 e.append(f"D-flat depth must be less than bore {tag.upper()} radius.")
         if p["bore_a_depth"] + p["bore_b_depth"] > p["length"] + 1e-6:

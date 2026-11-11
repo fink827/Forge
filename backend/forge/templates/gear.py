@@ -169,8 +169,11 @@ class SpurGearTemplate(Template):
             e.append("Backlash is too large for this module.")
         rim = g["rf"] - (p["bore_diameter"] / 2)
         if rim < 1.5 * p["module"]:
-            e.append(f"Bore too large: only {rim:.1f} mm between bore and tooth root "
-                     f"(need ≥ {1.5 * p['module']:.1f} mm).")
+            need, most = 1.5 * p["module"], math.floor(20 * (g["rf"] - 1.5 * p["module"]) + 1e-9) / 10   # rounded down
+            e.append(f"Bore too large: only {rim:.1f} mm between bore and tooth root (need ≥ {need:.1f} mm); "
+                     f"use a bore of at most Ø{most:.1f} mm." if rim > 0 else
+                     f"Bore too large: Ø{p['bore_diameter']:g} is wider than the tooth root (Ø{2 * g['rf']:.1f} mm); "
+                     f"use a bore of at most Ø{most:.1f} mm.")
         if p["hub_diameter"]:
             if p["hub_diameter"] <= p["bore_diameter"] + 2:
                 e.append("Hub must be at least 2 mm larger than the bore.")
@@ -183,7 +186,9 @@ class SpurGearTemplate(Template):
             outer = g["rf"] - 1.5 * p["module"]
             span = outer - inner
             if p["lightening_hole_diameter"] >= span:
-                e.append(f"Lightening holes must be < {max(span, 0):.1f} mm for this gear.")
+                e.append(f"Lightening holes must be < {span:.1f} mm for this gear." if span > 0 else
+                         "This gear has no room for lightening holes between the hub and the tooth root: "
+                         "set lightening holes to 0.")
             elif p["lightening_holes"] > 1:
                 pcd = (inner + outer) / 2
                 if 2 * pcd * math.sin(math.pi / p["lightening_holes"]) <= p["lightening_hole_diameter"] + 1:

@@ -92,7 +92,11 @@ class GearPairTemplate(Template):
             e.append("Backlash is too large for this module.")
         for name, rf, bore in (("Pinion", g["rf1"], p["pinion_bore"]), ("Gear", g["rf2"], p["gear_bore"])):
             if rf - bore / 2 < 1.5 * g["m"]:
-                e.append(f"{name} bore too large: only {rf - bore / 2:.1f} mm of rim below the teeth.")
+                most = math.floor(20 * (rf - 1.5 * g["m"]) + 1e-9) / 10   # rounded down, so the suggestion is accepted
+                e.append(f"{name} bore too large: only {rf - bore / 2:.1f} mm of rim below the teeth; use a bore of "
+                         f"at most Ø{most:.1f} mm." if rf - bore / 2 > 0 else
+                         f"{name} bore too large: Ø{bore:g} is wider than its tooth root (Ø{2 * rf:.1f} mm); use a "
+                         f"bore of at most Ø{most:.1f} mm.")
         for name, t, d in (("Pinion", p["pinion_bore_type"], p["pinion_bore"]), ("Gear", p["gear_bore_type"], p["gear_bore"])):
             if t in ("d_shaft", "double_d") and p["flat_depth"] >= d / 2:
                 e.append(f"{name} D-flat depth must be less than its bore radius.")

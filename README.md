@@ -162,7 +162,8 @@ still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSI
 Every check in the UI and PDF is tagged with what kind of result it is:
 
 * **Measured** (geometry): volume, surface area, centre of mass and bounding box come from the
-  exact OpenCascade B-rep. Minimum wall thickness comes from ray casts along the inward surface
+  exact OpenCascade B-rep (exception: on GT2 pulleys OpenCascade's volume integration reads up
+  to 0.4 % high; measured against converged meshes, `docs/streams/b-2026-11-11-log.md`). Minimum wall thickness comes from ray casts along the inward surface
   normal (400 samples, vectorised Möller–Trumbore). The overhang/contact ranking is computed
   from mesh facets for six orientations, and the smallest cylindrical feature from B-rep faces.
   Tessellation fidelity compares mesh volume against B-rep volume.
@@ -457,4 +458,6 @@ The suite covers:
   is lofted through shrunk sections. That is exact for ruled lofts, and the measured wall is
   reported otherwise.
 - Multi-part mechanisms beyond the built-in assemblies.
+- Very large helical gear pairs (around 400 teeth on the gear, wide faces) can take longer than
+  the 45 s CAD timeout and are stopped there.
 - FEA or any safety certification.

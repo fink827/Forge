@@ -88,6 +88,81 @@ def test_a_custom_part_with_a_tapped_hole_too_deep_is_refused():
     assert resolve(s).ok
 
 
+@pytest.mark.parametrize("tid, par, val, match, fix", [
+    # the older-template sweep (2026-11-11) printed "only -27.8 mm of rim" and "Wall … would be -52.28 mm"
+    ("spur_gear", "bore_diameter", 60, "Bore too large", "bore_diameter"),
+    ("spur_gear", "bore_diameter", 30, "Bore too large", "bore_diameter"),
+    ("gear_pair", "pinion_bore", 60, "Pinion bore too large", "pinion_bore"),
+    ("gear_pair", "gear_bore", 150, "Gear bore too large", "gear_bore"),
+    ("shaft_coupler", "bore_a_diameter", 60, "Bore A", "outer_diameter"),
+])
+def test_a_too_large_bore_gets_a_size_that_is_accepted(tid, par, val, match, fix):
+    import re
+
+    msg = next(e for e in resolve(spec(tid, **{par: val})).errors if match in e)
+    assert not re.search(r"-\d", msg), msg
+    size = float(re.search(r"at (?:most|least) Ø([\d.]+)", msg).group(1))
+    assert not [e for e in resolve(spec(tid, **{par: val, fix: size})).errors if match in e]   # exactly as printed
+
+
+@pytest.mark.parametrize("tid, params, expect", [
+    # parameter sets the older-template sweep refused with "< 0.0 mm" or "within 1 mm of the plate edge"
+    ("spur_gear", {"module": 0.6, "teeth": 133, "pressure_angle": 23.39, "backlash": 0.49, "face_width": 193.63,
+                   "bore_type": "double_d", "bore_diameter": 111.17, "flat_depth": 14.09, "hub_diameter": 0.0,
+                   "hub_length": 74.4, "lightening_holes": 9, "lightening_hole_diameter": 142.14},
+     "no room for lightening holes between the hub and the tooth root"),
+    ("wheel", {"diameter": 164.98, "width": 136.43, "rim_thickness": 16.47, "web_thickness": 62.69,
+               "hub_diameter": 167.67, "hub_extension": 4.75, "bore_diameter": 58.44, "tire_groove": True,
+               "tire_groove_width": 81.3, "tire_groove_depth": 24.53, "lightening_holes": 12,
+               "lightening_hole_diameter": 37.32, "edge_fillet": 10.27},
+     "no room for lightening holes between the hub and the rim"),
+    ("wheel", {"diameter": 448.97, "width": 119.26, "rim_thickness": 24.36, "tire_groove": True,
+               "tire_groove_width": 169.36, "tire_groove_depth": 11.64, "edge_fillet": 8.16},
+     "no room for rim edge rounding"),
+    ("mounting_plate", {"length": 763.96, "width": 128.18, "thickness": 27.56, "corner_radius": 78.52,
+                        "corner_hole_diameter": 3.06, "corner_hole_inset": 77.3, "pattern": "circular",
+                        "circle_count": 28, "circle_pcd": 797.5, "pattern_hole_diameter": 49.55},
+     "is outside the plate"),
+])
+def test_impossible_limits_are_said_plainly(tid, params, expect):
+    """No message asks for something "< 0.0 mm"; a hole far off the plate is "outside the plate"."""
+    import re
+
+    errs = resolve(spec(tid, **params)).errors
+    assert any(expect in e for e in errs), errs
+    assert not any("< 0.0" in e or re.search(r"(?<![\w.])-\d", re.sub(r"\([^)]*\)", "", e)) for e in errs), errs   # coordinates aside
+
+
+BIG_BELT = {"profile": "gt2", "driver_teeth": 138, "driven_teeth": 280, "belt_width": 44.51, "centre_distance": 380.15,
+            "driver_bore": 69.77, "driven_bore": 51.84, "base_plate": True, "plate_thickness": 3.04}
+
+
+def test_a_big_gt2_pulley_keeps_its_cheap_mesh():
+    """The older-template sweep (2026-11-11) found this belt drive taking 55 s, over the app's 45 s
+    timeout. Volume() reads its driver pulley 0.38 % high (linear-extrusion groove faces), so the
+    cheap mesh looked 0.28 % short and was replaced by a 4.3-million-triangle one."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    from OCP.GProp import GProp_GProps
+
+    from forge.engine import mesh_signed_volume, nurbs_volume, tessellate
+
+    _, comps = build_components(spec("belt_drive", **BIG_BELT))
+    pulley = comps[0].shape
+    ref = nurbs_volume(pulley)
+    # independent check of the reference: a mesh 8× finer than the app's (0.01 mm chord), no shortcuts
+    BRepMesh_IncrementalMesh(pulley.wrapped, 0.01, False, 0.12, True)
+    g = GProp_GProps()
+    BRepGProp.VolumeProperties_s(pulley.wrapped, g, False, False, True)
+    assert g.Mass() == pytest.approx(ref, rel=1e-3)
+    assert abs(pulley.Volume() - ref) / ref > 0.0025          # why the old check failed
+    BRepTools.Clean_s(pulley.wrapped)
+    m = tessellate(pulley, pulley.BoundingBox().DiagonalLength)
+    assert m["triangle_count"] < 500_000                      # was 4.3 million
+    assert mesh_signed_volume(m["_P"], m["_I"]) == pytest.approx(ref, rel=2.5e-3)
+
+
 def test_a_thread_at_the_limit_builds():
     """52 turns: under the kernel's sweep limit (64 to 80) and about 20 s to build in full."""
     P = iso("m6")["P"]

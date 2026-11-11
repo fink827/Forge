@@ -216,12 +216,32 @@ def _mesh(shape: cq.Shape, tol: float, control_first: bool = False) -> None:
         run(True)
         return
     run(False)
-    exact = shape.Volume()
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, props, False, False, True)
-    if exact > 0 and abs(props.Mass() - exact) / exact > 0.0025:
+
+    def off(exact: float) -> bool:
+        return exact > 0 and abs(props.Mass() - exact) / exact > 0.0025
+
+    # Volume() integrates linear-extrusion faces (GT2 pulley grooves) poorly: up to 0.38 % high on a
+    # 138-tooth pulley, which alone failed this check and sent it to a 4.3-million-triangle re-mesh.
+    # Before re-meshing such a part, compare against the volume of its NURBS conversion instead.
+    if off(shape.Volume()) and (not any(f.geomType() == "EXTRUSION" for f in shape.Faces())
+                                or off(nurbs_volume(shape))):
         BRepTools.Clean_s(shape.wrapped)
         run(True)
+
+
+def nurbs_volume(shape: cq.Shape) -> float:
+    """Volume of the shape converted to NURBS, integrated adaptively (1e-6 relative). It agrees with
+    a converged fine mesh where Volume() does not (linear-extrusion faces), but costs 0.3–3 s on a
+    gear or pulley, so it is only used where Volume() is in doubt."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(BRepBuilderAPI_NurbsConvert(shape.wrapped, True).Shape(), props, 1e-6, False)
+    return props.Mass()
 
 
 def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
@@ -596,7 +616,9 @@ def _assembly(rd, comps: list[Component], checks: list[dict]) -> dict | None:
         doubt = (" " + "; ".join(f"{u['a']} and {u['b']}" for u in res["unverified"][:3])
                  + " could not be checked: the kernel's result for that pair failed its sanity test."
                  if res["unverified"] else "")
-        worst = sorted(out["clashes"], key=lambda c: -c["volume_mm3"])[:3]
+        # largest first; overlaps equal to the printed 0.01 mm³ in name order, so the message is the same on
+        # every machine (four identical screw clashes came out in a different order on Linux CI)
+        worst = sorted(out["clashes"], key=lambda c: (-round(c["volume_mm3"], 2), c["a"], c["b"]))[:3]
         checks.append({
             "id": "interference", "title": "Interference between parts",
             "status": "fail" if n else "warn" if res["unverified"] else "pass",

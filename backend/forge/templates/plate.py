@@ -86,7 +86,10 @@ class MountingPlateTemplate(Template):
         holes += [(x, y, p["pattern_hole_diameter"]) for x, y in self._pattern_pts(p)]
         for x, y, d in holes:
             if abs(x) + d / 2 > L / 2 - 1.0 or abs(y) + d / 2 > W / 2 - 1.0:
-                e.append(f"A Ø{d:g} hole at ({x:.1f}, {y:.1f}) is within 1 mm of the plate edge.")
+                where = ("is outside the plate" if abs(x) - d / 2 >= L / 2 or abs(y) - d / 2 >= W / 2 else
+                         "runs off the plate edge" if abs(x) + d / 2 > L / 2 or abs(y) + d / 2 > W / 2 else
+                         "is within 1 mm of the plate edge")
+                e.append(f"A Ø{d:g} hole at ({x:.1f}, {y:.1f}) {where} ({L:g} × {W:g} mm).")
                 break
         ch = p["center_hole_diameter"]
         if ch:

@@ -17,8 +17,9 @@ git merge --ff-only matthew/<branch>     # the last branch you have reviewed
 ```
 
 Merging a later branch brings every earlier one with it. Pushing `main` starts CI on GitHub
-(Linux, Python 3.12). CI has never run on this code: the tests have only been run on this Mac
-(macOS, Python 3.14), so expect to fix something on the first run.
+(Linux, Python 3.12). Rows 1 to 18 are merged and pushed (2026-11-11). CI's first run failed
+before any test, on the runner's package mirrors (fixed in row 18); the next run reached the
+tests: 675 passed, 2 failed on Linux/3.12, both fixed in row 19 (`streams/b-2026-11-11-log.md`).
 
 ## The branches
 
@@ -41,6 +42,8 @@ Merging a later branch brings every earlier one with it. Pushing `main` starts C
 | 15 | `matthew/ui-fixes` | Right-hand tabs at any desktop width ("Make" whole); STEP import card → Screw → M4; motor mount → Analysis → 8 mate rows | `npx playwright test e2e/core.spec.ts -g "tab labels"` and `e2e/parts.spec.ts` |
 | 16 | `matthew/docs-fold` | README feature list and templates, HANDOFF module table, DEPLOY's new section, the re-checked submission checklist | (docs only) |
 | 17 | `matthew/mobile-check` | Narrow the window to a phone (390 px): open the motor mount (components list folded), Share (popover on screen), open the link (one-line header) | `npx playwright test e2e/core.spec.ts -g "390"` |
+| 18 | `matthew/ci-apt` | GitHub → Actions: the run for 111c2bd gets past "System libraries" and "OpenCascade imports" | (CI only) |
+| 19 | `matthew/sweep-older` | Params of a spur gear: bore 60 → "use a bore of at most Ø27.7 mm", type 27.7 → builds. A belt drive with 138:280 GT2 teeth, 44.5 mm belt, 380 mm centres: builds in about 15 s (was 55 s, over the timeout). `docs/evidence/features/sweep-older.md` | `pytest tests/test_template_sweep.py` |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
 `cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run
@@ -77,6 +80,19 @@ Each of these is a choice a session made so the work could continue. Change any 
     Matthew decided on 2026-11-10 to keep refusing.
 12. **The sweep counts a hand-set motor-mount screw length that runs into the motor as
     "flagged", not failed**: it is the documented clash demo, and the app reports it.
+13. **GT2 pulley volume and mass are reported from OpenCascade's `Volume()`, which reads up to
+    0.4 % high on them** (0.19 % at most over 12 random GT2 pulleys, 0.089 % on the default
+    belt drive; HTD and every other part type within 0.006 %). The exact value (NURBS conversion,
+    `engine.nurbs_volume`) costs 0.6 to 3 s per pulley per build. Row 19 uses it only to stop
+    the mesher re-meshing big pulleys; reporting it too would be a small change in
+    `engine.analyse`.
+14. **Very large helical gear pairs still time out** (150:365 teeth with a 30° helix and 180 mm
+    face: 64 s; 130:392 at module 4.1: 50 s). Nothing is broken, the time just grows with size.
+    They get the app's "CAD operation exceeded 45 s" message rather than a refusal with a
+    reason. A tooth-count × face-width limit would need timing on the hosting machine first.
+15. **Decided (Matthew, 2026-11-11, option A):** the generative-design test that checks the
+    mapped load area now uses the limit `verify()` enforces (10 % plus the half-cell bevel)
+    instead of a flat ±10 %, after Linux CI got 0.847 against macOS's 0.926.
 
 ## What a review cannot settle here
 

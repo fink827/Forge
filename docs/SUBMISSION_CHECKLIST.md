@@ -1,7 +1,7 @@
 # SLAY HACKS 2026 — submission checklist for FORGE
 
 Every row re-checked against [`HACKATHON_RULES.md`](HACKATHON_RULES.md) and the repository as it is on the
-stacked branches (tip `matthew/docs-fold`) on **2026-11-10, 21:00 EST** (brief B1 run). Deadline:
+stacked branches (tip `matthew/docs-fold`) on **2026-11-10, 20:44 EST** (brief B1 run). Deadline:
 **December 7, 2026** (the exact time is on the Devpost submission page). Text to paste is in
 [`DEVPOST.md`](DEVPOST.md).
 

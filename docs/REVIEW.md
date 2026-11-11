@@ -1,6 +1,7 @@
 # Review guide for the unmerged branches
 
-Eleven branches are waiting for review. They are stacked: each starts from the tip of the one
+Sixteen branches are waiting for review: eleven from the 2026-11-10 day session and five from
+that evening's hardening run (brief B1, log in [`streams/b-afternoon-log.md`](streams/b-afternoon-log.md)). They are stacked: each starts from the tip of the one
 before, so they can be reviewed and merged one at a time, in this order, and every merge is a
 fast-forward. This file says what to look at in each, in about 30 seconds per feature.
 Details, numbers and limits are in [`streams/a.md`](streams/a.md).
@@ -34,9 +35,15 @@ Merging a later branch brings every earlier one with it. Pushing `main` starts C
 | 9 | `matthew/step-import` | Export any part as STEP, then start screen → *Import a STEP part…* → pick it → Build the plate | `pytest tests/test_step_import.py` |
 | 10 | `matthew/share-links` | Toolbar → Share → open the link in a private window | `pytest tests/test_share.py` |
 | 11 | `matthew/voice-and-discovery` | Microphone button in the prompt box (Chrome, Edge or Safari); the longer list of examples on the start screen | `npx playwright test e2e/core.spec.ts -g "voice"` |
+| 12 | `matthew/evidence` | `cd backend && .venv/bin/python scripts/feature_evidence.py --only fits snap_fit`, then read `docs/evidence/features/README.md`; the doc corrections are listed in the log | `pytest tests/test_feature_evidence.py` |
+| 13 | `matthew/pdf-report` | Motor mount → Export → PDF (mates and overlaps); sheet-metal bracket → PDF (flat pattern at 1:1); bracket → FEA with two load cases → PDF (case table) | `pytest tests/test_report_sections.py` |
+| 14 | `matthew/robustness` | Params of a threaded fastener: M3, length 30 → refused with "at most 26 mm"; set Thread length 26 → builds. `docs/evidence/features/sweep.md` | `pytest tests/test_template_sweep.py tests/test_parser_corpus.py` |
+| 15 | `matthew/ui-fixes` | Right-hand tabs at any desktop width ("Make" whole); STEP import card → Screw → M4; motor mount → Analysis → 8 mate rows | `npx playwright test e2e/core.spec.ts -g "tab labels"` and `e2e/parts.spec.ts` |
+| 16 | `matthew/docs-fold` | README feature list and templates, HANDOFF module table, DEPLOY's new section, the re-checked submission checklist | (docs only) |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
-`cd frontend && npx playwright test` (about 11 minutes). Don't edit source while they run.
+`cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run
+are at the top of `streams/b-afternoon-log.md`. Don't edit source while they run.
 
 ## Decisions that are yours
 
@@ -60,6 +67,14 @@ Each of these is a choice a session made so the work could continue. Change any 
 7. **STEP import:** Ø5 holes are read as M6 tap-drill holes, not M5 threads.
 8. **Share links** never expire and expose the project name and one version's specification.
 9. **Voice input** never sends by itself: the text waits for Enter.
+10. **Real helical threads are capped at 52 turns per part** (`forge/threads.py`). Past about
+    64 turns the kernel's helical sweep fails; from about 55 turns a build gets close to the
+    app's 45 s timeout (an M3 × 30 bolt already timed out). Timed on this M1 only.
+11. **A long bolt without a thread length is refused**, with the longest thread that fits,
+    instead of getting an ISO 4014 thread length (b = 2d + 6) automatically. The automatic
+    length would be friendlier but changes what every unspecified bolt looks like.
+12. **The sweep counts a hand-set motor-mount screw length that runs into the motor as
+    "flagged", not failed**: it is the documented clash demo, and the app reports it.
 
 ## What a review cannot settle here
 

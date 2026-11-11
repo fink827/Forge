@@ -206,10 +206,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 596 backend tests and 29 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
+- **Tests:** 677 backend tests and 30 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
-  positive controls, feature → face attribution for every template, a 52-prompt (31 create, 21 edit) offline-parser
+  positive controls, feature → face attribution for every template, a 104-prompt (83 create, 21 edit) offline-parser
   corpus and the LLM repair loop.
 
 ## Challenges we ran into

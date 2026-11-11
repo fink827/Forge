@@ -7,7 +7,7 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
 the one above it, so merging the last one brings everything, and merging them in this order
-is always a fast-forward. All eleven were pushed to GitHub on 2026-11-10.
+is always a fast-forward. The first eleven were pushed to GitHub on 2026-11-10; 12 to 16 have not been pushed.
 
 | Order | Branch | Task | What it adds |
 |---|---|---|---|
@@ -22,8 +22,18 @@ is always a fast-forward. All eleven were pushed to GitHub on 2026-11-10.
 | 9 | `matthew/step-import` | idea 5 | STEP import: recognise holes, design a plate that fits, measured against the import |
 | 10 | `matthew/share-links` | P6 (part) | Read-only share links |
 | 11 | `matthew/voice-and-discovery` | item 14 | Voice input, more start-screen examples, review guide, user-testing protocol, video outline |
+| 12 | `matthew/evidence` | brief B1 | `scripts/feature_evidence.py`: every number quoted below, regenerated; doc corrections |
+| 13 | `matthew/pdf-report` | brief B1 | PDF report: assembly mates and overlaps, flat pattern at scale, load-case table |
+| 14 | `matthew/robustness` | brief B1 | Random parameter sweep of the newer part types; real threads capped at 52 turns; parser phrasings |
+| 15 | `matthew/ui-fixes` | brief B1 | Tab labels never clipped, screw size on the STEP import card, grouped mates |
+| 16 | `matthew/docs-fold` | brief B1 | README, HANDOFF, DEPLOY and the submission checklist brought up to date |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
+Branches 12 to 16 come from an unattended evening run; what each did, and what it found, is in
+[`b-afternoon-log.md`](b-afternoon-log.md). Try them: 12 `cd backend && .venv/bin/python
+scripts/feature_evidence.py --only fits`; 13 export the motor mount's PDF; 14 ask for "an M3 bolt
+30 mm long" (refused, with the length that fits); 15 widen and narrow the window and watch the
+right-hand tabs, then import a STEP file and pick a screw size; 16 read the README's feature list.
 The numbers quoted below for the 2026-11-10 features come from
 `docs/evidence/features/results.json`; regenerate it with `cd backend && .venv/bin/python scripts/feature_evidence.py`
 (about 6 minutes; `--only <group>` for one group).

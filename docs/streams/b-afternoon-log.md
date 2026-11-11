@@ -1,6 +1,58 @@
 # Brief B1 afternoon run: log
 
-<!-- The Summary goes here in Task 6. -->
+## Summary (read this first)
+
+**Run:** started 19:22 EST, Task 6 finished 21:12 EST (1 h 50 min of the 4 h 15 min allowed).
+Everything is committed on five new stacked branches on top of `matthew/voice-and-discovery`.
+**Nothing was pushed or merged.** `git status` is clean.
+
+| Task | State | Branch | Commit(s) |
+|---|---|---|---|
+| 1 Evidence for every quoted number | done | `matthew/evidence` | `c43f233`, `818ae1a` |
+| 2 PDF report catches up | done | `matthew/pdf-report` | `6792384` |
+| 3 Sweep the new part types | done | `matthew/robustness` | `4733290` |
+| 4 Three UI rough edges | done | `matthew/ui-fixes` | `b3b7784` |
+| 5 Fold the notes into the docs | done | `matthew/docs-fold` | `c2f197b` |
+| 6 Verify and summarise | done | `matthew/docs-fold` | the commit that adds this summary (`git log -1 matthew/docs-fold`) |
+
+**Final test runs (Task 6, on `matthew/docs-fold`, backend restarted first, nothing edited while
+they ran):**
+- Backend `pytest -q`: **677 passed in 873.67s (0:14:33)**.
+- Browser `npx playwright test`: **30 passed (10.9m)**.
+- `NEXT_DIST_DIR=.next-build npx next build`: compiled, routes `/`, `/_not-found`, `/s/[token]`.
+
+**Doc numbers corrected (the code was right, the docs were wrong), all in Task 1 below:**
+the vibration table in `a.md` (five frequencies and errors, e.g. 75.61 → 75.66 Hz), the
+second-mode effective mass (18.9 → 18.8 %), "all three mesh levels within 0.4 %" (→ 0.5 %),
+"within 0.4 % of beam theory" in README and DEVPOST (→ 0.9 %: the free–free wide mode is
+−0.89 %), five timing figures (load-case solve, vibration run times, overlap-check cost), the
+parser corpus size (a.md "50-odd" → 31; DEVPOST "54" → now 104), REVIEW's "3 % above the
+fine-mesh value" (it is 2.1 % above the frequency fine mesh, 3.2 % above the static one), and
+`main`'s test count in the checklist (298 → 299). Every quoted number now comes from
+`docs/evidence/features/results.json` (`scripts/feature_evidence.py`).
+
+**Bugs the sweep found and how they were fixed** (Task 3):
+1. Real helical threads past about 64 turns can't be built by the kernel (an M2 rod 35 mm long,
+   an M24 bolt 500 mm): accepted, then a kernel error. → validation rule.
+2. Threads that build but take longer than the app's 45 s CAD timeout. **An M3 bolt at the
+   default 30 mm length returned 504 from the running app before any change.** → real threads
+   capped at 52 turns per part (timed: ≤ 22.5 s at 52), with a message giving the longest
+   length that fits; one test that built that M3 × 30 bolt now uses 12 mm (assertions unchanged).
+3. Not a bug: a hand-set motor-mount screw length that runs into the motor is the documented
+   clash demo; the sweep reports it as "flagged".
+Final sweep: 360 sets, 175 refused, 179 ok, 6 flagged, **0 failed**. Plus: 52 parser phrasings
+added to the corpus after small `parse_text` fixes, and clumsy refusal messages reworded.
+
+**Needs a human** (details at the end of this log):
+- Decide whether bolts should get an ISO 4014 thread length by default instead of being refused
+  when the full-length thread would exceed 52 turns (REVIEW.md decision 11).
+- The 52-turn limit was timed on this M1 only; the hosted demo may need a lower limit or a
+  longer `FORGE_CAD_TIMEOUT`.
+- Review and merge the five branches (REVIEW.md rows 12 to 16); push them if you want them on
+  GitHub.
+- Unchanged from before: real-key Claude eval, hosting, Docker build, LICENSE, video, team info.
+
+---
 
 ## Run log
 
@@ -187,7 +239,7 @@
   thickness; 30 the plate on the ghosted motor. The other screenshots also show the tab row
   but were not retaken (their tab icons and text are 0.5 px smaller now; nothing else changed).
 
-### Task 5 · Fold the notes into the main docs (20:42 to 21:05) · `matthew/docs-fold`
+### Task 5 · Fold the notes into the main docs (20:41 to 20:44) · `matthew/docs-fold`
 
 Nothing was removed from `docs/streams/a.md`.
 1. **README.md**: template table gains the motor mount, sheet-metal bracket, snap-fit clip,
@@ -214,7 +266,7 @@ Nothing was removed from `docs/streams/a.md`.
    variable, optional: `FORGE_GENERATIVE_TIMEOUT` (default 600 s, `routes/generative.py`). The
    doc says "no new required variables, one optional" and why a proxy must allow long
    streamed responses. Also notes the 52-turn limit against `FORGE_CAD_TIMEOUT`.
-4. **SUBMISSION_CHECKLIST.md**: re-dated (2026-11-10, 21:00 EST) and re-checked row by row.
+4. **SUBMISSION_CHECKLIST.md**: re-dated (2026-11-10, 20:44 EST) and re-checked row by row.
    Changed: screenshot row (31 counted; which were retaken), source row (sixteen branches, no
    LICENSE), video row (the 2026-11-07 video shows none of the 2026-11-10 features), the
    credentials rule (the old text said the only `sk-ant-` string was a test fake; `git grep`
@@ -225,6 +277,20 @@ Nothing was removed from `docs/streams/a.md`.
    limits paragraph: real threads are capped at 52 turns per part (a limit, rule 7).
 - Not touched: `docs/ROADMAP.md` says "298 backend + 14 browser tests" for day 0; `main` has
   299 today, and I can't tell what day 0 had.
+
+### Task 6 · Verify and summarise (20:44 to 21:12) · `matthew/docs-fold`
+
+- Backend restarted at 20:44. Full backend suite 20:44:50 to 20:59:25: **677 passed in
+  873.67s**. Full browser suite 20:59:35 to 21:10:29: **30 passed (10.9m)**. No failures, so
+  nothing had to be undone.
+- `NEXT_DIST_DIR=.next-build npx next build`: compiled successfully.
+- `docs/REVIEW.md`: rows 12 to 16 with "try it" lines and their tests, and decisions 10 to 12
+  (the 52-turn cap, refusing rather than defaulting a bolt's thread length, "flagged" in the
+  sweep). `docs/streams/a.md`: rows 12 to 16 in the branch table and a "try them" paragraph;
+  the line saying all eleven were pushed now says 12 to 16 have not been. Checked the try-it
+  line for branch 14 ("an M3 bolt 30 mm long" → refused with "at most 26 mm").
+- Counts: README, HANDOFF and the checklist already had 677 / 30 from Task 5; the DEVPOST
+  draft line updated 596 / 29 → 677 / 30 and the corpus 52 → 104 prompts (83 create, 21 edit).
 
 ## Needs a human
 

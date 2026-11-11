@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import cadquery as cq
 
 from ..parsing import METRIC_CLEARANCE, METRIC_TAP
-from ..threads import SIMPLIFIED_NOTE, chamfered_rod, iso, simplified_rod, tap_cutter, thread_dims
+from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, max_thread_mm, chamfered_rod, iso, simplified_rod, tap_cutter, thread_dims, turns_error
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 if TYPE_CHECKING:
@@ -101,8 +101,9 @@ class StandoffTemplate(Template):
                     ctx.set("kind", "spacer", f"A {m.group(1)} mm hole: made as a clearance hole for {size.upper()} "
                                               f"(Ø{METRIC_CLEARANCE[size]:g}), right through.")
                 ctx.consume(m)
-        # "m3 standoff 10 mm", "standoff 10 mm long", "10 mm standoff", "20 mm tall"
+        # "m3 standoff 10 mm", "standoff 10 mm long", "10 mm standoff", "20 mm tall", "m3 x 10"
         m = (ctx.find(rf"{num}\s*mm\s+(?:long|tall|high)\b")
+             or ctx.find(rf"\bm\d+(?:\.\d+)?\s*x\s*{num}(?:\s*mm)?\b")
              or ctx.find(rf"(?:stand[\s-]?offs?|spacers?|pillars?)\s+{num}\s*mm\b(?!\s*(?:dia|across|wide|hole))")
              or ctx.find(rf"{num}\s*mm\s+(?:hex\s+|round\s+)?(?:stand[\s-]?offs?|spacers?|pillars?)"))
         if m:
@@ -127,7 +128,8 @@ class StandoffTemplate(Template):
         d = self._d(p)
         wall = (p["across"] - d["hole"]) / 2
         if wall < 0.8:
-            e.append(f"The wall around the Ø{d['hole']:g} hole would be {wall:.2f} mm; make the body at least "
+            e.append((f"The wall around the Ø{d['hole']:g} hole would be {wall:.2f} mm" if wall >= 0 else
+                      f"The Ø{d['hole']:g} hole is wider than the {p['across']:g} mm body") + "; make the body at least "
                      f"{d['hole'] + 1.6:.1f} mm across.")
         if p["kind"] != "spacer" and d["depth"] < 1.5:
             e.append("The standoff is too short for its holes: lengthen it or use a spacer.")
@@ -135,6 +137,15 @@ class StandoffTemplate(Template):
             e.append("The body must be wider than the stud.")
         if p["threads"] == "helical" and p["kind"] != "spacer" and d["depth"] < 3 * d["P"]:
             e.append(f"A helical thread needs at least three pitches ({3 * d['P']:g} mm) of depth.")
+        if p["threads"] == "helical" and p["kind"] != "spacer":
+            # the tap tool runs one pitch past each hole; holes and stud share the part's budget
+            P, holes = d["P"], (2 if p["kind"] == "female_female" else 1)
+            turns = holes * (d["depth"] + P) / P + (p["stud_length"] / P if p["kind"] == "male_female" else 0)
+            if why := turns_error(0, P, turns):
+                half = MAX_TURNS / (holes + (1 if p["kind"] == "male_female" else 0))
+                e.append(f"The real threads are too long: {why}. Use pilot holes, or a thread depth of at most "
+                         f"{max_thread_mm(P, half - 1):g} mm" + (f" and a stud of at most {max_thread_mm(P, half):g} mm"
+                                                                  if p["kind"] == "male_female" else "") + ".")
         return e
 
     def build(self, p: dict[str, Any]) -> list[Component]:

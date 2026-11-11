@@ -105,6 +105,14 @@ class MotorMountAssemblyTemplate(Template):
         if m:
             ctx.set("motor_length", float(m.group(1) or m.group(2)))
             ctx.consume(m)
+        m = ctx.find(rf"{num}\s*mm\s+(?:long\s+)?coupl(?:er|ing)|coupl(?:er|ing)\s+(?:is\s+)?{num}\s*mm\s+long")
+        if m:
+            ctx.set("coupler_length", float(m.group(1) or m.group(2)))
+            ctx.consume(m)
+        m = ctx.find(r"\bm([345])\s+(?:base|foot|feet|mounting)\s+(?:screws?|bolts?)\b|(?:base|foot|feet)\s+(?:screws?|bolts?)\s+m([345])\b")
+        if m:
+            ctx.set("base_screw", f"m{m.group(1) or m.group(2)}")
+            ctx.consume(m)
         m = ctx.find(r"\b(?:no|without)\s+gussets?\b")
         if m:
             ctx.set("gussets", False)
@@ -165,9 +173,10 @@ class MotorMountAssemblyTemplate(Template):
             e.append(f"A {sc['length_mm']:g} mm screw doesn't reach through the {p['plate_thickness']:g} mm plate.")
         k = fasteners.SOCKET_HEAD["M3"][1]
         if g["x_c0"] < p["plate_thickness"] + k + 1.0:
-            e.append(f"The motor shaft is too short for this plate and coupler: the coupler would start "
-                     f"{g['x_c0'] - p['plate_thickness']:.1f} mm in front of the plate, and the screw heads need "
-                     f"{k + 1:g} mm. Use a shorter coupler or a longer shaft.")
+            gap = g["x_c0"] - p["plate_thickness"]
+            e.append("The motor shaft is too short for this plate and coupler: the coupler would start "
+                     + (f"{gap:.1f} mm in front of the plate" if gap > 0 else f"{-gap:.1f} mm behind the plate's front face")
+                     + f", and the screw heads need {k + 1:g} mm in front of it. Use a shorter coupler or a longer shaft.")
         if g["bore_depth"] < 4:
             e.append("The coupler is too short: each shaft needs at least 4 mm inside it.")
         for name, d in (("motor shaft", NEMA17["shaft_d"]), ("output shaft", p["shaft_diameter"])):

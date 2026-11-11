@@ -57,9 +57,13 @@ class HingeTemplate(Template):
     )
 
     def parse_text(self, ctx: ParseContext) -> str:
-        m = ctx.find(r"(\d+)\s+knuckles?")
+        m = ctx.find(r"(\d+)[\s-]+knuckles?")
         if m:
             ctx.set("knuckles", int(m.group(1)))
+            ctx.consume(m)
+        m = ctx.find(r"(\d+)\s+(?:screw\s+|mounting\s+)?holes?\s+(?:in|on|per)\s+(?:each\s+|every\s+)?(?:leaf|leaves)\b")
+        if m:
+            ctx.set("holes", int(m.group(1)))
             ctx.consume(m)
         m = ctx.find(r"(?:open(?:ed)?|opening)\s+(?:at\s+|to\s+|by\s+)?(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)")
         if m:
@@ -85,7 +89,9 @@ class HingeTemplate(Template):
             e.append(f"Each knuckle would be {g['seg']:.2f} mm long; fewer knuckles or a longer hinge gives at least 2 mm.")
         wall = p["thickness"] - g["bore"] / 2
         if wall < 0.8:
-            e.append(f"The knuckle wall around the pin would be {wall:.2f} mm: use a thinner pin or thicker leaves "
+            e.append((f"The knuckle wall around the pin would be {wall:.2f} mm" if wall >= 0 else
+                      f"The pin's bore (Ø{g['bore']:g}) is wider than the knuckles (Ø{2 * p['thickness']:g}), so there is no knuckle wall")
+                     + ": use a thinner pin or thicker leaves "
                      f"(knuckle radius = leaf thickness = {p['thickness']:g} mm).")
         if p["leaf_width"] < g["R"] + p["knuckle_gap"] + 4:
             e.append("The leaves are too narrow for their knuckles.")

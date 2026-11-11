@@ -526,7 +526,7 @@ please thanks thank hello hi hey want need like make made making get give put us
 there here now new one two three four five six seven eight nine ten first second third next last
 good great nice simple small large big little tiny huge long short tall wide thin thick light heavy strong
 shape shaped size sized part parts piece pieces thing things something anything object objects item items
-kind sort type style look looks looking fit fits fitting hold holds holding go goes going around side sides
+kind sort type style look looks looking fit fits fitting hold holds holding go goes going around side sides degree degrees
 """.split())
 _VOCAB: set[str] | None = None
 

@@ -108,6 +108,31 @@ def find_size(text: str) -> tuple[str, re.Match] | None:
     return None
 
 
+# Real helical threads are capped at 52 turns per part. Two limits, both measured on an Apple M1
+# with scripts/sweep_templates.py and timing runs (brief B1, 2026-11-10):
+# - OpenCascade's helical sweep (extrudeLinearWithRotation) fails somewhere between 64 and 80
+#   turns on OCP 7.9, whatever the size (M2, M6, M16, M24, 1/4-28 tried; M24 fails at 70);
+# - meshing a helical face grows steeply with its turns: a whole build takes up to 22.5 s at 52
+#   turns, up to 37 s at 55 and 47 to 62 s at 60, against the app's 45 s CAD timeout. 52 leaves
+#   room for a slower machine and still takes a 1/2-13 rod 100 mm long (51.2 turns).
+MAX_TURNS = 52
+
+
+def max_thread_mm(P: float, turns: float = MAX_TURNS) -> float:
+    """The longest real thread of pitch P within `turns`, rounded down to 0.1 mm."""
+    return math.floor(turns * P * 10 + 1e-9) / 10
+
+
+def turns_error(length: float, P: float, turns: float | None = None) -> str | None:
+    """The reason `length` mm of real helical thread (or `turns` in all) can't be built, or None."""
+    n = length / P if turns is None else turns
+    if n <= MAX_TURNS + 1e-9:
+        return None
+    return (f"that is {n:.0f} turns of real helical thread, and FORGE builds at most {MAX_TURNS} per part "
+            f"({max_thread_mm(P):g} mm at this {P:.4g} mm pitch): longer helices take the CAD kernel too long "
+            "to mesh, and past about 64 turns it can't sweep them at all")
+
+
 def thread_dims(d: float, P: float) -> dict[str, float]:
     H = math.sqrt(3) / 2 * P
     return {"H": H, "depth": 5 * H / 8, "d1": d - 2 * 5 * H / 8,      # basic minor diameter

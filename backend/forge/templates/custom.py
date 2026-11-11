@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal, Union
 import cadquery as cq
 from pydantic import BaseModel, Field, TypeAdapter
 
-from ..threads import SIMPLIFIED_NOTE, SIZES, countersink_cones, iso, tap_cutter, thread_dims
+from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, SIZES, countersink_cones, iso, max_thread_mm, tap_cutter, thread_dims, turns_error
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 Num = Annotated[float, Field(ge=-1000, le=1000)]
@@ -488,6 +488,10 @@ class CustomPartTemplate(Template):
                     e.append(f"Feature {i}: {f.size.upper()} threaded hole breaks out of the side of the part.")
                 if f.depth and f.depth < 3 * iso(f.size)["P"]:
                     e.append(f"Feature {i}: thread depth must be at least three pitches ({3 * iso(f.size)['P']:g} mm).")
+                P = iso(f.size)["P"]   # the tap tool runs one pitch past the thread (two for a through hole)
+                if why := turns_error((f.depth or h + P) + P, P):
+                    e.append(f"Feature {i}: the {f.size.upper()} thread is too deep: {why}. Make it a blind hole at most "
+                             f"{max_thread_mm(P, MAX_TURNS - 1):g} mm deep.")
             if f.op in ("hole", "threaded_hole", "circular_holes", "grid_holes", "slot") and f.depth > h:
                 e.append(f"Feature {i} ({f.op}) depth exceeds part height; use 0 for through.")
             if f.op == "pocket" and f.depth >= h:

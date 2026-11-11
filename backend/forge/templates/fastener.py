@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import cadquery as cq
 
 from ..threads import (SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, find_size, iso, simplified_rod, tap_cutter,
-                       thread_dims)
+                       max_thread_mm, thread_dims, turns_error)
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 if TYPE_CHECKING:
@@ -63,6 +63,11 @@ class ThreadedFastenerTemplate(Template):
                 unit = ln.group(2) or ("in" if iso(key)["inch"] else "mm")
                 ctx.set("length", float(ln.group(1)) * (25.4 if unit.startswith("in") or unit == '"' else 1.0))
                 ctx.text = ctx.text.replace(ln.group(0), " ", 1)
+            elif "length" not in ctx.updates:  # "M8x1 hex bolt, 25 mm", "M24x2 bolt 80mm", "M20x1.5 threaded rod 60 mm"
+                ln = ctx.find(r"(?:bolt|rod|screw|stud)s?\s*,?\s*(\d+(?:\.\d+)?)\s*(mm|in(?:ch(?:es)?)?\b|\")(?!\s*(?:of\s+)?thread)")
+                if ln:
+                    ctx.set("length", float(ln.group(1)) * (25.4 if ln.group(2) != "mm" else 1.0))
+                    ctx.text = ctx.text.replace(ln.group(0), ln.group(0).split()[0].rstrip(",") + " ", 1)
         return ctx.text
 
     @staticmethod
@@ -88,6 +93,11 @@ class ThreadedFastenerTemplate(Template):
             e.append(f"Length must be at least three pitches ({3 * t['P']:g} mm).")
         if p["kind"] != "hex_nut" and p["length"] > 40 * t["d"]:
             e.append(f"Length over 40 × d ({40 * t['d']:g} mm) isn't supported.")
+        elif p["kind"] == "hex_bolt" and (why := turns_error(p["thread_length"] or p["length"], t["P"])):
+            e.append(f"The thread is too long: {why}. Set a thread length of at most {max_thread_mm(t['P']):g} mm; "
+                     "the rest of the shank stays plain.")
+        elif p["kind"] == "threaded_rod" and (why := turns_error(p["length"], t["P"])):
+            e.append(f"The rod is too long: {why}. Make it at most {max_thread_mm(t['P']):g} mm long.")
         return e
 
     def build(self, p: dict[str, Any]) -> list[Component]:

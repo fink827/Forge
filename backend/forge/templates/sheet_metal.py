@@ -106,6 +106,11 @@ class SheetMetalBracketTemplate(Template):
             ctx.set("holes_a", n)
             ctx.set("holes_b", n)
             ctx.consume(m)
+        m = ctx.find(r"\b(?:no|without)\s+(?:screw\s+|bolt\s+|mounting\s+)?holes\b")
+        if m:
+            ctx.set("holes_a", 0)
+            ctx.set("holes_b", 0)
+            ctx.consume(m)
         if ctx.fastener and ctx.fastener in METRIC_CLEARANCE:
             ctx.set("hole_diameter", METRIC_CLEARANCE[ctx.fastener])
         return ctx.text
@@ -133,7 +138,7 @@ class SheetMetalBracketTemplate(Template):
                              f"or lengthen the flange (flat part {flat:.1f} mm).")
                 pitch = p["width"] / (n + 1)
                 if pitch < d + 1.0 or pitch - d / 2 < 1.0:
-                    e.append(f"{n} holes of Ø{d:g} don't fit across a {p['width']:g} mm width.")
+                    e.append(f"{n} hole{'s' if n != 1 else ''} of Ø{d:g} {'don' if n != 1 else 'doesn'}'t fit across a {p['width']:g} mm width.")
         return e
 
     def build(self, p: dict[str, Any]) -> list[Component]:

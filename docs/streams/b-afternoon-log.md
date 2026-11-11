@@ -95,5 +95,70 @@
   text. The first `curl` right after the restart returned nothing (old server still shutting
   down); the retry worked.
 
+### Task 3 · Sweep the new part types (19:46 to 20:40) · `matthew/robustness`
+
+- New `backend/scripts/sweep_templates.py`: 60 seeded random parameter sets per template inside
+  each `Param`'s min/max (the threaded fastener: every size × kind once, 84 sets cut to 60 that
+  still cover all 28 sizes and 3 kinds), checked with `resolve`, `build_design`, single valid
+  solids, overlaps and mates for assemblies, a verified STEP export, and the build time against
+  the app's 45 s CAD timeout. 4 worker processes; a build over the timeout is timed again alone.
+  Tally in `docs/evidence/features/sweep.md`.
+- **First sweep: 360 sets, 167 refused, 168 ok, 25 failed.** What failed and what I did:
+  1. **Threaded rods and bolts past about 64 turns can't be built** (validation gap, a kernel
+     limit): OpenCascade's helical sweep (`extrudeLinearWithRotation`) fails between 64 and 80
+     turns for every size tried (M2, M6, M16, M24, 1/4-28; M24 already at 70). Examples: an M2
+     rod 34.89 mm long, an M24 bolt 500 mm, a 1/4-28 rod 246 mm. A geometry fix would mean
+     fusing helix segments whose seams line up, which is exactly the boolean artefact the
+     threads branch guards against, so I added a validation rule instead.
+  2. **Threads that build but take longer than the app's 45 s timeout** (validation gap). Timed
+     alone: meshing a helical face grows steeply with its turns, whole builds take up to 18 to
+     24 s at 45 turns, 22.5 s at 52, 23 to 37 s at 55 and 47 to 62 s at 60. **An M3 bolt at the
+     template's default 30 mm length (60 turns) already returns 504 "CAD operation exceeded 45 s"
+     from the running app** (checked with `curl` before any change of mine was loaded).
+     Fix: `forge/threads.py` `MAX_TURNS = 52` real helical turns per part, with the reason and
+     the longest length that fits in the message; enforced for bolts (thread length), rods,
+     standoffs (holes and stud share the budget) and custom tapped holes. 52, not 50, because
+     the existing test "a 1/2-13 threaded rod 100 mm long" (51.2 turns) must stay valid; its
+     build takes 17.5 s.
+  3. **Motor mount (15 sets): a hand-set screw length that runs into the motor.** This is the
+     documented clash demo (REVIEW.md: "Motor screw length 12 (red clash)"): the overlap is drawn
+     red and the screw check fails. Not a bug, so the sweep now counts these as **flagged**
+     (built, problem reported by the app) instead of failed. Decision rule: honest and
+     reversible; refusing them would remove a demonstrated feature.
+  4. The first sweep drew `screw_length` and `thread_length` uniformly, so their "0 =
+     automatic" value was almost never tried. They now draw 0 half the time.
+- **Final sweep: 360 sets, 175 refused, 179 ok, 6 flagged, 0 failed (154 s).** Slowest accepted
+  build 35 s with the workers sharing the CPU (a male-female M8 helical standoff at 51.6 turns).
+- Clumsy refusal messages tidied (each a one-line change): negative walls ("would be −1.85 mm")
+  now say the bore or hole is wider than the knuckle or body; "1 holes … don't" → "1 hole …
+  doesn't"; the motor mount's "coupler would start −22.1 mm in front of the plate" → "… 22.1 mm
+  behind the plate's front face".
+- **Parser (step 4):** 53 phrasings for the six part types. 39 parsed correctly at first. Fixed
+  in the templates' own `parse_text`: motor mount coupler length and "M5 base screws";
+  sheet-metal "no holes"; hinge "3-knuckle" and "N holes per leaf"; standoff "M3 x 10";
+  fastener lengths after a fine or inch size ("M8 x 1 hex bolt, 25 mm", "M24x2 bolt 80mm");
+  a new `SnapFitTemplate.parse_text` for "a 45 degree lead-in" and return angles. One line in
+  `ai.py`: "degree" and "degrees" added to the everyday words (they were reported as "Not
+  understood" even when the angle was read). **52 of 53 now parse and were added to
+  `tests/test_parser_corpus.py`.** Not fixed: "I need an assembly that mounts a NEMA17 motor,
+  60 mm wide" builds a mounting plate (the subject is "assembly"; a parser-rule change in
+  `ai.py`, out of scope).
+- Test changed that I didn't write: `tests/test_threads_helical.py::
+  test_clearance_capped_for_fine_threads` built an M3 bolt at the default 30 mm (60 turns, the
+  spec that times out in the app). It now uses `length=12`; every assertion is unchanged and
+  the test is about clearance capping, not length.
+- New tests: `tests/test_template_sweep.py` (12 sets per template for the five non-helical
+  templates, helical standoffs filtered out, as its docstring says; regressions with the exact
+  failing parameters; the suggested length is accepted; a 52-turn rod builds), about 20 s.
+
 ## Needs a human
+
+- **Long bolts are now refused unless a thread length is set** (Task 3). An "M8 x 80 bolt"
+  (64 turns) or an "M3 x 30 bolt" (60 turns) used to time out or fail in the kernel; now the
+  message says to set a thread length of at most 65 mm or 26 mm. A friendlier behaviour would
+  be a default thread length from ISO 4014 (b = 2d + 6 for L ≤ 125 mm), which makes a real
+  bolt shank plain under the head. That changes what an unspecified bolt looks like, so it is
+  your call; I didn't do it.
+- The 52-turn limit was timed on this M1. A slower host (or the hosted demo) may need a lower
+  limit or a longer `FORGE_CAD_TIMEOUT`.
 

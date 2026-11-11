@@ -19,12 +19,15 @@ assembled once (plastics yield before they break), so this is the cautious end.
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cadquery as cq
 
 from ..materials import get_material
 from .base import Check, Component, FeatureNode, History, Param, Template
+
+if TYPE_CHECKING:
+    from ..parsing import ParseContext
 
 
 def snap_math(h: float, b: float, L: float, y: float, E: float, mu: float, lead_deg: float, return_deg: float) -> dict:
@@ -72,6 +75,17 @@ class SnapFitTemplate(Template):
         Param("base_length", "Base length", "float", 16.0, 3, 300, "mm", "Base", "Base block size along the hook direction"),
         Param("base_height", "Base height", "float", 4.0, 1, 100, "mm", "Base", "Thickness of the base block"),
     )
+
+    def parse_text(self, ctx: ParseContext) -> str:
+        """Angles: "a 45 degree lead-in", "lead angle of 20°", "a 60° return angle"."""
+        num = r"(\d+(?:\.\d+)?)"
+        deg = r"\s*(?:°|deg(?:rees?)?)"
+        for name, word in (("lead_angle", r"(?:lead[\s-]?in|lead\s+angle|ramp)"), ("return_angle", r"(?:return|catch|retention)(?:\s+(?:angle|face))?")):
+            m = ctx.find(rf"{num}{deg}\s+{word}|{word}\s+(?:angle\s+)?(?:of\s+)?{num}{deg}")
+            if m:
+                ctx.set(name, float(m.group(1) or m.group(2)))
+                ctx.consume(m)
+        return ctx.text
 
     def validate(self, p):
         e = []

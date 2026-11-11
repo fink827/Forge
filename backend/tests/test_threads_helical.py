@@ -69,11 +69,13 @@ def test_tapped_hole_accepts_matching_bolt():
 
 
 def test_clearance_capped_for_fine_threads():
-    tpl = resolve(fs(size="m3", clearance=0.15)).template
-    p = resolve(fs(size="m3", clearance=0.15)).params
+    # 12 mm, not the template's default 30: an M3 bolt threaded for 30 mm is 60 turns, over the
+    # 52-turn limit (it took longer than the app's 45 s CAD timeout); see forge/threads.py
+    tpl = resolve(fs(size="m3", length=12, clearance=0.15)).template
+    p = resolve(fs(size="m3", length=12, clearance=0.15)).params
     depth = thread_dims(3, 0.5)["depth"]
     assert tpl.clearance(p) == pytest.approx(round(depth / 4, 3))
-    b = build_design(fs(size="m3", clearance=0.15))
+    b = build_design(fs(size="m3", length=12, clearance=0.15))
     checks = {c["id"]: c for c in b["analysis"]["checks"]}
     assert "capped" in checks["profile"]["detail"]
     assert checks["pitch"]["status"] == "fail"  # 0.5 mm pitch doesn't print on FDM: say so

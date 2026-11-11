@@ -7,7 +7,7 @@ README / HANDOFF / DEVPOST directly; these notes are folded into those files onc
 
 Nothing below is merged into `main`. The branches are stacked: each one starts from the tip of
 the one above it, so merging the last one brings everything, and merging them in this order
-is always a fast-forward. The first eleven were pushed to GitHub on 2026-11-10; 12 to 16 have not been pushed.
+is always a fast-forward. The first eleven were pushed to GitHub on 2026-11-10; 12 to 17 have not been pushed.
 
 | Order | Branch | Task | What it adds |
 |---|---|---|---|
@@ -27,13 +27,15 @@ is always a fast-forward. The first eleven were pushed to GitHub on 2026-11-10; 
 | 14 | `matthew/robustness` | brief B1 | Random parameter sweep of the newer part types; real threads capped at 52 turns; parser phrasings |
 | 15 | `matthew/ui-fixes` | brief B1 | Tab labels never clipped, screw size on the STEP import card, grouped mates |
 | 16 | `matthew/docs-fold` | brief B1 | README, HANDOFF, DEPLOY and the submission checklist brought up to date |
+| 17 | `matthew/mobile-check` | brief B1 (optional) | Phone layout: folding components list, share popover and shared-page header that fit |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
-Branches 12 to 16 come from an unattended evening run; what each did, and what it found, is in
+Branches 12 to 17 come from an unattended evening run; what each did, and what it found, is in
 [`b-afternoon-log.md`](b-afternoon-log.md). Try them: 12 `cd backend && .venv/bin/python
 scripts/feature_evidence.py --only fits`; 13 export the motor mount's PDF; 14 ask for "an M3 bolt
 30 mm long" (refused, with the length that fits); 15 widen and narrow the window and watch the
-right-hand tabs, then import a STEP file and pick a screw size; 16 read the README's feature list.
+right-hand tabs, then import a STEP file and pick a screw size; 16 read the README's feature list; 17 narrow the window to a phone and open an assembly and a
+share link.
 The numbers quoted below for the 2026-11-10 features come from
 `docs/evidence/features/results.json`; regenerate it with `cd backend && .venv/bin/python scripts/feature_evidence.py`
 (about 6 minutes; `--only <group>` for one group).

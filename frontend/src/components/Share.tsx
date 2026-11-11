@@ -82,26 +82,26 @@ export default function ShareView({ token }: { token: string }) {
     );
   }
 
-  const btn = "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40";
+  const btn = "flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40 sm:px-2.5";
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0b0d10] text-slate-200" data-testid="share-view">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-white/[0.06] bg-[#0d1014] px-3">
-        <Link href="/" onClick={leave} className="text-[13px] font-semibold tracking-[0.25em] text-slate-100">FORGE</Link>
-        <span className="ml-2 truncate text-[13px] font-medium text-slate-100" data-testid="share-name">{shared?.name ?? "Loading…"}</span>
-        {shared && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">v{shared.version}</span>}
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-[#0d1014] px-3">
+        <Link href="/" onClick={leave} className="shrink-0 text-[13px] font-semibold tracking-[0.12em] text-slate-100 sm:tracking-[0.25em]">FORGE</Link>
+        <span className="ml-1 min-w-0 truncate text-[13px] font-medium text-slate-100 sm:ml-2" data-testid="share-name">{shared?.name ?? "Loading…"}</span>
+        {shared && <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">v{shared.version}</span>}
         <span className="hidden items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10.5px] text-sky-200 ring-1 ring-sky-500/20 sm:flex">
           <Eye size={11} />Shared design · read-only
         </span>
         <div className="flex-1" />
         <button disabled={!build || !!busy} onClick={() => download("step")} className={btn} data-testid="share-step">
-          {busy === "step" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}<span className="hidden md:inline">STEP</span>
+          {busy === "step" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} className="hidden sm:block" />}STEP
         </button>
         <button disabled={!build || !!busy} onClick={() => download("stl")} className={btn} data-testid="share-stl">
-          {busy === "stl" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}<span className="hidden md:inline">STL</span>
+          {busy === "stl" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} className="hidden sm:block" />}STL
         </button>
         <button disabled={!build || !!busy} onClick={openCopy} data-testid="share-copy"
-          className="flex h-8 items-center gap-1.5 rounded-md bg-[#ff6b2c] px-3 text-[12px] font-semibold text-black hover:bg-[#ff7d45] disabled:opacity-40">
-          {busy === "copy" ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}Open a copy in FORGE
+          className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#ff6b2c] px-2 text-[12px] font-semibold text-black hover:bg-[#ff7d45] disabled:opacity-40 sm:px-3">
+          {busy === "copy" ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}<span>Open a copy<span className="hidden sm:inline"> in FORGE</span></span>
         </button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">

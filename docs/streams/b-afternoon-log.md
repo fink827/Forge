@@ -2,8 +2,9 @@
 
 ## Summary (read this first)
 
-**Run:** started 19:22 EST, Task 6 finished 21:12 EST (1 h 50 min of the 4 h 15 min allowed).
-Everything is committed on five new stacked branches on top of `matthew/voice-and-discovery`.
+**Run:** started 19:22 EST, Task 6 finished 21:11 EST (1 h 49 min of the 4 h 15 min allowed).
+Everything is committed on six new stacked branches on top of `matthew/voice-and-discovery`
+(the five tasks, then the optional mobile check).
 **Nothing was pushed or merged.** `git status` is clean.
 
 | Task | State | Branch | Commit(s) |
@@ -13,10 +14,12 @@ Everything is committed on five new stacked branches on top of `matthew/voice-an
 | 3 Sweep the new part types | done | `matthew/robustness` | `4733290` |
 | 4 Three UI rough edges | done | `matthew/ui-fixes` | `b3b7784` |
 | 5 Fold the notes into the docs | done | `matthew/docs-fold` | `c2f197b` |
-| 6 Verify and summarise | done | `matthew/docs-fold` | the commit that adds this summary (`git log -1 matthew/docs-fold`) |
+| 6 Verify and summarise | done | `matthew/docs-fold` | `33cd2f2` |
+| Optional: mobile layout check | done | `matthew/mobile-check` | the commit that adds this line (`git log -1 matthew/mobile-check`) |
 
 **Final test runs (Task 6, on `matthew/docs-fold`, backend restarted first, nothing edited while
-they ran):**
+they ran; the optional branch after it touched only frontend files and was checked with
+`core.spec.ts`, 12 passed, plus `tsc` and `eslint`):**
 - Backend `pytest -q`: **677 passed in 873.67s (0:14:33)**.
 - Browser `npx playwright test`: **30 passed (10.9m)**.
 - `NEXT_DIST_DIR=.next-build npx next build`: compiled, routes `/`, `/_not-found`, `/s/[token]`.
@@ -48,8 +51,10 @@ added to the corpus after small `parse_text` fixes, and clumsy refusal messages 
   when the full-length thread would exceed 52 turns (REVIEW.md decision 11).
 - The 52-turn limit was timed on this M1 only; the hosted demo may need a lower limit or a
   longer `FORGE_CAD_TIMEOUT`.
-- Review and merge the five branches (REVIEW.md rows 12 to 16); push them if you want them on
+- Review and merge the six branches (REVIEW.md rows 12 to 17); push them if you want them on
   GitHub.
+- In the in-app browser's local workspace, an existing "Spur / Helical Gear" project gained a
+  v3 (a motor mount) during the phone check; delete or ignore it.
 - Unchanged from before: real-key Claude eval, hosting, Docker build, LICENSE, video, team info.
 
 ---
@@ -278,7 +283,7 @@ Nothing was removed from `docs/streams/a.md`.
 - Not touched: `docs/ROADMAP.md` says "298 backend + 14 browser tests" for day 0; `main` has
   299 today, and I can't tell what day 0 had.
 
-### Task 6 · Verify and summarise (20:44 to 21:12) · `matthew/docs-fold`
+### Task 6 · Verify and summarise (20:44 to 21:11) · `matthew/docs-fold`
 
 - Backend restarted at 20:44. Full backend suite 20:44:50 to 20:59:25: **677 passed in
   873.67s**. Full browser suite 20:59:35 to 21:10:29: **30 passed (10.9m)**. No failures, so
@@ -291,6 +296,43 @@ Nothing was removed from `docs/streams/a.md`.
   line for branch 14 ("an M3 bolt 30 mm long" → refused with "at most 26 mm").
 - Counts: README, HANDOFF and the checklist already had 677 / 30 from Task 5; the DEVPOST
   draft line updated 596 / 29 → 677 / 30 and the corpus 52 → 104 prompts (83 create, 21 edit).
+
+### Optional · Mobile layout check (21:12 to 21:22) · `matthew/mobile-check`
+
+Chosen over the hinge motion as the smaller, lower-risk of the two. At 390 × 844 in the in-app
+browser I opened the motor mount, the sheet-metal bracket (and its Make tab) and a shared design
+page, took a screenshot of each and measured every element's box. No page scrolls sideways.
+Found and fixed:
+1. **Motor mount: the components list covered most of the model.** On a phone the camera row
+   wraps to two lines and the list (nine parts, fixed at `top-14`) sat on the second line,
+   hiding "Reset" and much of the view. `ViewportHud.tsx`: the list folds to one line
+   ("Components 9 ›", `aria-expanded`), starts folded below 640 px, and sits below the wrapped
+   camera row on phones. Unchanged from 640 px up.
+2. **The Share popover ran off the left edge** (x = −76 px; title, link and "Stop sharing" cut
+   off): it was `absolute right-0` under a button in the middle of the phone toolbar.
+   `Toolbar.tsx`: pinned to the screen edges on phones, as before from 640 px.
+3. **Shared page header:** "Open a copy in FORGE" wrapped to three lines and spilled out of the
+   header; the two download buttons were identical icons with no label on phones. `Share.tsx`:
+   "Open a copy" on phones (full text from 640 px), STEP / STL always labelled (icons from
+   640 px), so the design's name keeps about 58 px. While retaking the desktop screenshot I
+   saw "Open a copy  in FORGE" with a double gap (the hidden part had become its own flex
+   item) and fixed that too.
+- The sheet-metal bracket and its Make tab (flat pattern) fit with nothing to fix.
+- New e2e test in `core.spec.ts` ("phone, 390 × 844"): motor mount with no sideways overflow,
+  the components list folded and opening on a tap, "Reset camera" not covered; the share
+  popover inside the screen; the shared page's buttons inside the screen and on one line, the
+  name readable. **Checked that it fails on the old code**: with the old toolbar (popover at
+  −76 px) and with the old shared header. My first version of the one-line check compared
+  box heights and *passed* on the old header (the button's height is fixed); it now compares
+  `scrollHeight` with `clientHeight`. Also narrowed an over-broad filter that would have
+  ignored the very overlays being checked.
+- `core.spec.ts`: **12 passed**. `tsc` and `eslint`: clean. Retook `31-share-page.png` and looked
+  at its header.
+- Side effects in the in-app browser's local workspace (dev database only): typing "Make a
+  NEMA 17 motor mount assembly" while an existing "Spur / Helical Gear" project was open added
+  a v3 to that project (the existing behaviour of a create request in an open project), and I
+  made a "Sheet-Metal Bracket" project. Its share links were revoked afterwards (the link now
+  says "not shared any more").
 
 ## Needs a human
 

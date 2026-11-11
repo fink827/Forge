@@ -1,8 +1,9 @@
 "use client";
 import {
   Box, Boxes, Eye, EyeOff, Grid3x3, Hand, Layers, MousePointer2, Ruler, Scan, Scissors, ShieldAlert,
-  SquareDashed, Move3d, Pause, Play,
+  SquareDashed, Move3d, Pause, Play, ChevronDown,
 } from "lucide-react";
+import { useState } from "react";
 import clsx from "clsx";
 import { fmtArea, fmtLen, useForge, type CameraPreset } from "@/lib/store";
 
@@ -18,6 +19,8 @@ function IconBtn({ active, onClick, title, children }: { active?: boolean; onCli
 
 export default function ViewportHud() {
   const { build, view, setView, tool, setTool, requestView, selection, units, hidden, toggleHidden, measure, clearMeasure, busy, featureFocus, setFeatureFocus, setRightTab, imp, setImport, project } = useForge();
+  // on a phone the components list would cover most of the model: start it folded there
+  const [compsOpen, setCompsOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
   if (!build) return null;
   const face = selection ? build.components.find((c) => c.name === selection.component)?.mesh.faces[selection.faceId] : null;
   const presets: { id: CameraPreset; label: string }[] = [
@@ -106,9 +109,14 @@ export default function ViewportHud() {
 
       {/* components */}
       {build.components.length > 1 && (
-        <div className="pointer-events-auto absolute right-2 top-14 w-40 rounded-lg sm:right-3 sm:w-44 border border-white/[0.07] bg-[#0f1216]/90 p-1.5 shadow-xl backdrop-blur">
-          <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500"><Boxes size={11} />Components</div>
-          {build.components.map((c) => (
+        <div className="pointer-events-auto absolute right-2 top-[5.5rem] w-40 rounded-lg sm:right-3 sm:top-14 sm:w-44 border border-white/[0.07] bg-[#0f1216]/90 p-1.5 shadow-xl backdrop-blur"
+             data-testid="components-panel">
+          <button onClick={() => setCompsOpen(!compsOpen)} aria-expanded={compsOpen} data-testid="components-toggle"
+            className={clsx("flex w-full items-center gap-1.5 px-1.5 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300", compsOpen ? "pb-1" : "pb-0.5")}>
+            <Boxes size={11} />Components<span className="font-mono normal-case tracking-normal text-slate-600">{build.components.length}</span>
+            <ChevronDown size={12} className={clsx("ml-auto transition-transform", !compsOpen && "-rotate-90")} />
+          </button>
+          {compsOpen && build.components.map((c) => (
             <button key={c.name} onClick={() => toggleHidden(c.name)}
               className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12px] text-slate-300 hover:bg-white/5">
               <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-white/20" style={{ background: c.color }} />

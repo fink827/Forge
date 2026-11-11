@@ -244,3 +244,62 @@ test("voice input: no microphone button where the browser has no speech recognit
   await expect(page.getByTestId("voice-button")).toHaveCount(0);
   await expect(page.getByTestId("prompt-hint").first()).toContainText("Enter to send");
 });
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("phone, 390 × 844: an assembly, the share popover and the shared page fit the screen", async ({ page }) => {
+    test.setTimeout(120_000);
+    /** every element whose box pokes out of the screen sideways, ignoring the 3D view's own labels */
+    const overflow = (p: typeof page) => p.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => {
+      const r = el.getBoundingClientRect();
+      const tag = (e: Element | null) => !!e && e.className.toString().includes("whitespace-nowrap rounded bg-[#0d1117]");
+      // the 3D view's dimension tags follow the model and are clipped by the viewport: not page overflow
+      return r.width > 0 && r.height > 0 && (r.right > innerWidth + 1 || r.left < -1) && !tag(el) && !tag(el.firstElementChild);
+    }).map((el) => `${el.tagName} ${(el.textContent ?? "").trim().slice(0, 30)}`));
+    /** the element under the centre of `sel` is `sel` itself (or inside it): nothing covers it */
+    const reachable = (sel: string) => page.evaluate((s) => {
+      const el = document.querySelector(s)!;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && (hit === el || el.contains(hit));
+    }, sel);
+
+    await page.goto("/");
+    const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+    await prompt.fill("Make a NEMA 17 motor mount assembly");
+    await prompt.press("Enter");
+    await expect(page.getByText("v1", { exact: true })).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await overflow(page)).toEqual([]);
+    // the components list starts folded on a phone, so the model and the camera buttons stay reachable
+    const toggle = page.getByTestId("components-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("button", { name: "Screw 4" })).toHaveCount(0);
+    expect(await reachable('button[title="Reset camera"]')).toBe(true);
+    await toggle.click();
+    await expect(page.getByRole("button", { name: "Screw 4" })).toBeVisible();
+    await toggle.click();
+
+    // the share popover stays on screen
+    await page.getByTestId("share-button").click();
+    const pop = page.getByTestId("share-popover");
+    await expect(pop).toContainText("Read-only link to version 1");
+    const box = (await pop.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    const url = await page.getByTestId("share-link").inputValue();
+
+    // the shared page: one header row, every button on screen, the design's name readable
+    await page.goto(url);
+    await expect(page.getByTestId("share-name")).toHaveText("Motor Mount (assembly)", { timeout: 30_000 });
+    for (const id of ["share-step", "share-stl", "share-copy"]) {
+      const b = (await page.getByTestId(id).boundingBox())!;
+      expect(b.x + b.width, id).toBeLessThanOrEqual(390);
+      // one line: a wrapped label spills out of the fixed-height button (its box alone doesn't show it)
+      expect(await page.getByTestId(id).evaluate((el) => el.scrollHeight <= el.clientHeight + 1), id).toBe(true);
+    }
+    expect((await page.getByTestId("share-name").boundingBox())!.width).toBeGreaterThan(40);
+    expect(await overflow(page)).toEqual([]);
+  });
+});

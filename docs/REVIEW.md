@@ -1,6 +1,6 @@
 # Review guide for the unmerged branches
 
-Sixteen branches are waiting for review: eleven from the 2026-11-10 day session and five from
+Seventeen branches are waiting for review: eleven from the 2026-11-10 day session and six from
 that evening's hardening run (brief B1, log in [`streams/b-afternoon-log.md`](streams/b-afternoon-log.md)). They are stacked: each starts from the tip of the one
 before, so they can be reviewed and merged one at a time, in this order, and every merge is a
 fast-forward. This file says what to look at in each, in about 30 seconds per feature.
@@ -40,6 +40,7 @@ Merging a later branch brings every earlier one with it. Pushing `main` starts C
 | 14 | `matthew/robustness` | Params of a threaded fastener: M3, length 30 → refused with "at most 26 mm"; set Thread length 26 → builds. `docs/evidence/features/sweep.md` | `pytest tests/test_template_sweep.py tests/test_parser_corpus.py` |
 | 15 | `matthew/ui-fixes` | Right-hand tabs at any desktop width ("Make" whole); STEP import card → Screw → M4; motor mount → Analysis → 8 mate rows | `npx playwright test e2e/core.spec.ts -g "tab labels"` and `e2e/parts.spec.ts` |
 | 16 | `matthew/docs-fold` | README feature list and templates, HANDOFF module table, DEPLOY's new section, the re-checked submission checklist | (docs only) |
+| 17 | `matthew/mobile-check` | Narrow the window to a phone (390 px): open the motor mount (components list folded), Share (popover on screen), open the link (one-line header) | `npx playwright test e2e/core.spec.ts -g "390"` |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
 `cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run

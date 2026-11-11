@@ -132,7 +132,7 @@ export default function Toolbar() {
           <Link2 size={13} /><span className="hidden md:inline">Share</span>
         </button>
         {share.open && (
-          <div className="absolute right-0 top-10 z-50 w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-white/10 bg-[#12161b] p-3 text-[12px] shadow-2xl" data-testid="share-popover">
+          <div className="fixed inset-x-2 top-14 z-50 rounded-xl border border-white/10 bg-[#12161b] p-3 text-[12px] shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[22rem]" data-testid="share-popover">
             {share.error ? <div className="text-red-300">{share.error}</div> : (
               <>
                 <div className="font-medium text-slate-100">Read-only link to version {share.version}</div>

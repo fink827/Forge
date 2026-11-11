@@ -13,17 +13,19 @@ export interface ImportState {
   /** the file, kept so the plate can be re-designed with another pattern or thickness */
   file: { name: string; data_b64: string } | null;
   pattern: number; thickness: number;
+  /** the screw size the user chose ("m4"), or "" for the one inferred from the holes */
+  screw: string;
   /** the imported part drawn as a ghost behind this project's plate */
   reference: { projectId: string; name: string; mesh: StepImportResult["reference"] } | null;
   showReference: boolean;
 }
-export const IMPORT0: ImportState = { busy: false, error: null, result: null, file: null, pattern: 0, thickness: 5,
+export const IMPORT0: ImportState = { busy: false, error: null, result: null, file: null, pattern: 0, thickness: 5, screw: "",
                                       reference: null, showReference: true };
 
 export interface PartsSlice {
   imp: ImportState;
   setImport: (p: Partial<ImportState>) => void;
-  /** read a STEP file and recognise it; without a file, re-design with the current pattern and thickness */
+  /** read a STEP file and recognise it; without a file, re-design with the current pattern, thickness and screw */
   importStep: (file?: File) => Promise<void>;
   /** create a project from the designed plate and keep the part as its reference */
   buildAdapter: () => Promise<void>;
@@ -49,9 +51,10 @@ export const createPartsSlice: StateCreator<ForgeState, [], [], PartsSlice> = (s
       }
       if (!f) return;
       const first = !!file;
-      set({ imp: { ...prev, busy: true, error: null, file: f, ...(first ? { result: null, pattern: 0 } : {}) } });
+      set({ imp: { ...prev, busy: true, error: null, file: f, ...(first ? { result: null, pattern: 0, screw: "" } : {}) } });
+      const { pattern, thickness, screw } = get().imp;
       const result = await api.importStep({ filename: f.name, data_b64: f.data_b64,
-                                            ...(first ? {} : { pattern: get().imp.pattern, thickness: get().imp.thickness }) });
+                                            ...(first ? {} : { pattern, thickness, ...(screw ? { screw } : {}) }) });
       set({ imp: { ...get().imp, busy: false, result, thickness: result.adapter?.plate.thickness ?? get().imp.thickness } });
     } catch (e) {
       set({ imp: { ...get().imp, busy: false, error: errOf(e).message, ...(file ? { result: null } : {}) } });

@@ -16,6 +16,9 @@ import { TemplateIcon } from "./TemplateIcon";
 import { FeaLegend } from "./Simulate";
 import { GenLegend, StructuralTab } from "./Generative";
 
+/** Screw sizes the STEP-import API takes (ISO 273 clearance holes). */
+const SCREWS = ["m2", "m2.5", "m3", "m4", "m5", "m6", "m8", "m10", "m12"];
+
 /** Import someone else's part as STEP: FORGE lists the holes it found and designs a plate that
  *  bolts onto the chosen bolt pattern, checked against the imported solid. */
 function StepImportCard() {
@@ -67,6 +70,14 @@ function StepImportCard() {
                   : <>The plate does not fit: {a.checks.overlap_mm3.toFixed(2)} mm³ of overlap, largest hole offset {a.checks.worst_axis_offset_mm.toFixed(4)} mm.</>}
               </div>
               <div className="mt-2 flex items-center gap-2">
+                <label className="text-[11px] text-slate-500">Screw
+                  <select value={imp.screw} disabled={imp.busy} aria-label="Screw size" data-testid="step-screw"
+                    onChange={(e) => { setImport({ screw: e.target.value }); importStep(); }}
+                    className="ml-1.5 rounded-md bg-white/[0.04] px-1 py-1 font-mono text-[12px] text-slate-100 ring-1 ring-white/10">
+                    <option value="">as detected</option>
+                    {SCREWS.map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}
+                  </select>
+                </label>
                 <label className="text-[11px] text-slate-500">Plate thickness (mm)
                   <input type="number" min={1} max={50} step={0.5} value={imp.thickness} disabled={imp.busy} aria-label="Plate thickness"
                     onChange={(e) => setImport({ thickness: Number(e.target.value) })} onBlur={() => imp.thickness !== a.plate.thickness && importStep()}
@@ -262,12 +273,13 @@ export default function Workspace() {
             )}
           </main>
           <aside className="flex h-[52vh] w-full shrink-0 flex-col border-t border-white/[0.06] bg-[#0d1014] md:h-auto md:w-[340px] md:border-l md:border-t-0 xl:w-[392px]">
-            <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-white/[0.06] px-1.5">
+            {/* six labels must fit the 340/392 px panel: tight padding, buttons sized to their label, and no icons in the 340 px panel (768 to 1279 px wide) */}
+            <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-white/[0.06] px-1">
               {TABS.map((t) => (
                 <button key={t.id} onClick={() => s.setRightTab(t.id)} aria-label={t.label} title={t.label}
-                  className={clsx("flex h-7 flex-1 items-center justify-center gap-1 rounded-md px-1 text-[11.5px] font-medium transition",
+                  className={clsx("flex h-7 flex-auto items-center justify-center gap-[3px] whitespace-nowrap rounded-md px-0.5 text-[11px] font-medium transition",
                     s.rightTab === t.id ? "bg-white/[0.08] text-slate-100" : "text-slate-500 hover:text-slate-300")}>
-                  <t.icon size={13} /><span className="hidden min-[400px]:inline">{t.label}</span>
+                  <t.icon size={12} className="shrink-0 md:max-xl:hidden" /><span className="hidden min-[400px]:inline">{t.label}</span>
                 </button>
               ))}
             </div>

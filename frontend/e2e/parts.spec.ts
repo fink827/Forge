@@ -81,8 +81,11 @@ test("assembly: motor mount from plain language, measured mates, exploded view, 
   await page.getByRole("button", { name: "Analysis" }).click();
   await expect(page.getByTestId("assembly-interference")).toContainText("No two parts overlap: 36 pairs");
   const mates = page.getByTestId("assembly-mates").locator("tbody tr");
-  await expect(mates).toHaveCount(17);
-  await expect(page.getByTestId("assembly-mates").getByText("✓")).toHaveCount(17);
+  // 17 mates in 8 rows: the four screws' three mates each hold with the same measurement, so they share rows
+  await expect(mates).toHaveCount(8);
+  await expect(page.getByTestId("assembly-mates").getByText("✓")).toHaveCount(8);   // every row shows a tick
+  await expect(page.getByTestId("assembly-mates")).toContainText("Screws 1 to 4, each through its clearance hole");
+  await expect(page.getByTestId("assembly-mates")).toContainText("Screws 1 to 4, each in line with its tapped hole");
   await expect(page.getByTestId("assembly-mates")).toContainText("Ø5.000 in Ø5.150: 0.150 mm diametral clearance");
   await expect(page.getByText("4 × ISO 4762 M3×8").first()).toBeVisible();  // the screws FORGE picked
   // exploded view: the slider is there for an assembly and moves
@@ -204,6 +207,13 @@ test("STEP import: a motor's bolt pattern is recognised and a plate is designed 
   await expect(result).toContainText("Found 4 round holes and 1 round boss");
   await expect(result).toContainText("Ø22 boss stands 2 mm out of the mounting face");
   await expect(page.getByTestId("step-checks")).toContainText("Plate 44.6 × 44.6 × 5 mm, measured against the imported solid: no overlap, seated on the face, all 4 holes in line.");
+  // overrule the inferred screw: M4 gives Ø4.5 clearance holes, still measured against the part
+  await page.getByTestId("step-screw").selectOption("m4");
+  await expect(result).toContainText("M4 as requested; the plate gets Ø4.5 clearance holes", { timeout: 60_000 });
+  await expect(page.getByTestId("step-checks")).toContainText("no overlap, seated on the face, all 4 holes in line.");
+  await page.getByTestId("step-screw").selectOption("");
+  await expect(result).toContainText("Ø3.4 clearance holes", { timeout: 60_000 });
+  await expect(page.getByTestId("step-checks")).toContainText("Plate 44.6 × 44.6 × 5 mm");
   await page.getByTestId("step-build").click();
   await expect(page.getByText("v1", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("reference-toggle")).toContainText("Show the imported part (nema17.step)");

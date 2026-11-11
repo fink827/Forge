@@ -52,6 +52,30 @@ test("NL wheel → edit → measurements → verified exports", async ({ page, r
   await expect(page.getByText("Z 15.00 mm")).toBeVisible();
 });
 
+test("the right-hand tab labels are never clipped, from 1100 to 1920 px wide", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Make", exact: true })).toBeVisible();
+  // 1280 px and up: the 392 px panel; 1100: the 340 px panel (768 to 1279 px)
+  for (const width of [1100, 1280, 1440, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const tabs = await page.evaluate(() => {
+      const labels = ["Assistant", "Params", "Features", "Analysis", "FEA", "Make"];
+      const buttons = labels.map((l) => document.querySelector<HTMLButtonElement>(`aside button[aria-label="${l}"]`)!);
+      const panel = buttons[0].closest("aside")!.getBoundingClientRect();
+      return buttons.map((b) => {
+        const r = b.getBoundingClientRect();
+        const span = b.querySelector("span")!;
+        return { label: b.getAttribute("aria-label"), text: span.textContent, shown: getComputedStyle(span).display !== "none",
+                 clipped: b.scrollWidth > b.clientWidth || span.scrollWidth > Math.ceil(span.getBoundingClientRect().width),
+                 inside: r.left >= panel.left - 0.5 && r.right <= panel.right + 0.5 };
+      });
+    });
+    for (const t of tabs) {
+      expect(t, `${t.label} at ${width} px`).toEqual({ label: t.label, text: t.label, shown: true, clipped: false, inside: true });
+    }
+  }
+});
+
 test("invalid parameter edit is rejected and reverted", async ({ page }) => {
   await page.goto("/");
   await page.getByText("Spur / Helical Gear", { exact: true }).click();

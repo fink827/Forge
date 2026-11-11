@@ -128,7 +128,7 @@
   4. The first sweep drew `screw_length` and `thread_length` uniformly, so their "0 =
      automatic" value was almost never tried. They now draw 0 half the time.
 - **Final sweep: 360 sets, 175 refused, 179 ok, 6 flagged, 0 failed (154 s).** Slowest accepted
-  build 35 s with the workers sharing the CPU (a male-female M8 helical standoff at 51.6 turns).
+  build 33 s with the workers sharing the CPU (a male-female M8 helical standoff at 51.6 turns).
 - Clumsy refusal messages tidied (each a one-line change): negative walls ("would be −1.85 mm")
   now say the bore or hole is wider than the knuckle or body; "1 holes … don't" → "1 hole …
   doesn't"; the motor mount's "coupler would start −22.1 mm in front of the plate" → "… 22.1 mm
@@ -150,6 +150,42 @@
 - New tests: `tests/test_template_sweep.py` (12 sets per template for the five non-helical
   templates, helical standoffs filtered out, as its docstring says; regressions with the exact
   failing parameters; the suggested length is accepted; a 52-turn rod builds), about 20 s.
+- Tests run: the eleven touched files (sweep, hinge, standoff, sheet metal, assembly, snap-fit,
+  parser corpus, fine/inch threads, custom ops, feature evidence, ai): **360 passed** in 256 s.
+  `test_threads_helical.py` + `test_threads_fine_inch.py` + `test_standoff.py` +
+  `test_custom_ops.py` with the first (60-turn) limit: 119 passed.
+- Commit `4733290`.
+
+### Task 4 · Three UI rough edges (20:31 to 20:50) · `matthew/ui-fixes`
+
+1. **Tab row.** Measured first: at 1600 px the six tabs needed 410 px in a 391 px row, so
+   "Make" ended 13 px past the panel. Now the buttons size to their label (`flex-auto`, no
+   shrinking below it), with tighter padding (2 px), a 3 px icon gap, 11 px text and 12 px
+   icons. At 768 to 1279 px the panel is 340 px and still overflowed by about 17 px, so the
+   icons are hidden in that range only (`md:max-xl:hidden`); phones keep icons (their labels
+   are hidden below 400 px) and 1280 px and up keep both. New e2e test in `core.spec.ts`
+   checks every tab at 1100, 1280, 1440, 1600 and 1920 px: label text shown in full, not
+   clipped (`scrollWidth <= clientWidth`), inside the panel. **I ran it against the old code
+   too: it fails there** (first at 1100 px), and passes with the fix.
+2. **STEP import screw size.** A "Screw: as detected / M2 … M12" select on the card
+   (`Workspace.tsx`), stored as `imp.screw` and passed as `screw` by `importStep`
+   (`lib/store/parts.ts`); a new file resets it to "as detected". The STEP-import e2e test now
+   chooses M4 ("M4 as requested; the plate gets Ø4.5 clearance holes", still measured clean),
+   goes back to "as detected" (Ø3.4) and builds the plate as before.
+3. **Mates table.** `groupMates` in `Panels.tsx`: mates whose titles differ only in one
+   number and that all hold with the same measured text share a row ("Screws 1 to 4, each
+   through its clearance hole"; non-consecutive numbers read "1, 2 and 4"). A mate that does
+   not hold is never grouped. The motor mount's 17 mates show as 8 rows. Checked the rule on a
+   list with a failing "Screw 3" (node, outside the app): it stays on its own row and the
+   other three group. The assembly e2e test expects 8 rows and 8 ticks.
+- `npx tsc --noEmit` and `npx eslint src e2e shots`: clean after each change.
+- e2e: `core.spec.ts` **11 passed**; `parts.spec.ts` **10 passed**.
+- Screenshots retaken with `shots/assembly.spec.ts` and `shots/step-import.spec.ts`
+  (23, 24, 25, 29, 30) and looked at: 23 shows all six tab labels ("Make" whole) and the
+  8-row mates table; 24 the exploded view with the same table; 25 the four red 24.41 mm³
+  overlaps with every mate still holding; 29 the new "Screw: as detected" select beside the
+  thickness; 30 the plate on the ghosted motor. The other screenshots also show the tab row
+  but were not retaken (their tab icons and text are 0.5 px smaller now; nothing else changed).
 
 ## Needs a human
 

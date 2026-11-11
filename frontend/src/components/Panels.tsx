@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { api } from "@/lib/api";
 import { fmtArea, fmtLen, fmtVol, useForge } from "@/lib/store";
-import type { Check, FitResult, FlatPattern, Views } from "@/lib/types";
+import type { AssemblyMate, Check, FitResult, FlatPattern, Views } from "@/lib/types";
 
 const KIND: Record<Check["kind"], { label: string; cls: string; tip: string }> = {
   geometric: { label: "Measured", cls: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25", tip: "Computed from the actual B-rep / mesh geometry" },
@@ -17,6 +17,33 @@ const STATUS = {
   fail: { icon: XCircle, cls: "text-red-400" },
   info: { icon: Info, cls: "text-sky-400" },
 };
+
+/** Mates that differ only in one number ("Screw 1 …" to "Screw 4 …"), all holding with the same
+ *  measured text, share one row: "Screws 1 to 4, each …". A mate that does not hold always keeps
+ *  its own row, so a failure is never folded into a group. */
+function groupMates(mates: AssemblyMate[]): { title: string; detail: string; ok: boolean; count: number }[] {
+  const rows: { title: string; detail: string; ok: boolean; nums: number[]; head: string; tail: string }[] = [];
+  const byKey = new Map<string, number>();
+  for (const m of mates) {
+    const hit = m.ok ? /^(\D*?)(\d+)(\D.*)?$/.exec(m.title) : null;
+    const key = hit ? `${hit[1]}#${hit[3] ?? ""}|${m.detail}` : null;
+    const at = key !== null ? byKey.get(key) : undefined;
+    if (hit && at !== undefined) {
+      rows[at].nums.push(Number(hit[2]));
+      continue;
+    }
+    if (key !== null) byKey.set(key, rows.length);
+    rows.push({ title: m.title, detail: m.detail ?? "", ok: m.ok, nums: hit ? [Number(hit[2])] : [], head: hit?.[1] ?? "", tail: hit?.[3] ?? "" });
+  }
+  return rows.map((r) => {
+    if (r.nums.length < 2) return { title: r.title, detail: r.detail, ok: r.ok, count: 1 };
+    const n = [...r.nums].sort((a, b) => a - b);
+    const run = n.every((v, i) => i === 0 || v === n[i - 1] + 1);
+    const list = run ? `${n[0]} to ${n[n.length - 1]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+    const noun = r.head.trim();
+    return { title: `${noun.endsWith("s") ? noun : noun + "s"} ${list}, each${r.tail}`, detail: r.detail, ok: r.ok, count: n.length };
+  });
+}
 
 function Kind({ k }: { k: Check["kind"] }) {
   const d = KIND[k];
@@ -180,8 +207,8 @@ export function AnalysisPanel() {
             <table className="mt-2 w-full text-[11px]" data-testid="assembly-mates">
               <thead><tr className="text-left text-slate-500"><th className="font-normal">Mate</th><th className="font-normal">Measured</th></tr></thead>
               <tbody>
-                {build.assembly.mates.map((m, i) => (
-                  <tr key={i} className="border-t border-white/5 align-top">
+                {groupMates(build.assembly.mates).map((m, i) => (
+                  <tr key={i} className="border-t border-white/5 align-top" title={m.count > 1 ? `${m.count} mates, each measured on its own` : undefined}>
                     <td className="py-1 pr-2 text-slate-300"><span className={m.ok ? "text-emerald-400" : "text-red-400"}>{m.ok ? "✓" : "✗"}</span> {m.title}</td>
                     <td className="py-1 text-slate-400">{m.detail}</td>
                   </tr>

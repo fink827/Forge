@@ -366,7 +366,7 @@ Deterministic engineering code, not AI.
 
 Validation: `backend/tests/test_assembly.py` (20 tests) and one browser test. The overlap check adds
 0.06 s to a motor-mount build (0.55 s in all), 0.25 s to a spur gear pair (2.1 s) and 0.5 s to a
-helical one with a 20° helix (6.1 s) on an Apple M1 (one run, wall-clock). Screenshots: `docs/screenshots/23-assembly-mates.png`,
+helical one with a 20° helix (6.0 s) on an Apple M1 (one run, wall-clock). Screenshots: `docs/screenshots/23-assembly-mates.png`,
 `24-assembly-exploded.png`, `25-assembly-clash.png`.
 
 Limits: one assembly template; mates are declared by the template, not created by the user;
@@ -422,7 +422,7 @@ the envelope, on the part. `run_fea` takes `setup["cases"]` (up to 8, any faces 
 API); without `cases` its result is unchanged.
 
 - The stiffness matrix and its multigrid preconditioner are built once: two cases on the bracket
-  take 6.5 s of solving against 3.8 s for one (one run, wall-clock).
+  take 6.5 s of solving against 3.9 s for one (one run, wall-clock).
 - Validation (`test_fea_depth.py`): each case equals its own single-case run to 1e-6; halving a
   load halves its stress exactly; both loads applied at once displace every surface point by
   the sum of the two cases (to 1e-4); the envelope field is the per-point maximum; the envelope

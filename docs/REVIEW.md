@@ -74,6 +74,7 @@ Each of these is a choice a session made so the work could continue. Change any 
 11. **A long bolt without a thread length is refused**, with the longest thread that fits,
     instead of getting an ISO 4014 thread length (b = 2d + 6) automatically. The automatic
     length would be friendlier but changes what every unspecified bolt looks like.
+    Matthew decided on 2026-11-10 to keep refusing.
 12. **The sweep counts a hand-set motor-mount screw length that runs into the motor as
     "flagged", not failed**: it is the documented clash demo, and the app reports it.
 

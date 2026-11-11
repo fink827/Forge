@@ -47,8 +47,9 @@ Final sweep: 360 sets, 175 refused, 179 ok, 6 flagged, **0 failed**. Plus: 52 pa
 added to the corpus after small `parse_text` fixes, and clumsy refusal messages reworded.
 
 **Needs a human** (details at the end of this log):
-- Decide whether bolts should get an ISO 4014 thread length by default instead of being refused
-  when the full-length thread would exceed 52 turns (REVIEW.md decision 11).
+- ~~Decide whether bolts should get an ISO 4014 thread length by default instead of being refused
+  when the full-length thread would exceed 52 turns (REVIEW.md decision 11).~~ Decided by
+  Matthew on 2026-11-10: keep refusing.
 - The 52-turn limit was timed on this M1 only; the hosted demo may need a lower limit or a
   longer `FORGE_CAD_TIMEOUT`.
 - Review and merge the six branches (REVIEW.md rows 12 to 17); push them if you want them on
@@ -341,7 +342,7 @@ Found and fixed:
   message says to set a thread length of at most 65 mm or 26 mm. A friendlier behaviour would
   be a default thread length from ISO 4014 (b = 2d + 6 for L ≤ 125 mm), which makes a real
   bolt shank plain under the head. That changes what an unspecified bolt looks like, so it is
-  your call; I didn't do it.
+  your call; I didn't do it. **Decided by Matthew on 2026-11-10: keep refusing.**
 - The 52-turn limit was timed on this M1. A slower host (or the hosted demo) may need a lower
   limit or a longer `FORGE_CAD_TIMEOUT`.
 

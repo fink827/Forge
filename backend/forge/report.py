@@ -307,6 +307,106 @@ def pdf_report(build: dict, views: dict, project_name: str = "", version: int | 
         c.line(M, y - 3, W - M, y - 3)
         y -= 11
     y -= 10
+
+    def new_page_if(space: float, title: str) -> None:
+        nonlocal y
+        if y < space:
+            c.showPage()
+            header(title)
+            y = H - M - 28
+
+    def heading(text: str) -> None:
+        nonlocal y
+        c.setFont("Helvetica-Bold", 10)
+        c.setFillColor(INK)
+        c.drawString(M, y, text)
+        y -= 13
+
+    def lines(text: str, size: float = 8, color=INK, step: float = 11) -> None:
+        nonlocal y
+        c.setFont("Helvetica", size)
+        c.setFillColor(color)
+        for part in simpleSplit(text, "Helvetica", size, W - 2 * M):
+            c.drawString(M, y, part)
+            y -= step
+
+    asm = build.get("assembly")
+    if asm:
+        new_page_if(150, "Assembly")
+        heading("Assembly — overlaps and mates, measured on the built solids")
+        clashes = asm.get("clashes", [])
+        if clashes:
+            lines(f"{len(clashes)} overlap{'s' if len(clashes) != 1 else ''} between parts ({asm['pairs_checked']} pairs checked): "
+                  + "; ".join(f"{k['a']} and {k['b']} {k['volume_mm3']:.2f} mm³" for k in clashes) + ".")
+        else:
+            lines(f"No two parts overlap ({asm['pairs_checked']} pairs checked).")
+        if asm.get("unverified"):
+            lines("Could not be checked (kernel boolean failed its sanity test): "
+                  + "; ".join(f"{k['a']} and {k['b']}" for k in asm["unverified"]) + ".", 7.5, MUTED)
+        mates = asm.get("mates", [])
+        if mates:
+            y -= 2
+            c.setFont("Helvetica-Bold", 7.5)
+            c.setFillColor(INK)
+            c.drawString(M, y, "MATE")
+            c.drawString(M + 230, y, "MEASURED")
+            c.drawRightString(W - M, y, "HOLDS")
+            y -= 10
+            for mt in mates[:20]:
+                new_page_if(60, "Assembly (cont.)")
+                c.setFont("Helvetica", 7.5)
+                c.setFillColor(INK)
+                c.drawString(M, y, str(mt["title"])[:58])
+                c.setFillColor(MUTED)
+                detail, room = str(mt.get("detail") or ""), W - 2 * M - 230 - 24
+                if c.stringWidth(detail, "Helvetica", 7.5) > room:
+                    c.setFont("Helvetica", 6.5)          # shrink a long measurement before cutting it
+                    while detail and c.stringWidth(detail + "…", "Helvetica", 6.5) > room:
+                        detail = detail[:-1]
+                    detail = detail + "…" if detail != str(mt.get("detail") or "") else detail
+                c.drawString(M + 230, y, detail)
+                c.setFillColor(STATUS["pass"] if mt["ok"] else STATUS["fail"])
+                c.drawRightString(W - M, y, "yes" if mt["ok"] else "NO")
+                c.setStrokeColor(LINE)
+                c.line(M, y - 3, W - M, y - 3)
+                y -= 11
+            if len(mates) > 20:
+                rest = mates[20:]
+                bad = sum(1 for mt in rest if not mt["ok"])
+                lines(f"… and {len(rest)} more mates ({'all hold' if not bad else f'{bad} do not hold'}).", 7.5, MUTED)
+        y -= 8
+
+    flat = build.get("flat_pattern")
+    if flat:
+        new_page_if(260, "Flat pattern")
+        heading("Flat pattern — the blank before bending")
+        L, Wd = flat["length"], flat["width"]
+        lines(f"Blank {L:.2f} × {Wd:.2f} mm, {flat['thickness']:g} mm thick; bend line at {flat['bend_x']:.2f} mm from the "
+              f"base flange's free end; bend {flat['angle_deg']:g}°, inside radius {flat['inside_radius']:g} mm, K-factor "
+              f"{flat['k_factor']:g}.")
+        lines(f"Bend allowance {flat['bend_allowance']:.3f} mm, bend deduction {flat['bend_deduction']:.3f} mm, outside "
+              f"setback {flat['outside_setback']:.3f} mm; {len(flat['holes'])} holes Ø{flat['hole_diameter']:g}; cut length "
+              f"{flat['cut_length']:.1f} mm. Bend-allowance formulas; the K-factor depends on the shop's tooling.", 7.5, MUTED)
+        # to scale: the largest of 1:1, 1:2, 1:5, 1:10 … that fits the box
+        box_w, box_h = W - 2 * M, 80 * mm
+        scale = next((f for f in (1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01) if L * f * mm <= box_w and Wd * f * mm <= box_h - 14), 0.01)
+        k = scale * mm
+        x0, y0 = M + (box_w - L * k) / 2, y - 10 - Wd * k
+        c.setStrokeColor(INK)
+        c.setLineWidth(0.8)
+        c.rect(x0, y0, L * k, Wd * k, stroke=1, fill=0)
+        for hx, hy in flat["holes"]:
+            c.circle(x0 + hx * k, y0 + (hy + Wd / 2) * k, flat["hole_diameter"] / 2 * k, stroke=1, fill=0)
+        c.setStrokeColor(ACCENT)
+        c.setDash(4, 2)
+        c.line(x0 + flat["bend_x"] * k, y0 - 3, x0 + flat["bend_x"] * k, y0 + Wd * k + 3)
+        c.setDash()
+        c.setLineWidth(1)
+        c.setFont("Helvetica", 7)
+        c.setFillColor(MUTED)
+        c.drawString(x0, y0 - 11, f"Scale 1:{round(1 / scale):d} (on A4). Black: cut; orange dashed: bend line.")
+        y = y0 - 24
+
     if fea:
         if y < 150:
             c.showPage()
@@ -331,6 +431,25 @@ def pdf_report(build: dict, views: dict, project_name: str = "", version: int | 
             for part in simpleSplit(line, "Helvetica", 8, W - 2 * M):
                 c.drawString(M, y, part)
                 y -= 11
+        if fea.get("cases"):
+            y -= 2
+            c.setFont("Helvetica-Bold", 7.5)
+            cols = ((M, "LOAD CASE"), (M + 200, "SAFETY FACTOR"), (M + 290, "P99 STRESS"), (M + 380, "MAX DEFLECTION"))
+            for x, label in cols:
+                c.drawString(x, y, label)
+            y -= 10
+            c.setFont("Helvetica", 7.5)
+            env_sf = fea.get("envelope_safety_factor_p99")
+            for row in [*fea["cases"], *([{"name": "Envelope (worst of all cases)", "safety_factor_p99": env_sf}] if env_sf is not None else [])]:
+                c.drawString(M, y, str(row["name"])[:48])
+                c.drawString(M + 200, y, f"{row['safety_factor_p99']:.2f}")
+                if "p99_von_mises_mpa" in row:
+                    c.drawString(M + 290, y, f"{row['p99_von_mises_mpa']:.3g} MPa")
+                    c.drawString(M + 380, y, f"{row['max_displacement_mm']:.3g} mm")
+                c.setStrokeColor(LINE)
+                c.line(M, y - 3, W - M, y - 3)
+                y -= 11
+            y -= 2
         c.setFillColor(MUTED)
         c.setFont("Helvetica", 7)
         for n in fea.get("notes", []):

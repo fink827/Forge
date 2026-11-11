@@ -145,5 +145,9 @@ async def fea(req: FeaRequest, owner: str = Depends(client_id)):
                 "gravity_g": res["results"].get("gravity_g", 0),
                 "setup": (req.description or f"{len(req.fixtures)} fixed face(s), load on "
                                              f"{sum(len(ld.faces) for ld in _governing_loads(req, res))} face(s)")
-                         + (f" Governing case of {len(req.cases)}: {res['results'].get('case')}." if req.cases else "")})
+                         + (f" Governing case of {len(req.cases)}: {res['results'].get('case')}." if req.cases else ""),
+                **({"cases": [{"name": c["name"], "safety_factor_p99": c["results"]["safety_factor_p99"],
+                               "p99_von_mises_mpa": c["results"]["p99_von_mises_mpa"],
+                               "max_displacement_mm": c["results"]["max_displacement_mm"]} for c in res["cases"]],
+                    "envelope_safety_factor_p99": res["envelope"]["safety_factor_p99"]} if req.cases else {})})
     return res

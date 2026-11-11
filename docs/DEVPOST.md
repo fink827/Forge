@@ -156,7 +156,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   bottoms out. An exploded view and a bill of materials come with it.
 - <!-- draft from 2026-11-10 session; verify numbers -->
   **Vibration and load cases.** The same finite-element model gives natural frequencies and
-  animated mode shapes (within 0.4 % of beam theory on a test beam), and several load cases
+  animated mode shapes (within 0.9 % of beam theory on a test beam), and several load cases
   analysed on one mesh with the governing case and a stress envelope.
 - <!-- draft from 2026-11-10 session; verify numbers -->
   **Parts for real workshops.** A bent sheet-metal bracket with its flat pattern from the
@@ -207,7 +207,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **Tests:** 596 backend tests and 29 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
-  positive controls, feature → face attribution for every template, a 54-prompt offline-parser
+  positive controls, feature → face attribution for every template, a 52-prompt (31 create, 21 edit) offline-parser
   corpus and the LLM repair loop.
 
 ## Challenges we ran into

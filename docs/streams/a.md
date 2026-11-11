@@ -24,6 +24,9 @@ is always a fast-forward. All eleven were pushed to GitHub on 2026-11-10.
 | 11 | `matthew/voice-and-discovery` | item 14 | Voice input, more start-screen examples, review guide, user-testing protocol, video outline |
 
 To review one step: `git log --oneline <previous>..<branch>` and `git diff --stat <previous>..<branch>`.
+The numbers quoted below for the 2026-11-10 features come from
+`docs/evidence/features/results.json`; regenerate it with `cd backend && .venv/bin/python scripts/feature_evidence.py`
+(about 6 minutes; `--only <group>` for one group).
 Each section below says what was built, how it was checked, and its limits.
 
 ## Shipped
@@ -182,7 +185,7 @@ parsing code, not AI, and it still says so in every refusal.
   keywords, parameters, options and descriptions, plus a short list of everyday words.
 - Regression tests (`backend/tests/test_parser_corpus.py`): the alligator prompt and three
   others of the same shape are refused; "make a gator bracket" builds and reports; every
-  template's example prompt reports nothing ignored; across the 50-odd prompts of the create
+  template's example prompt reports nothing ignored; across the 31 prompts of the create
   corpus exactly two report a word ("shelf", and "arduino, uno"), both true. One browser test.
 - The exact wording of the original alligator prompt wasn't recorded; the test uses
   "Create a lifelike alligator statue with segmented plates along its back and a long tail".
@@ -362,8 +365,8 @@ Deterministic engineering code, not AI.
   they touch surface to surface, an exact test there takes seconds and reports only noise).
 
 Validation: `backend/tests/test_assembly.py` (20 tests) and one browser test. The overlap check adds
-0.1 s to a motor-mount build (0.9 s in all), 0.25 s to a spur gear pair (2.5 s) and 0.5 s to a
-helical one (6.7 s) on an Apple M1. Screenshots: `docs/screenshots/23-assembly-mates.png`,
+0.06 s to a motor-mount build (0.55 s in all), 0.25 s to a spur gear pair (2.1 s) and 0.5 s to a
+helical one with a 20° helix (6.1 s) on an Apple M1 (one run, wall-clock). Screenshots: `docs/screenshots/23-assembly-mates.png`,
 `24-assembly-exploded.png`, `25-assembly-clash.png`.
 
 Limits: one assembly template; mates are declared by the template, not created by the user;
@@ -390,25 +393,26 @@ mode is animated on the part. `fea.modal(spec, setup)`, `POST /api/fea/modal`.
 
   | Case | FORGE | Theory | Error |
   |---|---|---|---|
-  | Clamped–free, 1st bending (thin direction) | 75.61 Hz | 75.39 Hz | +0.30 % |
-  | Clamped–free, 1st bending (wide direction) | 113.20 Hz | 113.08 Hz | +0.11 % |
-  | Clamped–free, 2nd bending (thin direction) | 471.35 Hz | 472.45 Hz | −0.23 % |
-  | Free–free, 1st bending (thin direction) | 477.8 Hz | 479.71 Hz | −0.40 % |
-  | Free–free, 1st bending (wide direction) | 713.1 Hz | 719.57 Hz | −0.90 % |
+  | Clamped–free, 1st bending (thin direction) | 75.66 Hz | 75.39 Hz | +0.36 % |
+  | Clamped–free, 1st bending (wide direction) | 113.26 Hz | 113.08 Hz | +0.15 % |
+  | Clamped–free, 2nd bending (thin direction) | 471.90 Hz | 472.45 Hz | −0.12 % |
+  | Free–free, 1st bending (thin direction) | 477.9 Hz | 479.71 Hz | −0.38 % |
+  | Free–free, 1st bending (wide direction) | 713.2 Hz | 719.57 Hz | −0.89 % |
 
-  Effective modal mass of the cantilever's first and second bending modes: 61.2 % and 18.9 % of
+  Effective modal mass of the cantilever's first and second bending modes: 61.2 % and 18.8 % of
   the beam's mass (closed form: 61.3 % and 18.8 %). The free–free modes carry no net momentum
   (effective mass below 1e-8). The frequency ratio between aluminium and PLA follows
   √(E/ρ) within 0.5 %. The done-criterion was 2 % of beam theory.
 - Mesh: the frequency analysis uses its own, coarser mesh levels, because the eigen-solve needs
   a sparse factorisation whose cost grows roughly with the square of the mesh size. An
-  AMG-preconditioned iterative eigen-solve was measured at 40–120 s where this takes 1–13 s.
+  AMG-preconditioned iterative eigen-solve was measured at 40–120 s where this takes 1–13 s
+  (not regenerated: the iterative solver is not in the code any more).
   The price, measured on the default bracket: the normal level reads 2 % above the fine level
   and 3 % above the static analysis's fine mesh (447 Hz against 438 Hz and 433 Hz). On the
-  slender beam all three levels are within 0.4 % of theory.
-- Run times at the normal level on an Apple M1 (mesh + solve): bracket 4 s, mounting plate 1 s,
-  bearing housing 1.5 s, enclosure 9 s, wheel 2.5 s, timing pulley 19 s, shaft coupler 11.5 s,
-  spur gear 40 s (60,780 unknowns; the limit is 75,000).
+  slender beam all three levels are within 0.5 % of theory (+0.34 % to +0.42 %).
+- Run times at the normal level on an Apple M1 (mesh + solve, one run, wall-clock): bracket 3 s,
+  mounting plate 1 s, bearing housing 1 s, enclosure 6 s, wheel 2 s, timing pulley 13 s, shaft
+  coupler 7.5 s, spur gear 25 s (60,780 unknowns; the limit is 75,000).
 
 **Load cases with an envelope** (FEA → Analyse → Stress and deflection → *Add a load case*).
 Up to three more loads on the same faces, each analysed on its own on the same mesh and
@@ -418,7 +422,7 @@ the envelope, on the part. `run_fea` takes `setup["cases"]` (up to 8, any faces 
 API); without `cases` its result is unchanged.
 
 - The stiffness matrix and its multigrid preconditioner are built once: two cases on the bracket
-  take 7.1 s of solving against 4.1 s for one.
+  take 6.5 s of solving against 3.8 s for one (one run, wall-clock).
 - Validation (`test_fea_depth.py`): each case equals its own single-case run to 1e-6; halving a
   load halves its stress exactly; both loads applied at once displace every surface point by
   the sum of the two cases (to 1e-4); the envelope field is the per-point maximum; the envelope

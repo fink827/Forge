@@ -350,7 +350,7 @@ The suite covers:
   screws, measures every mate on the built solids, intersects every pair of parts to find
   overlaps (and draws them in red), and shows an exploded view.
 - **Vibration and load cases** (FEA tab): natural frequencies and animated mode shapes, within
-  0.4 % of beam theory on a test beam; several load cases analysed on one mesh with the
+  0.9 % of beam theory on a test beam; several load cases analysed on one mesh with the
   governing case and a stress envelope.
 - **Sliding supports and pins** (FEA tab): a face can rest on a frictionless surface, a bore on a
   pin; supports that leave the part free to move are refused and the free motion is named.

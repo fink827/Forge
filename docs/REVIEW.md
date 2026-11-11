@@ -47,7 +47,8 @@ Each of these is a choice a session made so the work could continue. Change any 
    the load doesn't need can be dropped and reported; plates and pulleys are refused at coarse
    resolution with a 60 % target.
 2. **Vibration analysis** uses its own, coarser mesh to stay interactive. On the default
-   bracket its frequencies read about 3 % above the fine-mesh value. The alternative is a
+   bracket its first frequency reads about 3 % above the static analysis's fine mesh (447 Hz
+   against 433 Hz). The alternative is a
    finer mesh and 20 to 90 second runs.
 3. **Assemblies:** the motor is a mounting envelope with no mass, left out of the totals. The
    overlap check now also runs on gear pairs (+0.25 s per build) and enclosures.

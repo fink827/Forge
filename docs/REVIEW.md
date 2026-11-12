@@ -46,6 +46,7 @@ started by hand and has not been run on GitHub.
 | 17 | `matthew/mobile-check` | Narrow the window to a phone (390 px): open the motor mount (components list folded), Share (popover on screen), open the link (one-line header) | `npx playwright test e2e/core.spec.ts -g "390"` |
 | 18 | `matthew/ci-apt` | GitHub → Actions: the run for 111c2bd gets past "System libraries" and "OpenCascade imports" | (CI only) |
 | 19 | `matthew/sweep-older` | Params of a spur gear: bore 60 → "use a bore of at most Ø27.7 mm", type 27.7 → builds. A belt drive with 138:280 GT2 teeth, 44.5 mm belt, 380 mm centres: builds in about 15 s (was 55 s, over the timeout). `docs/evidence/features/sweep-older.md` | `pytest tests/test_template_sweep.py` |
+| 20 | `matthew/sweep-near` | `cd backend && .venv/bin/python scripts/sweep_templates.py --older --near --n 30 --seed 20261111` (about 2 minutes): 150 of 330 sets build, 0 failures; `docs/evidence/features/sweep-near.md` | `pytest tests/test_template_sweep.py -k near` |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
 `cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run

@@ -30,6 +30,17 @@ def test_random_parameter_sets_build_or_are_refused_clearly(tid):
     assert any(r["status"] in ("ok", "flagged") for r in res)       # the sweep does reach the build
 
 
+@pytest.mark.parametrize("tid", ["wheel", "bracket", "shaft_coupler"])
+def test_sets_near_the_defaults_build_or_are_refused_clearly(tid):
+    """The full-range sweep of the older part types (2026-11-11) built 0 wheels, 1 bracket and 1
+    coupler out of 30 each: random full-range draws are almost always refused. Near the defaults
+    (half to twice each number) the build path is exercised; docs/evidence/features/sweep-near.md."""
+    res = [sw.check((tid, p, False)) for p in sw.cases(tid, 10, seed=1111, near=True)]
+    failed = [(r["reason"], r["params"]) for r in res if r["status"] == "failed"]
+    assert not failed, failed
+    assert sum(r["status"] == "ok" for r in res) >= 2, [r.get("messages") for r in res]
+
+
 def spec(tid, **params):
     s = default_spec(tid)
     s["params"].update(params)

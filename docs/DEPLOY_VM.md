@@ -19,6 +19,35 @@ Steps marked **(you)** need an account, a payment or a credential: only Matthew 
 - Firewall: allow inbound TCP 22, 80 and 443 (and UDP 443 for HTTP/3), nothing else.
 - Note the public IPv4 address.
 
+**Chosen (Matthew, 2026-11-12): the Google Cloud free trial, so nothing is paid.** New accounts
+get $300 of credit for 90 days; Google says the trial account is never charged unless it is
+upgraded by hand, and when the credit or the 90 days run out it closes and the VM stops
+([trial terms](https://docs.cloud.google.com/free/docs/free-cloud-features)). Signing up needs a
+card, as a temporary hold. Estimate (third-party list prices, not checked in Google's
+calculator): e2-standard-2 about $0.067/hour, so roughly $150–170 of the credit over 90 days with
+the disk and the IP address. **Do not click "Upgrade" / "Activate full account"**: that is what
+would allow charges.
+
+1. An SSH key on the Mac: `ssh-keygen -t ed25519 -C "forge-vm"` (Enter for the default file,
+   then a passphrase). The text after the key, `forge-vm`, becomes the user name on the VM.
+2. [cloud.google.com/free](https://cloud.google.com/free) → start the free trial, then create a
+   project `forge` and open Compute Engine → VM instances (enable the API when asked).
+3. **Create instance:**
+   - Name `forge`; region `us-central1` (any zone).
+   - Machine configuration: E2 → **e2-standard-2** (2 vCPU, 8 GB). Provisioning model Standard,
+     not Spot (Spot VMs can be stopped at any time).
+   - OS and storage → Change: **Ubuntu**, **Ubuntu 24.04 LTS, x86/64** (not Arm64), Balanced
+     persistent disk, 30 GB.
+   - Networking: tick **Allow HTTP traffic** and **Allow HTTPS traffic** (ports 80 and 443; SSH
+     on 22 is open by default).
+   - Security → Manage access → SSH keys → Add item: paste the whole of
+     `~/.ssh/id_ed25519.pub` (copy it with `pbcopy < ~/.ssh/id_ed25519.pub`; never the file
+     without `.pub`).
+4. VPC network → IP addresses: on the `forge` VM's external address, **Promote to static IP**,
+   so the address (and the site's name below) survives a restart. It is paid from the credit.
+
+On this VM you log in as `forge-vm`, not `root`: use `ssh forge-vm@<ip>` and `sudo` below.
+
 ## 2. A host name
 
 Caddy needs a host name for the HTTPS certificate. Either:
@@ -32,14 +61,17 @@ Below, `<host>` is that name.
 ## 3. Install Docker and git
 
 ```bash
-ssh root@<ip>
+ssh forge-vm@<ip>
 ```
+
+(`root@<ip>` on providers that log you in as root; then leave out `sudo`.)
 
 ```bash
-apt-get update && apt-get install -y docker.io docker-compose-v2 git && docker compose version
+sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git && sudo usermod -aG docker $USER && docker compose version
 ```
 
-`docker compose version` must be 2.24 or newer (the overlay uses `!reset`).
+`docker compose version` must be 2.24 or newer (the overlay uses `!reset`). Log out and back in
+once (`exit`, then `ssh` again) so `docker` works without `sudo`.
 
 ## 4. Get the code
 

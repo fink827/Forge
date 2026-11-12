@@ -1002,7 +1002,7 @@ def suggest(spec: dict) -> dict:
         fix = [f for f in holes if abs(f["axis"][2]) > 0.99 and f["center"][2] < p["thickness"] + 1e-6]
         load = [f for f in holes if f not in fix and f.get("span", 0) > 6.2]
         text = (f"bolted down through the {len(fix)} holes of its base flange; the load hangs on the "
-                f"{len(load)} holes of the " + ("upright" if p.get("form", "l") == "l" else "other flanges"))
+                f"{len(load)} holes of the " + ("upright" if p.get("form", "l_bracket") == "l_bracket" else "other flanges"))
     if not fix or not load:
         fix = facing(2, -1, "min")
         top = largest(facing(2, 1, "max"))

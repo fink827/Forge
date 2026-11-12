@@ -15,7 +15,7 @@ thickness and K the K-factor: where the neutral axis sits through the thickness 
 middle; real values are 0.3 to 0.5 and depend on the material, the tooling and R/T — ask the
 shop for theirs).
 
-Two bends (`form` = "u", a U-channel with both bends the same way, or "z", the second bend the
+Two bends (`form` = "u_channel", both bends the same way, or "z_bracket", the second bend the
 other way) use the same angle and radius for both. Each flange is dimensioned to the outside
 mould lines of the bends it touches, so the middle flange loses two setbacks:
 
@@ -79,9 +79,9 @@ class SheetMetalBracketTemplate(Template):
               aliases=("hole diameter", "hole", "holes")),
         Param("hole_edge", "Hole to flange end", "float", 10.0, 2, 250, "mm", "Holes",
               "Distance from each hole's centre to the free end of its flange"),
-        Param("form", "Form", "enum", "l", group="Flanges",
-              description="l: one bend (an L). u: a U-channel, two bends the same way. z: a Z, the second bend the "
-                          "other way. Both bends use the same angle and radius.", options=("l", "u", "z")),
+        Param("form", "Form", "enum", "l_bracket", group="Flanges",
+              description="L bracket: one bend. U channel: two bends the same way. Z bracket: the second bend the "
+                          "other way. Both bends use the same angle and radius.", options=("l_bracket", "u_channel", "z_bracket")),
         Param("flange_c", "End flange", "float", 30.0, 5, 500, "mm", "Flanges",
               "U and Z only: outside length of the third flange, to the outside corner", aliases=("end flange", "flange c")),
         Param("holes_c", "Holes in end flange", "int", 2, 0, 6, "", "Holes", "U and Z only: screw holes across the end flange"),
@@ -96,11 +96,11 @@ class SheetMetalBracketTemplate(Template):
             ctx.consume(m, " " + m.group(0).split()[-1] + " ")  # keep the material word for the material matcher
         m = ctx.find(r"\bu[\s-]?channel\b")
         if m:
-            ctx.set("form", "u")
+            ctx.set("form", "u_channel")
             ctx.consume(m)
         m = ctx.find(r"\bz[\s-]?(?:bracket|bend|shape|profile)\b")
         if m:
-            ctx.set("form", "z")
+            ctx.set("form", "z_bracket")
             ctx.consume(m)
         m = ctx.find(rf"{num}\s*(?:mm)?\s*,\s*{num}\s*(?:mm)?\s*,?\s*and\s*{num}\s*mm\s+flanges?")
         if m:
@@ -145,14 +145,14 @@ class SheetMetalBracketTemplate(Template):
 
     def _m(self, p) -> dict[str, float]:
         m = bend_math(p["thickness"], p["bend_radius"], p["k_factor"], p["bend_angle"], p["flange_a"], p["flange_b"])
-        if p.get("form", "l") != "l":  # the middle flange touches two bends; a third flange and a second bend
+        if p.get("form", "l_bracket") != "l_bracket":  # the middle flange touches two bends; a third flange and a second bend
             m.update(flat_b=p["flange_b"] - 2 * m["OSSB"], flat_c=p["flange_c"] - m["OSSB"],
                      L=p["flange_a"] + p["flange_b"] + p["flange_c"] - 2 * m["BD"])
         return m
 
     @staticmethod
     def _two(p) -> bool:
-        return p.get("form", "l") != "l"
+        return p.get("form", "l_bracket") != "l_bracket"
 
     def _hole_ys(self, p, n: int) -> list[float]:
         W = p["width"]
@@ -183,7 +183,7 @@ class SheetMetalBracketTemplate(Template):
         e = []
         m = self._m(p)
         d = p["hole_diameter"]
-        if p["form"] == "u" and p["bend_angle"] > 90 + 1e-9:
+        if p["form"] == "u_channel" and p["bend_angle"] > 90 + 1e-9:
             e.append(f"A U-channel needs bends of at most 90° (got {p['bend_angle']:g}°): beyond that its two outer "
                      "flanges turn towards each other. Use 90° or less, or a Z.")
         need = {"base": m["OSSB"], "middle": 2 * m["OSSB"], "end": m["OSSB"]}
@@ -216,7 +216,7 @@ class SheetMetalBracketTemplate(Template):
         the bend); a right turn around a centre R away on the right (it is the inside)."""
         m = self._m(p)
         T, R, W, th = p["thickness"], p["bend_radius"], p["width"], m["theta"]
-        turns = (1, 1 if p["form"] == "u" else -1)
+        turns = (1, 1 if p["form"] == "u_channel" else -1)
 
         def rot(pt, c, a):
             x, y = pt[0] - c[0], pt[1] - c[1]
@@ -332,13 +332,13 @@ class SheetMetalBracketTemplate(Template):
                 "angle_deg": p["bend_angle"], "inside_radius": p["bend_radius"], "k_factor": p["k_factor"],
                 "thickness": p["thickness"], "hole_diameter": p["hole_diameter"],
                 "cut_length": 2 * (L + W) + len(holes) * 2 * math.pi * r,
-                "note": (f"Two bends of {p['bend_angle']:g}°, " + ("both up" if p["form"] == "u" else "up, then down")
+                "note": (f"Two bends of {p['bend_angle']:g}°, " + ("both up" if p["form"] == "u_channel" else "up, then down")
                          if two else f"Bend {p['bend_angle']:g}° up") + f", inside radius {p['bend_radius']:g} mm, K = {p['k_factor']:g}"}
 
     def feature_tree(self, p):
         m = self._m(p)
         if self._two(p):
-            kind = "U-channel" if p["form"] == "u" else "Z"
+            kind = "U-channel" if p["form"] == "u_channel" else "Z"
             return [
                 FeatureNode("Sheet", "bend", f"{kind}: {p['thickness']:g} mm sheet, {p['flange_a']:g} + {p['flange_b']:g} + "
                             f"{p['flange_c']:g} mm flanges, two {p['bend_angle']:g}° bends at R{p['bend_radius']:g}",

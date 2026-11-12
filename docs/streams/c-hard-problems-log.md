@@ -406,9 +406,10 @@ Tests on the branch: full backend suite **721 passed** (20 min, machine shared).
 
 ## Stretch · Sheet metal with two bends
 
-On `matthew/genesis` (the overnight branch). `form` = "l" (unchanged: the one-bend code path is
-untouched and its tests and evidence numbers are the same), "u" (U-channel, both bends the same
-way) or "z" (second bend the other way); both bends share the angle and radius.
+On `matthew/genesis` (the overnight branch). `form` = "l_bracket" (unchanged: the one-bend code path is
+untouched and its tests and evidence numbers are the same), "u_channel" (both bends the same
+way) or "z_bracket" (second bend the other way); both bends share the angle and radius. The
+parameter panel shows them as "l bracket", "u channel", "z bracket".
 
 - Flanges dimensioned to the outside mould lines of the bends they touch: flat parts
   A − OSSB, B − 2·OSSB, C − OSSB; blank L = A + B + C − 2·BD; a bend line per bend at the middle

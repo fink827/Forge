@@ -31,13 +31,13 @@ def blank(T, R, K, angle, A, B, C):
 def test_the_one_bend_bracket_is_unchanged():
     """The default stays an L; its numbers are the ones the one-bend tests and the evidence quote."""
     p = resolve(sm()).params
-    assert p["form"] == "l"
+    assert p["form"] == "l_bracket"
     flat = resolve(sm()).template.flat_pattern(p)
     assert flat["length"] == pytest.approx(bend_math(2, 2, 0.44, 90, 40, 30)["L"])
     assert flat["bend_xs"] == [pytest.approx(flat["bend_x"])]
 
 
-@pytest.mark.parametrize("form", ["u", "z"])
+@pytest.mark.parametrize("form", ["u_channel", "z_bracket"])
 @pytest.mark.parametrize("angle", [45.0, 90.0])
 @pytest.mark.parametrize("T,R", [(1.0, 1.0), (2.0, 3.0)])
 def test_bent_solid_matches_the_flat_blank(form, angle, T, R):
@@ -53,10 +53,10 @@ def test_bent_solid_matches_the_flat_blank(form, angle, T, R):
 
 def test_right_angle_u_channel_outside_dimensions():
     """90° bends, outside mould lines: the channel is B wide outside and A and C tall outside."""
-    _, (c,) = build_components(sm(form="u", flange_a=30, flange_b=50, flange_c=30, holes_a=0, holes_b=0, holes_c=0))
+    _, (c,) = build_components(sm(form="u_channel", flange_a=30, flange_b=50, flange_c=30, holes_a=0, holes_b=0, holes_c=0))
     bb = exact_bbox(c.shape)
     assert (bb.xlen, bb.zlen) == (pytest.approx(30.0), pytest.approx(50.0))  # base (A) flat, web (B) up, C back over A
-    _, (c,) = build_components(sm(form="u", flange_a=30, flange_b=50, flange_c=20, holes_a=0, holes_b=0, holes_c=0))
+    _, (c,) = build_components(sm(form="u_channel", flange_a=30, flange_b=50, flange_c=20, holes_a=0, holes_b=0, holes_c=0))
     assert exact_bbox(c.shape).xlen == pytest.approx(30.0)  # the shorter top flange stays inside the base's length
 
 
@@ -64,13 +64,13 @@ def test_right_angle_z_outside_dimensions():
     """A Z with 90° bends: base along x, web up, top flange continuing along +x. Outside to
     outside: A + C − T across (the two flanges' outer faces are on opposite sides of the web), B tall."""
     T = 2.0
-    _, (c,) = build_components(sm(form="z", thickness=T, flange_a=30, flange_b=50, flange_c=25, holes_a=0, holes_b=0, holes_c=0))
+    _, (c,) = build_components(sm(form="z_bracket", thickness=T, flange_a=30, flange_b=50, flange_c=25, holes_a=0, holes_b=0, holes_c=0))
     bb = exact_bbox(c.shape)
     assert bb.zlen == pytest.approx(50.0)
     assert bb.xlen == pytest.approx(30.0 + 25.0 - T)
 
 
-@pytest.mark.parametrize("form", ["u", "z"])
+@pytest.mark.parametrize("form", ["u_channel", "z_bracket"])
 def test_holes_sit_where_the_flat_says_and_remove_their_cylinders(form):
     T, d = 2.0, 4.5
     s = sm(form=form, flange_a=40, flange_b=50, flange_c=35, holes_a=2, holes_b=1, holes_c=2, hole_diameter=d)
@@ -86,7 +86,7 @@ def test_holes_sit_where_the_flat_says_and_remove_their_cylinders(form):
     assert flat["bend_xs"] == pytest.approx([m["flat_a"] + m["BA"] / 2, m["flat_a"] + 1.5 * m["BA"] + m["flat_b"]])
 
 
-@pytest.mark.parametrize("form", ["u", "z"])
+@pytest.mark.parametrize("form", ["u_channel", "z_bracket"])
 def test_dxf_has_both_bend_lines_and_reads_back(form):
     s = sm(form=form, flange_a=40, flange_b=50, flange_c=35)
     data, report = export_bytes(s, "dxf")
@@ -100,15 +100,15 @@ def test_dxf_has_both_bend_lines_and_reads_back(form):
 
 
 def test_two_bend_validation_says_what_to_change():
-    assert any("middle flange is too short" in e for e in resolve(sm(form="u", flange_b=8, bend_radius=3)).errors)
-    assert any("U-channel" in e and "90°" in e for e in resolve(sm(form="u", bend_angle=120)).errors)
-    assert not resolve(sm(form="z", bend_angle=120, flange_a=40, flange_b=50, flange_c=30)).errors  # a Z can open wider
-    assert any("end flange" in e for e in resolve(sm(form="z", flange_c=5, bend_radius=3)).errors)  # 0 mm would stay flat
-    assert any("middle flange" in e and "don't fit" not in e for e in resolve(sm(form="u", flange_b=14, holes_b=1, hole_diameter=8)).errors)
+    assert any("middle flange is too short" in e for e in resolve(sm(form="u_channel", flange_b=8, bend_radius=3)).errors)
+    assert any("U-channel" in e and "90°" in e for e in resolve(sm(form="u_channel", bend_angle=120)).errors)
+    assert not resolve(sm(form="z_bracket", bend_angle=120, flange_a=40, flange_b=50, flange_c=30)).errors  # a Z can open wider
+    assert any("end flange" in e for e in resolve(sm(form="z_bracket", flange_c=5, bend_radius=3)).errors)  # 0 mm would stay flat
+    assert any("middle flange" in e and "don't fit" not in e for e in resolve(sm(form="u_channel", flange_b=14, holes_b=1, hole_diameter=8)).errors)
 
 
 def test_two_bend_checks_derived_and_feature_tree():
-    b = build_design(sm(form="u", flange_a=40, flange_b=50, flange_c=35))
+    b = build_design(sm(form="u_channel", flange_a=40, flange_b=50, flange_c=35))
     m = blank(2.0, 2.0, 0.44, 90, 40, 50, 35)
     chk = {c["id"]: c for c in b["analysis"]["checks"]}
     assert "2 bends" in chk["flat_length"]["detail"] and f"{m['L']:.3f}" in chk["flat_length"]["detail"]
@@ -119,7 +119,7 @@ def test_two_bend_checks_derived_and_feature_tree():
     assert {"Sheet", "Base holes", "Middle holes", "End holes", "Flat pattern"} <= names
 
 
-@pytest.mark.parametrize("form", ["u", "z"])
+@pytest.mark.parametrize("form", ["u_channel", "z_bracket"])
 def test_every_face_maps_to_its_feature_node(form):
     """The build history's step names equal the feature tree's nodes, so every face is traced:
     the hole walls of each flange to that flange's hole node, the rest to the sheet."""
@@ -139,13 +139,13 @@ def test_offline_parser_reads_a_u_channel_and_a_z():
     spec, errs = apply_action(i.action, None)
     assert not errs and spec["template"] == "sheet_metal_bracket"
     assert {k: spec["params"][k] for k in ("form", "flange_a", "flange_b", "flange_c", "width")} == \
-        {"form": "u", "flange_a": 30.0, "flange_b": 50.0, "flange_c": 30.0, "width": 60.0}
+        {"form": "u_channel", "flange_a": 30.0, "flange_b": 50.0, "flange_c": 30.0, "width": 60.0}
     i = RuleInterpreter().interpret("sheet metal z bracket, 1.5 mm steel, 25, 40 and 25 mm flanges", None)
     spec, errs = apply_action(i.action, None)
-    assert not errs and spec["params"]["form"] == "z"
+    assert not errs and spec["params"]["form"] == "z_bracket"
 
 
-@pytest.mark.parametrize("form", ["u", "z"])
+@pytest.mark.parametrize("form", ["u_channel", "z_bracket"])
 def test_fea_preset_fixes_the_base_and_loads_the_other_flanges(form):
     from forge.fea import suggest
 

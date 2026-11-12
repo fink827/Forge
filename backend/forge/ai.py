@@ -1177,7 +1177,7 @@ class RuleInterpreter:
                 setp("base_shape", "loft")
                 lofted = True
                 t = t.replace(m.group(0), " ")
-            m = re.search(rf"(?:cone|conical|tapered\s+(?:cylinder|rod|peg|pin))\b", t)
+            m = re.search(r"(?:cone|conical|tapered\s+(?:cylinder|rod|peg|pin))\b", t)
             if m and not lofted:
                 d1 = re.search(rf"{NUM}{UNIT}\s*(?:base|bottom)|(?:base|bottom)\s*(?:diameter\s*)?(?:of\s+)?{NUM}{UNIT}", t)
                 d2 = re.search(rf"{NUM}{UNIT}\s*(?:top|tip)|(?:top|tip)\s*(?:diameter\s*)?(?:of\s+)?{NUM}{UNIT}", t)

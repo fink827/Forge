@@ -24,7 +24,7 @@ from typing import Callable
 import numpy as np
 
 from ..engine import DesignError, mesh_signed_volume
-from .problem import PartProblem, problem_from_part
+from .problem import problem_from_part
 from .reconstruct import PAD, clean_density, mesh_payload, reconstruct
 from .solver import HEX, Cancelled, TopoptError, node_id, optimize
 
@@ -55,9 +55,11 @@ def available() -> bool:
 
     if not fea.available():
         return False
+    import importlib
+
     try:
-        import pyamg  # noqa: F401
-        import skimage.measure  # noqa: F401
+        importlib.import_module("pyamg")
+        importlib.import_module("skimage.measure")
         return True
     except Exception:
         return False

@@ -1,7 +1,6 @@
 """End-to-end hackathon demo flow through the real HTTP API (no mocks, no canned responses)."""
 import json
 
-import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 

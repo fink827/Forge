@@ -16,6 +16,10 @@ from . import engine
 
 TIMEOUT_S = float(os.environ.get("FORGE_CAD_TIMEOUT", "45"))
 WORKERS = int(os.environ.get("FORGE_CAD_WORKERS", "2"))
+# Generative runs take minutes and get their own pool: a timeout kills every worker of the pool it
+# happens in (a process pool can't stop one task), so a visitor's runaway build must not share
+# workers with someone else's generative run (tests/test_worker_isolation.py).
+LONG_WORKERS = max(1, int(os.environ.get("FORGE_LONG_WORKERS", "1")))
 
 
 class CadTimeout(Exception):
@@ -59,7 +63,9 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
             from . import fea
             return "ok", fea.convergence(*args, on_event=progress.put if progress is not None else None)
         if kind == "warm":
-            import cadquery  # noqa: F401
+            import importlib
+
+            importlib.import_module("cadquery")  # load the kernel once, so the first real job is fast
             return "ok", True
         return "error", ([f"unknown job {kind}"], "")
     except engine.DesignError as e:
@@ -69,7 +75,8 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
 
 
 class CadPool:
-    def __init__(self) -> None:
+    def __init__(self, workers: int = WORKERS) -> None:
+        self.workers = workers
         self._lock = threading.Lock()
         self._pool: ProcessPoolExecutor | None = None
         self._manager: Any = None  # multiprocessing Manager for progress queues (lazy)
@@ -77,7 +84,7 @@ class CadPool:
     def _get(self) -> ProcessPoolExecutor:
         with self._lock:
             if self._pool is None:
-                self._pool = ProcessPoolExecutor(max_workers=WORKERS,
+                self._pool = ProcessPoolExecutor(max_workers=self.workers,
                                                  mp_context=mp.get_context("spawn"))
             return self._pool
 
@@ -172,7 +179,7 @@ class CadPool:
         return await asyncio.to_thread(self.run_sync, kind, *args, timeout=timeout)
 
     def warm(self) -> None:
-        futs = [self._get().submit(_job, "warm", ()) for _ in range(WORKERS)]
+        futs = [self._get().submit(_job, "warm", ()) for _ in range(self.workers)]
         for f in futs:
             f.result(timeout=120)
 
@@ -188,3 +195,4 @@ class CadPool:
 
 
 POOL = CadPool()
+POOL_LONG = CadPool(LONG_WORKERS)  # generative design only; started on first use

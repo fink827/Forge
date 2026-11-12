@@ -6,7 +6,6 @@ process (see worker.py) with a hard timeout.
 from __future__ import annotations
 
 import base64
-import io
 import math
 import os
 import re

@@ -34,9 +34,11 @@ QUALITY = {"coarse": (2.0, 12, 2000), "normal": (1.5, 18, 3500), "fine": (1.0, 2
 
 
 def available() -> bool:
-    try:
-        import gmsh  # noqa: F401
-        import skfem  # noqa: F401
+    import importlib
+
+    try:  # importable on this platform? (gmsh has no Linux-arm64 wheel)
+        importlib.import_module("gmsh")
+        importlib.import_module("skfem")
         return True
     except Exception:
         return False
@@ -975,7 +977,6 @@ def suggest(spec: dict) -> dict:
         load = [top] if top else []
         text = f"bolted at its {len(fix)} outermost holes; the load presses on the top face"
     elif t == "bearing_housing":
-        pocket_r = (p["bearing_od"] if "bearing_od" in p else None)
         bores = sorted([f for f in holes if f["radius"] > 4], key=lambda f: -f["area"])
         pocket = bores[0] if bores else None
         bolts = [f for f in holes if f["radius"] <= 4 and f is not pocket]
@@ -984,7 +985,6 @@ def suggest(spec: dict) -> dict:
         direction = [0.0, 0.0, -1.0] if p["style"] == "pillow_block" else [1.0, 0.0, 0.0]
         text = (f"bolted through its {len(bolts)} mounting holes; a radial shaft load acts on the "
                 "bearing pocket") + (" (downwards)" if p["style"] == "pillow_block" else " (sideways)")
-        del pocket_r
     elif t == "motor_mount":
         fix = [f for f in holes if abs(f["axis"][2]) > 0.99]                           # the foot holes
         load = [f for f in holes if abs(f["axis"][0]) > 0.99 and f["radius"] < 5]      # the four motor screws

@@ -145,7 +145,6 @@ def test_stress_sensitivities_match_finite_differences(beta):
 
 
 def test_stress_sensitivity_with_the_iterative_solver_matches_the_direct_one():
-    rng = np.random.default_rng(2)
     out = {}
     for solver in ("direct", "mg"):
         p = cantilever(12, 4, 6, h=0.8, E=3500.0, nu=0.36, force=40.0, rmin=1.6, stress_limit=10.0,

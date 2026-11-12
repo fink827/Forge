@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from ..engine import DesignError, is_watertight, mesh_signed_volume, read_stl
-from ..worker import POOL, WORKERS
+from ..worker import LONG_WORKERS, POOL_LONG
 from .common import _slug, _validate_spec, client_id, ndjson
 from .fea import FeaLoad
 
@@ -37,7 +37,7 @@ log = logging.getLogger("forge.api")
 router = APIRouter()
 
 TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_TIMEOUT", "600"))
-MAX_GLOBAL = max(1, WORKERS - 1)  # always leave a worker free for builds and exports
+MAX_GLOBAL = LONG_WORKERS  # one run per worker of the generative pool; builds and exports have their own
 MAX_JOBS = 16
 
 _running: dict[str, float] = {}  # workspace → start time of its run
@@ -182,7 +182,7 @@ async def generative_stream(req: GenerativeRequest, request: Request, owner: str
 
     async def events():
         try:
-            async for ev in POOL.stream("generative", spec, setup, options, timeout=TIMEOUT_S, cancellable=True):
+            async for ev in POOL_LONG.stream("generative", spec, setup, options, timeout=TIMEOUT_S, cancellable=True):
                 if ev.get("type") == "result":
                     ev = {"type": "result", "data": _store(ev["data"], key, name)}
                 yield ev

@@ -47,7 +47,7 @@ jobs:
       - name: OpenCascade imports
         run: python -c "import OCP, cadquery; from forge import engine; print('OpenCascade OK')"
       - name: Lint (pyflakes)
-        run: python -m pyflakes forge/api.py forge/routes forge/parsing.py
+        run: python -m pyflakes forge scripts tests  # the whole backend (clean since 2026-11-12)
       - name: Tests
         env:
           FORGE_DB: ${{ runner.temp }}/forge-ci.db

@@ -27,7 +27,11 @@ FORGE has two services:
    - Root directory `forge/backend`, runtime **Docker** (uses `backend/Dockerfile`).
    - Instance: at least the 1 GB plan; CAD builds are CPU-heavy.
    - Env vars: `FORGE_CORS_ORIGINS=https://<your-vercel-app>.vercel.app`.
-     Optional: `FORGE_RATE_AI`, `FORGE_RATE_CAD`, `FORGE_CAD_WORKERS=1` on small instances.
+     Optional: `FORGE_RATE_AI`, `FORGE_RATE_CAD`, `FORGE_CAD_WORKERS=1` on small instances. Generative
+     runs have their own pool (`FORGE_LONG_WORKERS`, default 1: also the number of generative runs at a
+     time), so the API uses `FORGE_CAD_WORKERS + FORGE_LONG_WORKERS` worker processes once a
+     generative run has started. An idle, warmed worker uses about 125 MB on macOS (measured
+     2026-11-12); a running FEA or generative job uses more (not measured yet: check on the host).
    - Persistent disk mounted at `/data` if you want projects to survive restarts. Free
      instances have no disk, so the database resets on every deploy or sleep.
    - Health check path: `/api/health`.

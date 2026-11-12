@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 
 from . import ai, db
 from .engine import DesignError
-from .worker import POOL, CadTimeout
+from .worker import POOL, POOL_LONG, CadTimeout
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("forge.api")
@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     log.info("CAD workers warm. LLM: %s", ai.llm_config())
     yield
     POOL.shutdown()
+    POOL_LONG.shutdown()
 
 
 app = FastAPI(title="FORGE API", version="1.0.0", lifespan=lifespan)

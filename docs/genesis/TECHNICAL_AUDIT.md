@@ -22,6 +22,7 @@ Nothing at P0 was found.
 | A8 | P2 | **Generative results live only in one API process's memory** (last 16 jobs). A restart, or more than one uvicorn worker, loses the download links. | `routes/generative.py` `_jobs`. | Open; fine for a single-process demo. Document if hosting uses several workers. |
 | A9 | P3 | **`docs/NEXT_SESSION.md` is stale** (describes 2026-11-08: "merge the refactor first"). A new session reading it first would be misled. | The file's own date. | **Fixed** on `matthew/genesis`: marked out of date, points to `NEXT_CHAT_HANDOFF.md`. |
 | A10 | P3 | **Rate limiting trusts one `X-Forwarded-For` hop by default.** Right for the shipped set-up (browser → Next.js rewrite → API), but exposing port 8000 directly lets a client rotate the header to dodge the limit. | `api.py` `TRUSTED_PROXIES`; `docs/DEPLOY.md` explains the setting. | Accepted, documented. Not changed: the default matches the architecture. |
+| A12 | P3 | **One unlabelled control:** the design-name field in the toolbar had no accessible name (DOM scan of the main view, FEA tab and generative panel; contrast and keyboard order not checked). | `components/Toolbar.tsx` | **Fixed** on `matthew/genesis` (`aria-label`). |
 | A11 | P3 | Small dead code: unused `pocket_r` in `fea.suggest` (assigned, then deleted), a placeholder-less f-string in `ai.py`, unused imports in `engine.py`, `pipeline.py` and two tests. | `pyflakes`. | **Fixed** on `matthew/genesis`. |
 
 ## Checked and found sound

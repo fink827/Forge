@@ -73,3 +73,12 @@ simulator app; load average 5–23), so wall times are upper bounds.
   templates, 88 sets: **0 failed**, 1 flagged (the documented motor-mount clash demo).
 - Screenshots 01 and 16 regenerated (they showed the old "60-second" button).
 - Commits `7e07d1e`, `f01df62`, `ad4f947`.
+
+## 04:15–04:25 · Small UX fixes
+
+- A build that overruns the timeout now says what to change ("Make it smaller or simpler and try
+  again", with the kinds of parts that take longest); test in `tests/test_worker_isolation.py`.
+- Accessibility pass in the running app (main view, FEA tab, generative panel): every visible
+  control has an accessible name except the design-name field in the toolbar; labelled it
+  ("Design name"). Checked again in the app: 0 unnamed controls. (A script over the DOM, not a
+  full WCAG audit: contrast and keyboard order were not checked.)

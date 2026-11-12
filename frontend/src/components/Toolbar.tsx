@@ -93,7 +93,7 @@ export default function Toolbar() {
         className="grid h-8 w-8 place-items-center rounded-md text-slate-300 hover:bg-white/5 lg:hidden"><Menu size={16} /></button>
       <div className="flex min-w-0 items-center gap-2">
         {project ? (
-          <input value={name} onChange={(e) => setName(e.target.value)}
+          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Design name"
             onBlur={() => name !== project.name && rename(name)}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />

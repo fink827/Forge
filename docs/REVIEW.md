@@ -50,6 +50,7 @@ started by hand and has not been run on GitHub.
 | 21 | `matthew/stress-constraint` | L-Bracket → FEA → Generative design → Suggest → tick *Limit stress*, set 5 → Generate (draft, about 40 s): the amber box says "aimed for ≥ 5 … not reached at this mass target", safety factor about 4.4 (about 4.0 without the tick). `docs/evidence/generative/README.md`, section "Limit stress" | `pytest tests/test_topopt_stress.py tests/test_generative_api.py` and `npx playwright test e2e/generative.spec.ts -g "limit stress"` |
 | 22 | `matthew/topopt-convergence` | L-Bracket → FEA → Generative design → Suggest → Generate (draft): the grey line under the result ends "105 iterations … (iteration cap; settled)" and the notes say how little was still changing. `docs/evidence/generative/convergence.md` | `pytest tests/test_topopt.py -k "settle or cut_short"` |
 | 23 | `matthew/gt2-volume` | Belt drive (default) → Analysis: the driver pulley reads 1,637.03 mm³ (was 1,637.83: OpenCascade's plain rule, 0.05 % high); the driven one 5,125.91 (was 5,130.45). Any other part: same numbers as before | `pytest tests/test_volume.py tests/test_template_sweep.py -k "gt2 or volume"` |
+| 24 | `matthew/gear-timeouts` | "Make a gear pair, module 4.13, 130 and 392 teeth, 8° helix, 59 mm face" builds (was over the timeout). Any assembly: same overlap result as before. `docs/evidence/features/sweep-gear-pair.md` | `pytest tests/test_overlap_clip.py tests/test_assembly.py tests/test_hinge.py` |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
 `cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run
@@ -92,10 +93,16 @@ Each of these is a choice a session made so the work could continue. Change any 
     agrees with the NURBS volume to 2e-6 and with a 0.01 mm mesh to 1e-3 on every GT2 pulley
     tested, for 15–30 ms more per pulley on the default belt drive (0.15–0.26 s on the
     138:280-tooth one). Every other part type is bit-for-bit unchanged.
-14. **Very large helical gear pairs still time out** (150:365 teeth with a 30° helix and 180 mm
-    face: 64 s; 130:392 at module 4.1: 50 s). Nothing is broken, the time just grows with size.
-    They get the app's "CAD operation exceeded 45 s" message rather than a refusal with a
-    reason. A tooth-count × face-width limit would need timing on the hosting machine first.
+14. **Very large helical gear pairs: one still times out** (row 24, 2026-11-12). The build and
+    its checks got faster with the same answers: 130:392 at module 4.1 now builds in 27.5 s
+    (was 50 s); 150:365 with a 30° helix and a 180 mm face takes 48 s (was 64 s), still over
+    the 45 s timeout, and the full-range gear-pair sweep has 1 failure (that set) instead of 2.
+    What is left in it: the exact distance between the two helical tooth zones (13–16 s, whatever
+    OpenCascade's settings), meshing 11 s, the build 8 s. **Your decision:** (a) leave it (the
+    user gets "CAD operation exceeded 45 s"), (b) refuse helical pairs past a measured
+    teeth × face-width limit with the largest size that builds (needs timing on the hosting
+    machine), or (c) raise the CAD timeout for gear pairs to 90 s. Recommendation: (a) until
+    hosting exists; it affects only sizes far beyond hobby gears.
 15. **Decided (Matthew, 2026-11-11, option A):** the generative-design test that checks the
     mapped load area now uses the limit `verify()` enforces (10 % plus the half-cell bevel)
     instead of a flat ±10 %, after Linux CI got 0.847 against macOS's 0.926.

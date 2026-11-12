@@ -19,7 +19,10 @@ measured in this session on the Mac (8 cores, other work running: times are roug
   adaptive integrator on the native shape, only for GT2 pulleys: within 2e-6 of the NURBS volume
   on every GT2 pulley tested, +15–30 ms per pulley on the default belt drive. REVIEW decision 13
   resolved.
-- Task 4 and the stretch: not started.
+- **Task 4 (big helical gear pairs time out): partly done.** Branch `matthew/gear-timeouts`.
+  Same answers, faster: 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over
+  the 45 s timeout. Sweep: 1 failure instead of 2. REVIEW decision 14 has the options.
+- Stretch (two-bend sheet metal): not started.
 
 ## Needs Matthew
 
@@ -29,7 +32,8 @@ measured in this session on the Mac (8 cores, other work running: times are roug
    evidence script uses the "fine" mesh, as for every other evidence run, and reads **3.90**.
    Every doc quotes 3.90.
 3. `matthew/topopt-convergence`: merged and pushed (main = 1dd6c02, 2026-11-12).
-4. Merge `matthew/gt2-volume` (branched from 1dd6c02).
+4. Merge `matthew/gt2-volume` (branched from 1dd6c02), then `matthew/gear-timeouts` (on top of it).
+5. REVIEW decision 14: what to do about the one gear pair still over the timeout.
 
 ## Task 1 · Stress-constrained generative design
 
@@ -328,3 +332,74 @@ Every part without the flag is bit-for-bit unchanged (asserted for every templat
 | 138-tooth driver (BIG_BELT) | 105,851 mm³ (+3.8e-3) | 105,446 mm³ (5e-7) | 105,446 mm³ | 145 ms |
 
 Tests on the branch: full backend suite 715 passed (22 min, machine shared); no frontend change, so the browser suite was not re-run.
+
+## Task 4 · Very large helical gear pairs time out
+
+Branch `matthew/gear-timeouts` (stacked on `matthew/gt2-volume`).
+
+**The machine was not idle tonight.** Another workload (an iOS simulator app) kept the load
+average between 5 and 23. Every time below is therefore an upper bound, and the profile
+*shares* were used to choose what to change. The two sets are the sweep's own
+(`sweep_templates.py --older --only gear_pair --n 30 --seed 20261111`, re-drawn).
+
+### Profile of the 150:365 helical pair before (cProfile on `build_design`, load ~11: 106 s)
+
+| Where | Time | Why |
+|---|---|---|
+| Overlap check (`assembly._overlap`): the B-rep boolean common of the two whole gears | 40 s | OpenCascade intersects all ~2,000 flank faces against each other |
+| `tessellate`: `face.Area()` and `face.Center()` | 25 s | two identical surface integrations per face, 2,074 faces |
+| `analyse`: `shape.Area()` | 8 s | a third integration of every face |
+| `exact_bbox`: refinement of every B-spline face | 12 s | each flank touches the end planes, so each was "at an extreme" |
+| Build and meshing | 10 + 6 s | |
+
+### What changed (all same-answer)
+
+1. `tessellate`: one `SurfaceProperties` call per face gives both area and centre. It also returns
+   the summed area (`_area`), which `analyse` uses instead of `shape.Area()` (falls back if a
+   face had no mesh).
+2. `exact_bbox`: a face is refined only in the directions where its mesh comes within
+   10 × its measured deflection of the box so far (mesh nodes lie on the exact surface). Faces
+   that can't reach the box are skipped in those directions.
+3. `assembly._overlap` for pairs with ≥ 400 faces: both parts are cut to the overlap of their
+   bounding boxes (+1 % pad); if the exact minimum distance between the pieces (BRepExtrema,
+   multithreaded) exceeds 1e-3 mm and no solid of one lies inside the other, they are apart
+   and no boolean runs. Otherwise the boolean runs on the clipped pieces.
+
+Checks that the answers are the same:
+- Every template's defaults plus a helical pair, a helical spur gear and a threaded fastener
+  (37 components): bounding box, every face's area and centre, and the total area are
+  **bit-for-bit** what the old code gives (compared against the previous `engine.py` in one
+  process).
+- `tests/test_overlap_clip.py` (6 tests): meshed gears are apart and the plain boolean agrees;
+  gears turned half a pitch into each other clash with **the same volume as the plain boolean**
+  (1e-6); a gear swallowed whole by a block is still reported (the case a distance test alone
+  would miss); the template pair still has no clash.
+- Existing assembly, hinge, belt-drive, helical-thread and geometry tests: 77 passed.
+
+### Tried and dropped
+
+- **Clipping a second time** to the overlap of the clipped pieces' own boxes: the second-round
+  booleans on near-touching pieces cost 17 s; slower overall. Reverted.
+- **Looser distance precision** (1e-4, 1e-3 mm) and the tree algorithm: 13–16 s whatever the
+  settings.
+- Containment tested against the whole parts: 0.5 s per point on a 2,000-face gear; now against
+  the clipped pieces.
+- Not tried (judged too much special-case code for the gain): a 2D transverse-section certificate
+  for twisted-extrusion gear pairs (every section of a correctly phased helical pair is a
+  meshing position of the spur pair, so no-overlap over one pitch of rotation would prove it).
+
+### Result
+
+| Set | Before (timed alone, 2026-11-11) | After (alone, load ~13–22) | In the sweep (3 in parallel) |
+|---|---|---|---|
+| 130:392, module 4.13, 8.35° helix, 58.7 mm face | 50 s | **27.5 s** | 34.5 s, ok |
+| 150:365, module 1.85, 30.18° helix, 180.6 mm face | 64 s | **48 s** | 48.6 s, **over 45 s** |
+
+Gear-pair sweep, seed 20261111, 30 sets: 21 ok, 8 refused (each with a message a user can act
+on), **1 failed** (the 150:365 set). Report: `docs/evidence/features/sweep-gear-pair.md`. Slowest
+accepted build in the sweep: 44.2 s (103:297, 38.8° helix), with three builds sharing the CPU.
+What is left in the 150:365 build: the exact distance 13–16 s, meshing 11 s, build 8 s, bounding
+box 4 s. The finish line ("both under 30 s timed alone, sweep 0 failures") is **not met**; the
+choice between leaving it, a measured refusal and a longer timeout is REVIEW decision 14.
+
+Tests on the branch: full backend suite **721 passed** (20 min, machine shared). No frontend change.

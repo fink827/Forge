@@ -96,3 +96,9 @@ decision (merges, REVIEW decision 14, key, hosting, licence), needs hardware or 
 test, user testing, video), or is low value without those (persisting generative results on disk
 matters only for a multi-process host that doesn't exist yet). Piling more unreviewed changes
 onto three unmerged branches would cost Matthew more review time than it would save.
+
+## After the session (2026-11-12, morning)
+
+Matthew fast-forwarded `main` through `matthew/gt2-volume` (`7f30c20`), `matthew/gear-timeouts`
+(`dd056b5`) and `matthew/genesis` (`068675b`), pushed, and reported both CI jobs (backend,
+frontend) green on `068675b`: the first Linux run of the 36 new backend tests.

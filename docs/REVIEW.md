@@ -1,5 +1,9 @@
 # Review guide for the unmerged branches
 
+**Status 2026-11-12: every branch in the table below (rows 1–25) is merged into `main` and
+pushed; CI green on `068675b`.** The "Try it" column still works as a feature checklist, and the
+decisions at the end that are not marked resolved are still open.
+
 Seventeen branches are waiting for review: eleven from the 2026-11-10 day session and six from
 that evening's hardening run (brief B1, log in [`streams/b-afternoon-log.md`](streams/b-afternoon-log.md)). They are stacked: each starts from the tip of the one
 before, so they can be reviewed and merged one at a time, in this order, and every merge is a

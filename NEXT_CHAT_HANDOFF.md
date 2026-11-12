@@ -37,12 +37,13 @@ Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROAD
 - 2026-11-11/12 (brief 03, `docs/briefs/matthew-03-hard-problems.md`, log
   `docs/streams/c-hard-problems-log.md`): Task 1 "Limit stress" and Task 2 convergence evidence
   merged and pushed (`main` = `1dd6c02`). Then, autonomously overnight: Task 3, Task 4 (partial),
-  the audit, fixes, the tour, and the stretch, all on unmerged branches below.
+  the audit, fixes, the tour, and the stretch, on the three branches below, which Matthew merged
+  and pushed the same morning.
 
-## 4. Git state (end of session)
+## 4. Git state
 
-`main` = `origin/main` = `1dd6c02` (CI green on `9198e5b`; `1dd6c02` not yet confirmed by Matthew).
-Three unmerged branches, **stacked** so each merge is a fast-forward in this order:
+**`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew
+2026-11-12.** The three overnight branches are merged (fast-forwards, in this order):
 
 | Order | Branch | Contents | Tests on its tip |
 |---|---|---|---|
@@ -52,11 +53,10 @@ Three unmerged branches, **stacked** so each merge is a fast-forward in this ord
 
 ## 5. Decisions waiting for Matthew
 
-1. **Merge** the three branches (order above). Steps are in the final chat message.
-2. **REVIEW decision 14:** the 150:365 × 180 mm helical gear pair still exceeds the 45 s
+1. **REVIEW decision 14:** the 150:365 × 180 mm helical gear pair still exceeds the 45 s
    timeout. Options (a) leave it, (b) refuse past a measured limit, (c) raise the timeout for gear
    pairs. Recommendation (a) until hosting exists.
-3. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
+2. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
    (x86-64), a licence + making the repo public.
 
 ## 6. Bugs and findings
@@ -79,8 +79,8 @@ Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
 | Sweeps | older near-default 330 sets 0 failed; newer 88 sets 0 failed; sheet metal 60 sets 0 failed; gear pair 30 sets 1 failed (the timeout case) | tip / `gear-timeouts` |
 | Same-answer check of the engine speedups | bounding box, face areas/centres, total area bit-for-bit on 37 components | `gear-timeouts` |
 
-Not run: Linux CI on any overnight branch (they are not pushed); the e2e job on CI (manual);
-Docker; any real-key Claude call.
+Linux CI (backend + frontend jobs) green on `068675b`, confirmed by Matthew.
+Not run: the e2e job on CI (manual); Docker; any real-key Claude call.
 
 ## 8. Warnings for the next session
 
@@ -94,7 +94,7 @@ Docker; any real-key Claude call.
 
 ## 9. Remaining roadmap (priority order)
 
-See `docs/genesis/MASTER_ROADMAP.md`. Short version: merge → hosting decision → deploy and
+See `docs/genesis/MASTER_ROADMAP.md`. Short version: hosting decision → deploy and
 re-time → eval with a key → physical test and user testing (need Matthew) → new video →
 screenshots → Devpost → submit.
 
@@ -110,10 +110,11 @@ Working directory: /Users/mfinkelstein/Desktop/Slay Hacks/forge
    docs/genesis/NEXT_ACTIONS.md, docs/REVIEW.md (rows 21–25 and "Decisions that are yours").
    Follow "How Matthew works" in the handoff exactly: I merge and push myself; give me merge
    steps one at a time with a summary of each; no API keys ever; never fake numbers.
-2. Verify the state without changing anything: git status, git log --oneline -3 on main and on
-   matthew/gt2-volume, matthew/gear-timeouts, matthew/genesis; check whether I have merged them
-   (git merge-base --is-ancestor). Tell me in two lines what you found.
-3. If the branches are not merged yet, give me merge step 1 (with its summary) and wait.
+2. Verify the state without changing anything: git status, git log --oneline -3 on main and
+   origin/main, and list matthew/ branches not yet in main (git branch --no-merged main).
+   Tell me in two lines what you found.
+3. If any matthew/ branch is ahead of main and unmerged, give me its merge step (with its
+   summary) and wait.
 4. Otherwise resume the highest-priority unblocked item in docs/genesis/NEXT_ACTIONS.md without
    repeating completed work and without asking me routine questions. Ask me only for decisions
    listed as mine.

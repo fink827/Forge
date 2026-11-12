@@ -4,15 +4,14 @@ Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea). Thi
 what is left by dependency. ✅ done · 🔶 on a branch, not merged · 🔲 not started · ⛔ blocked
 on Matthew (a decision, a key, hardware or people).
 
-Critical path: **(merge branches) → hosting decision → host + re-time → eval with a key →
+Critical path: **hosting decision → host + re-time → eval with a key →
 video → Devpost → submit (Sun Dec 6).**
 
 ## Phase 0 · Stabilise (now)
 
 | Task | State | Acceptance |
 |---|---|---|
-| Merge `matthew/gt2-volume`, `matthew/gear-timeouts`, `matthew/genesis` (fast-forwards, in that order) | 🔶 ⛔ | CI green on the tip |
-| Confirm CI on `1dd6c02` | ⛔ | Actions page green |
+| Merge `matthew/gt2-volume`, `matthew/gear-timeouts`, `matthew/genesis` (fast-forwards, in that order) | ✅ | Merged and pushed by Matthew 2026-11-12; CI green on `068675b` |
 
 ## Phase 1 · Decisions that shape the rest
 

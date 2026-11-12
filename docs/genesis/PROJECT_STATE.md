@@ -13,18 +13,12 @@ feature freeze Thu Dec 3. One developer (Matthew) plus Claude Code sessions. No 
 key exists on this machine; the Claude path is implemented and unit-tested against a stub but
 has never run for real.
 
-## Git (2026-11-12, about 04:40 ET)
+## Git (2026-11-12, morning)
 
-| Ref | Commit | What |
-|---|---|---|
-| `origin/main` = `main` | `1dd6c02` | Everything up to brief 03 tasks 1–2. CI green on `9198e5b`; `1dd6c02` not yet confirmed. |
-| `matthew/gt2-volume` | `7f30c20` | Task 3: exact GT2 pulley volume. On top of `main`. |
-| `matthew/gear-timeouts` | `dd056b5` | Task 4: faster big gear pairs (partial). On top of `gt2-volume`. |
-| `matthew/genesis` | tip of the branch | These documents, audit fixes, the tour, two-bend sheet metal, the handoff. On top of `gear-timeouts`. |
-
-The three branches are stacked: merging them in that order is always a fast-forward. None is
-merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`,
-"How Matthew works").
+`origin/main` = `main` = `068675b`: everything above, including the three overnight branches
+(`matthew/gt2-volume` → `matthew/gear-timeouts` → `matthew/genesis`), which Matthew merged and
+pushed on 2026-11-12. **Linux CI (backend + frontend) green on `068675b`**, confirmed by Matthew.
+Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "How Matthew works").
 
 ## Tests (actually run)
 
@@ -37,7 +31,7 @@ merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-har
 | `tsc --noEmit`, `eslint src e2e shots`, `pyflakes forge scripts tests` | clean | `matthew/genesis` |
 | `next build` (production, `.next-build`) | succeeds | `matthew/genesis` |
 | Random sweeps (older near-default 330 sets, newer 88, sheet metal 60, gear pair 30) | 0 failed except 1 gear pair over the timeout | `matthew/genesis` / `gear-timeouts` |
-| Linux CI (backend + frontend jobs) | green | `9198e5b`, confirmed by Matthew 2026-11-12 |
+| Linux CI (backend + frontend jobs) | green | `068675b` (all overnight work), confirmed by Matthew 2026-11-12 |
 
 ## What works (verified by tests and evidence scripts)
 
@@ -46,7 +40,7 @@ merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-har
   standoff, sheet-metal bracket (L, U-channel or Z) with DXF, motor-mount assembly with fastener
   selection, measured mates and an exact overlap check. Random sweeps: `docs/evidence/features/`.
 - **Measurement:** exact B-rep volume, area, centre of mass, bounding box; GT2 pulleys now
-  integrated exactly (`matthew/gt2-volume`); wall thickness by ray casting; print orientation.
+  integrated exactly; wall thickness by ray casting; print orientation.
 - **FEA:** linear static P2 tetrahedra, validated against closed forms (`tests/test_fea.py`),
   load cases with an envelope, sliding supports, natural frequencies, mesh convergence,
   sizing optimiser.

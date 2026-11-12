@@ -159,7 +159,36 @@ def demo_print(enforce: bool):
     return s, setup, options, desc
 
 
+def demo_stress():
+    """The part-only bracket again with "Limit stress" on, aiming for a safety factor of 5."""
+    s, setup, options, desc = demo_bracket("part")
+    return s, setup, {**options, "target_sf": 5.0}, desc + " Limit stress: aim for a safety factor of 5."
+
+
+def percentile_floor(spec: dict, setup: dict, options: dict) -> dict:
+    """Why a percentile safety factor falls when material is removed, from the solid part's own
+    voxel stresses (the optimiser's grid and solver, every voxel solid): if a design keeps a
+    fraction f of the voxels and the part's hottest voxels stay exactly as they are, its 99th
+    percentile is the stress of the solid part's (1 % · f · N)-th hottest voxel."""
+    from forge.topopt.problem import problem_from_part
+    from forge.topopt.solver import Simp
+
+    pp = problem_from_part(spec, setup, options)
+    sim = Simp(pp.problem)
+    sig = np.sort(sim.solid_stress(sim.solve(np.ones(sim.n), rtol=1e-9)).max(axis=1))[::-1]
+    strength = float(pp.material.get("yield_mpa") or pp.material["tensile_mpa"])
+    return {"voxels": int(sim.n), "strength_mpa": strength,
+            "rows": [{"mass_fraction": f, "p99_mpa": float(sig[int(round(0.01 * f * sim.n))]),
+                      "safety_factor": strength / float(sig[int(round(0.01 * f * sim.n))])}
+                     for f in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)]}
+
+
+# demos added after the first evidence set: they carry their own machine stamp, so running one
+# doesn't re-date the earlier runs
+LATER_DEMOS = ("bracket_part_stress",)
+
 PART_DEMOS = {
+    "bracket_part_stress": ("L-bracket, material removed from the part only, with the stress limit", demo_stress, (22, -58)),
     "bracket_box": ("L-bracket, free to grow in its bounding box", lambda: demo_bracket("bbox"), (22, -58)),
     "bracket_part": ("L-bracket, material removed from the part only", lambda: demo_bracket("part"), (22, -58)),
     "bracket_tip": ("L-bracket, load on the tip, bounding box", lambda: demo_bracket("bbox", "tip"), (22, -58)),
@@ -199,9 +228,12 @@ def run_part(name: str, resolution: str, verify_quality: str) -> dict:
     out = {k: r[k] for k in ("problem", "material", "optimisation", "prediction", "checks", "report", "mass", "notes", "timing_s")}
     out["verification"] = {k: v[k] for k in v if k != "surface"}
     out["overhang"] = r.get("overhang")
+    if r.get("stress_limit"):
+        out["stress_limit"] = r["stress_limit"]
+        out["percentile_floor"] = percentile_floor(spec, setup, options)
     out.update(title=title, description=desc, spec=spec, setup=setup,
                options={k: options[k] for k in ("target", "domain", "min_member_mm", "resolution", "verify_quality",
-                                                 "overhang", "overhang_report") if k in options},
+                                                 "overhang", "overhang_report", "target_sf") if k in options},
                triangles=r["mesh"]["triangle_count"], wall_seconds=round(seconds, 1),
                files=[f"{name}.png", f"{name}.3mf"] + ([f"{name}.stl"] if name.startswith("bracket") else []))
     return out
@@ -325,6 +357,57 @@ def readme(doc: dict) -> str:
               f"| Optimiser run | {a['timing_s']['optimise']:.0f} s | {b['timing_s']['optimise']:.0f} s |", "",
               "The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported "
               "surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.", ""]
+    if "bracket_part_stress" in runs and "bracket_part" in runs:
+        a, b = runs["bracket_part"], runs["bracket_part_stress"]
+        va, vb, sl, fl = a["verification"], b["verification"], b["stress_limit"], b["percentile_floor"]
+        ra, rb, org = va["results"], vb["results"], vb["original"]
+        row60 = next(r for r in fl["rows"] if abs(r["mass_fraction"] - b["options"]["target"]["mass_fraction"]) < 1e-9)
+        L += ["## Limit stress: the part-only bracket again", "",
+              "The same bracket, load, design space and mass target as \"material removed from the part only\" above, "
+              f"with \"Limit stress\" on and a safety-factor target of {sl['target_sf']:g} (99th-percentile von Mises ≤ "
+              f"{sl['limit_mpa']:.1f} MPa). The first two stages of the run are the same stiffness-only optimisation; from "
+              f"iteration {sl['from_iteration']} the optimiser also holds down a p-norm (p = {sl['p']:g}) of its voxel "
+              "stresses, rescaled every iteration to their 99th percentile. Both results are checked by the same "
+              "independent FEA.", "", f"![{b['title']}](bracket_part_stress.png)", "",
+              "| | Original part | Stiffness only | With the stress limit |", "|---|---|---|---|",
+              f"| Mass | {a['mass']['original_g']:.2f} g | {a['mass']['generated_g']:.2f} g | {b['mass']['generated_g']:.2f} g |",
+              f"| Verified safety factor (p99) | {org['safety_factor_p99']:.2f} | {ra['safety_factor_p99']:.2f} | **{rb['safety_factor_p99']:.2f}** |",
+              f"| von Mises, 99th percentile | {org['p99_von_mises_mpa']:.2f} MPa | {ra['p99_von_mises_mpa']:.2f} MPa | {rb['p99_von_mises_mpa']:.2f} MPa |",
+              f"| von Mises, peak | {org['max_von_mises_mpa']:.1f} MPa | {ra['max_von_mises_mpa']:.1f} MPa | **{rb['max_von_mises_mpa']:.1f} MPa** |",
+              f"| Max deflection | {org['max_displacement_mm']:.4g} mm | {ra['max_displacement_mm']:.4g} mm | {rb['max_displacement_mm']:.4g} mm |",
+              f"| Compliance in the optimiser's voxel model | | {a['optimisation']['compliance']:.4g} N·mm | {b['optimisation']['compliance']:.4g} N·mm |",
+              f"| Optimiser run | | {a['timing_s']['optimise']:.0f} s | {b['timing_s']['optimise']:.0f} s |", "",
+              f"- **The target of {sl['target_sf']:g} was {'reached' if sl['reached'] else 'not reached'}**: verified "
+              f"{sl['verified_sf']:.2f}. The optimiser's own voxel model reads {sl['optimiser_sf']:.2f} "
+              f"({sl['optimiser_mpa']:.2f} MPa against the {sl['limit_mpa']:.1f} MPa limit).",
+              f"- What the limit cost: max deflection {100 * (rb['max_displacement_mm'] / ra['max_displacement_mm'] - 1):+.0f} %, "
+              f"voxel-model compliance {100 * (b['optimisation']['compliance'] / a['optimisation']['compliance'] - 1):+.0f} %, "
+              f"optimiser time {a['timing_s']['optimise']:.0f} s → {b['timing_s']['optimise']:.0f} s. Mass: "
+              f"{b['mass']['generated_g']:.2f} g against a target of {b['mass']['target_g']:.2f} g.",
+              f"- Verification: {vb['label']}; {vb['mesh']['elements']:,} elements, {vb['mesh']['dofs']:,} dofs; mapped load "
+              f"area {100 * vb['mapping']['load_area_ratio']:.0f} % and fixed area {100 * vb['mapping']['fixed_area_ratio']:.0f} % of the originals.",
+              f"- Mesh: {b['triangles']:,} triangles, watertight, {b['checks']['shells']} shell, thinnest wall "
+              f"{b['checks']['min_wall_mm']:.2f} mm (ray cast). Run: {b['optimisation']['iterations']} iterations"
+              f"{' (converged)' if b['optimisation']['converged'] else ' (iteration cap)'}."]
+        L += [f"- Note: {n}" for n in b["notes"]]
+        L += ["", "### Why a percentile safety factor falls when material is removed", "",
+              "The safety factor uses the 99th percentile of the stress over the material that is left. The bracket's "
+              "highest stress is at the root of its upright wall, and in the part-only design space the optimiser cannot "
+              "add material there. Take away lightly stressed material and the same hot region is a larger share of what "
+              "remains, so the percentile rises even if no stress anywhere goes up. From the solid part's own voxel "
+              f"stresses ({fl['voxels']:,} voxels, the optimiser's grid and solver), leaving its hottest voxels exactly as they are:", "",
+              "| Mass kept | 99th-percentile stress | Safety factor |", "|---|---|---|",
+              *[f"| {100 * r['mass_fraction']:.0f} % | {r['p99_mpa']:.2f} MPa | {r['safety_factor']:.2f} |" for r in fl["rows"]], "",
+              f"So at {100 * row60['mass_fraction']:.0f} % mass a safety factor of about {row60['safety_factor']:.1f} is the most "
+              "this voxel model allows without lowering the stress at the wall root itself, which removing material "
+              "cannot do. The voxel model and the independent FEA don't read exactly the same stress, so compare the "
+              "trend, not the digits.", "",
+              "What the limit does and doesn't constrain: a smooth aggregate (p-norm) of the voxel model's stresses, "
+              "scaled to their 99th percentile. It approximates the limit and does not guarantee it; the peak stress "
+              "at sharp corners and supports is not limited.", "",
+              "Files: " + ", ".join(f"`{f}`" for f in b["files"]), "",
+              f"This section's run: commit `{b['machine'].get('commit', '?')}`, written {b['machine']['written']}, "
+              f"{b['machine']['platform']}.", ""]
     mc = doc["machine"]
     L += ["## Solver benchmarks", "",
           "`benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: "
@@ -333,8 +416,9 @@ def readme(doc: dict) -> str:
           f"Machine: {mc['platform']}, {mc['cpus']} cores, Python {mc['python']}; commit `{mc.get('commit', '?')}`; "
           f"written {mc['written']}.", "",
           "Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed "
-          "supports, stiffness-driven optimisation (no stress constraint), triangle-mesh output (no STEP), print "
-          "orientation and layer direction not considered.", ""]
+          "supports, stiffness-driven optimisation (no stress constraint, except in the \"Limit stress\" section, "
+          "where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (no STEP), "
+          "print orientation and layer direction not considered.", ""]
     return "\n".join(L)
 
 
@@ -456,8 +540,12 @@ def main() -> None:
             commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
         except Exception:  # noqa: BLE001
             commit = "?"
-        doc["machine"] = {"platform": platform.platform(), "cpus": os.cpu_count(), "python": platform.python_version(),
-                          "commit": commit, "written": time.strftime("%Y-%m-%d %H:%M")}
+        stamp = {"platform": platform.platform(), "cpus": os.cpu_count(), "python": platform.python_version(),
+                 "commit": commit, "written": time.strftime("%Y-%m-%d %H:%M")}
+        if name in LATER_DEMOS:
+            doc["runs"][name]["machine"] = stamp
+        else:
+            doc["machine"] = stamp
         with open(path, "w") as fh:
             json.dump(doc, fh, indent=1, default=float)
             fh.write("\n")

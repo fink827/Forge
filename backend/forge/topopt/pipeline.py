@@ -28,10 +28,18 @@ from .problem import PartProblem, problem_from_part
 from .reconstruct import PAD, clean_density, mesh_payload, reconstruct
 from .solver import HEX, Cancelled, TopoptError, node_id, optimize
 
+STRESS_OFF = ("The optimiser maximises stiffness for a given mass. Unless \"Limit stress\" is on it does not "
+              "constrain stress: check the verified safety factor, and turn the limit on, raise the mass target or "
+              "raise the minimum member size if it is too low.")
+STRESS_ON = ("\"Limit stress\" is on: besides maximising stiffness for the given mass, the optimiser holds down the "
+             "99th-percentile von Mises stress of its own voxel model, through a smooth aggregate (a p-norm) of the "
+             "voxel stresses. That is an approximation, not a guarantee: the peak stress at sharp corners and supports "
+             "is not limited, the voxel model is not the finished part, and a target can be out of reach at a low mass "
+             "(removing lightly stressed material raises the percentile by itself). The verified safety factor is the "
+             "number that counts, and the result says whether it reached the target.")
 LIMITS = [
     "Linear-elastic, isotropic material and small deflections — the same assumptions as the FEA tab.",
-    "The optimiser maximises stiffness for a given mass. It does not constrain stress: check the verified "
-    "safety factor, and raise the mass target or the minimum member size if it is too low.",
+    STRESS_OFF,
     "The result is a triangle mesh, not B-rep: STL and 3MF only, no STEP, and it can't be edited by parameters.",
     "Surfaces shared with the original part and its round bores are exact; new free-form surfaces follow the "
     "voxels to about half a voxel.",
@@ -107,11 +115,12 @@ def mesh_overhang(P: np.ndarray, I: np.ndarray, direction: str, limit_deg: float
 TARGET_SF = 2.0
 
 
-def stress_check(ver: dict, min_member_mm: float, target_sf: float = TARGET_SF) -> tuple[dict, list[str]]:
-    """Report-only reading of the verification FEA: is the safety factor at the usual target, how
-    much of the surface is above the material's strength, and where the highest stress sits.
-    The optimiser maximises stiffness and never limits stress, so this is where a stress
-    concentration it left behind becomes visible. Returns (summary, notes)."""
+def stress_check(ver: dict, min_member_mm: float, target_sf: float = TARGET_SF, limited: bool = False) -> tuple[dict, list[str]]:
+    """Report-only reading of the verification FEA: is the safety factor at the target (the usual
+    2, or the one "Limit stress" aimed for: `limited`), how much of the surface is above the
+    material's strength, and where the highest stress sits. Without the limit the optimiser only
+    maximises stiffness, and with it it limits a percentile of its own voxel model, so this is
+    where a stress concentration it left behind becomes visible. Returns (summary, notes)."""
     res = ver["results"]
     strength = float((ver.get("material") or {}).get("strength_mpa") or 0.0) or res["safety_factor_p99"] * res["p99_von_mises_mpa"]
     sf = float(res["safety_factor_p99"])
@@ -131,13 +140,19 @@ def stress_check(ver: dict, min_member_mm: float, target_sf: float = TARGET_SF) 
         out["surface_over_strength_pct"] = float(100 * area[over].sum() / area.sum()) if area.sum() > 0 else 0.0
     notes = []
     bigger = max(round(1.5 * min_member_mm, 1), min_member_mm + 0.5)
-    advice = (f"Raise the mass target or the minimum member size (try about {bigger:g} mm instead of {min_member_mm:g} mm) "
-              "and generate again: the optimiser maximises stiffness and does not limit stress.")
+    if limited:
+        advice = ("Raise the mass target and generate again: the stress limit was on, and this is as far as it got "
+                  "at this mass.")
+    else:
+        advice = (f"Turn on \"Limit stress\", raise the mass target or raise the minimum member size (try about "
+                  f"{bigger:g} mm instead of {min_member_mm:g} mm) and generate again: without the limit the optimiser "
+                  "maximises stiffness and does not constrain stress.")
     if sf < 1:
         notes.append(f"Predicted to fail: the verified safety factor is {sf:.2f}, so the 99th-percentile stress is above "
                      f"the material's {strength:.0f} MPa under this load. {advice}")
     elif sf < target_sf:
-        notes.append(f"The verified safety factor ({sf:.2f}) is below the usual target of {target_sf:g}. {advice}")
+        what = "the target you set" if limited else "the usual target"
+        notes.append(f"The verified safety factor ({sf:.2f}) is below {what} of {target_sf:g}. {advice}")
     pct = out["surface_over_strength_pct"]
     if pct is not None and pct >= 0.5 and sf >= 1:
         notes.append(f"{pct:.1f} % of the surface is above the material's strength in the verification FEA (peak "
@@ -158,9 +173,10 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         cancel: Callable[[], bool] | None = None) -> dict:
     """Run the whole pipeline. `setup` as for `fea.run_fea`; `options` as for `problem_from_part`
     plus `verify_quality` (coarse | normal | fine; default normal, coarse for the draft
-    resolution) and `snapshot_every`.
+    resolution) and `snapshot_every`. With `target_sf` the result's `stress_limit` says what was
+    aimed for, what the optimiser's voxel model reached and whether the verification reached it.
 
-    Returns {problem, optimisation, prediction, mesh, checks, report, mass, verification, limits,
+    Returns {problem, optimisation, prediction, mesh, checks, report, mass, verification, stress_limit, limits,
     notes, timing_s}. Raises `DesignError` with a user-facing message when the request is ill-posed
     or the optimised design can't be meshed or loaded."""
     options = dict(options or {})
@@ -297,8 +313,25 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         if len(cases) > 1:
             ver["notes"].append(f"Only the first of the {len(cases)} load cases was checked this way.")
     times["verify"] = time.perf_counter() - t
-    ver["stress_check"], stress_notes = stress_check(ver, pp.filter_radius_mm)
+    target_sf = p.meta.get("target_sf")
+    ver["stress_check"], stress_notes = stress_check(ver, pp.filter_radius_mm, target_sf or TARGET_SF,
+                                                     limited=target_sf is not None)
     notes += stress_notes
+    stress_limit = None
+    if target_sf is not None:  # what was asked, what the optimiser's own model says, what the check says
+        sf = float(ver["results"]["safety_factor_p99"])
+        o = opt["stress"]
+        stress_limit = {"target_sf": float(target_sf), "limit_mpa": o["limit_mpa"], "strength_mpa": p.meta["strength_mpa"],
+                        "optimiser_mpa": o["measured_mpa"], "optimiser_sf": p.meta["strength_mpa"] / o["measured_mpa"],
+                        "optimiser_met": o["met"], "verified_sf": sf, "reached": bool(sf >= target_sf),
+                        "method": ver["method"], "from_iteration": o["from_iteration"], "quantile": o["quantile"],
+                        "p": o["p"]}
+        if o["from_iteration"] is None:
+            notes.append("The stress limit never switched on: the run ended before the stage where it starts "
+                         "(iteration cap too low). The result is a stiffness-only design.")
+        elif stress_limit["reached"]:
+            notes.append(f"Stress limit reached: the verified safety factor is {sf:.2f}, at or above the {target_sf:g} "
+                         "you asked for.")
     emit({"type": "verify", "method": ver["method"], "results": ver["results"], "comparison": ver["comparison"],
           "seconds": round(times["verify"], 2)})
 
@@ -345,7 +378,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         "component": pp.component,
         "material": {"id": pp.material["id"], "name": pp.material["name"], "density": density},
         "optimisation": {k: opt[k] for k in ("iterations", "converged", "compliance", "volume_fraction", "gray_level",
-                                             "history", "elements", "dofs", "solver", "timing", "beta", "change")},
+                                             "history", "elements", "dofs", "solver", "timing", "beta", "change", "stress")},
         "prediction": prediction,
         "mesh": mesh_payload(mesh["P"], mesh["I"]),
         "bbox": mesh["bbox"],
@@ -355,7 +388,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
                  "saved_pct": 100 * (1 - mass / pp.original_mass_g)},
         "verification": ver,
         "overhang": overhang,
-        "limits": LIMITS,
+        "stress_limit": stress_limit,
+        "limits": [STRESS_ON if (t == STRESS_OFF and stress_limit is not None) else t for t in LIMITS],
         "notes": notes,
         "timing_s": {k: round(v, 2) for k, v in times.items()},
     }

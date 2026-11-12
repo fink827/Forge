@@ -79,6 +79,8 @@ class GenerativeRequest(BaseModel):
     # mirror symmetry about the part's x, y or z mid-plane: only half is optimised
     symmetry: Literal["x", "y", "z"] | None = None
     extra_cases: list[ExtraCase] = Field(default_factory=list, max_length=3)
+    # limit stress: aim for this safety factor on the 99th-percentile von Mises stress (None = off)
+    target_sf: float | None = Field(default=None, ge=1.0, le=50.0)
     # explicit overrides, mainly for quick previews and tests
     voxels: int | None = Field(default=None, ge=500, le=200_000)
     max_iter: int | None = Field(default=None, ge=5, le=300)
@@ -159,6 +161,8 @@ def _setup(req: GenerativeRequest) -> tuple[dict, dict]:
         options["overhang"] = req.overhang
     if req.symmetry:
         options["symmetry"] = req.symmetry
+    if req.target_sf is not None:
+        options["target_sf"] = req.target_sf
     if req.voxels:
         options["voxels"] = req.voxels
     if req.max_iter:

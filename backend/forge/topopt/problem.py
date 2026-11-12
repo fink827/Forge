@@ -23,6 +23,9 @@
 - **Print direction** (optional): adds the overhang filter (`amfilter.py`), so the design can be
   printed layer by layer along that axis without supports; the first layer of the grid in that
   direction is the build plate. Keep regions are exempt (they stay whatever the rule says).
+- **Limit stress** (optional, `target_sf`): the optimiser also holds the 99th-percentile von Mises
+  stress of its voxel model under strength ÷ safety factor (a p-norm approximation; solver.py).
+  Whether the finished part reaches it is decided by the independent verification, not here.
 - **Self-weight** is rejected: design-dependent body forces need a different interpolation
   (RAMP) to be trustworthy, which this version doesn't implement.
 
@@ -46,6 +49,7 @@ KEEP_MIN_MM = 2.0
 KEEP_VOXELS = 1.5
 BOLT_CLEARANCE = 2.0  # × hole radius, bounding-box domain only
 MAX_FILTER_VOXELS = 4.0
+STRESS_QUANTILE = 0.99  # "Limit stress" works on the same percentile as the reported safety factor
 
 
 @dataclass
@@ -391,7 +395,8 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     `options`: {target: {mass_fraction} | {mass_g}, min_member_mm, resolution: draft|fast|high,
     voxels?: explicit budget, domain: part|bbox, keep_outs: [box | cylinder], max_iter?,
     overhang?: print direction ("+z", "-x", …) for a design that prints without supports,
-    symmetry?: "x" | "y" | "z" — solve half the part, mirrored about that mid-plane}."""
+    symmetry?: "x" | "y" | "z" — solve half the part, mirrored about that mid-plane,
+    target_sf?: limit stress — aim for this safety factor on the 99th-percentile von Mises stress}."""
     from scipy.spatial import cKDTree
 
     from ..fea import _faces_info
@@ -622,6 +627,18 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
         if options["overhang"] not in amfilter.DIRECTIONS:
             raise DesignError("The print direction must be one of " + ", ".join(amfilter.DIRECTIONS) + ".")
         prob.overhang = options["overhang"]
+    if options.get("target_sf") is not None:
+        # Limit stress: the material's strength over the wanted safety factor, on the figure the
+        # app reports — the 99th percentile of the von Mises stress. Active in the last two β
+        # stages (Problem.stress_stage); the first two stay stiffness-only.
+        sf = float(options["target_sf"])
+        if not 1.0 <= sf <= 50.0:
+            raise DesignError("The safety factor to aim for must be between 1 and 50.")
+        strength = float(mat.get("yield_mpa") or mat["tensile_mpa"])
+        prob.stress_limit = strength / sf
+        prob.stress_quantile = STRESS_QUANTILE
+        prob.meta["target_sf"] = sf
+        prob.meta["strength_mpa"] = strength
     # a longer last stage than the solver's default: most runs then settle (max change < 0.01)
     # instead of stopping at the cap
     prob.stage_iters = (25, 20, 20, 40)

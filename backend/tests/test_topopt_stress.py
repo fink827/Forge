@@ -7,7 +7,9 @@
    the filter, the projection, passive voxels, left-out voxels and two load cases;
 4. the multi-constraint MMA step against a problem with a closed-form optimum;
 5. the L-bracket benchmark: without the limit the highest stress sits at the inside corner; with
-   it the peak drops to the limit, for the same material and a small loss of stiffness.
+   it the peak drops to the limit, for the same material and a small loss of stiffness;
+6. FORGE's own bracket through the whole pipeline: with "Limit stress" the independently
+   verified safety factor is higher than without, at the same mass.
 """
 import numpy as np
 import pytest
@@ -265,3 +267,38 @@ def test_stress_limit_must_be_positive():
 
     with pytest.raises(TopoptError, match="stress limit"):
         optimize(lbracket(20, stress_limit=0.0))
+
+
+# ----------------------------------------------------------------------------- 6: FORGE's bracket
+def test_default_bracket_limit_stress_raises_the_verified_safety_factor_at_the_same_mass():
+    """The default L-bracket, PLA, 5 kg on the shelf, material removed from the part only, 60 %
+    mass, draft resolution — with and without a safety-factor target of 5. Measured on the Mac
+    (docs/streams/c-hard-problems-log.md): verified p99 safety factor 3.96 without, 4.36 with;
+    5.0 itself is out of reach at this mass, and the result must say so."""
+    from forge.fea import suggest
+    from forge.spec import default_spec
+    from forge.topopt import pipeline
+
+    spec = default_spec("bracket")
+    spec["material"] = "pla"
+    g = suggest(spec)
+    setup = {"fixtures": g["fixtures"], "loads": [{"faces": g["load_faces"], "force_n": 49.05, "direction": [0, 0, -1]}]}
+    opts = {"target": {"mass_fraction": 0.6}, "domain": "part", "min_member_mm": 2.0, "resolution": "draft"}
+    free = pipeline.run(spec, setup, opts)
+    lim = pipeline.run(spec, setup, {**opts, "target_sf": 5.0})
+    sf_free = free["verification"]["results"]["safety_factor_p99"]
+    sf_lim = lim["verification"]["results"]["safety_factor_p99"]
+    assert free["verification"]["method"] == lim["verification"]["method"] == "p2-tet"
+    assert sf_lim > 1.04 * sf_free  # measured +10 %
+    sl = lim["stress_limit"]
+    assert sl["verified_sf"] == sf_lim and sl["limit_mpa"] == pytest.approx(10.0)
+    assert sl["reached"] == (sf_lim >= 5.0)
+    if not sl["reached"]:
+        assert any("below the target you set of 5" in n for n in lim["notes"])
+    # the optimiser's own figure is close to what the independent check finds (measured 4.34 vs 4.36)
+    assert sl["optimiser_sf"] == pytest.approx(sf_lim, rel=0.12)
+    # same mass target, met as closely as without the limit
+    for r in (free, lim):
+        assert r["mass"]["generated_g"] == pytest.approx(r["mass"]["target_g"], rel=0.05)
+        assert r["checks"]["ok"]
+    assert lim["optimisation"]["volume_fraction"] == pytest.approx(free["optimisation"]["volume_fraction"], abs=2e-3)

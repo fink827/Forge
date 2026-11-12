@@ -98,3 +98,40 @@ test("generative design: mirror symmetry and a second load case; an asymmetric r
   await page.getByTestId("gen-print-dir").selectOption("+x");
   await expect(page.getByTestId("gen-outdated")).toBeVisible();
 });
+
+test("generative design: limit stress reports the target, the verified outcome and what is constrained", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByTestId("fea-mode-generate").click();
+  const panel = page.getByTestId("gen-panel");
+  await panel.getByRole("button", { name: "Suggest" }).click();
+  await page.getByTestId("gen-res-draft").click();
+  await expect(panel).toContainText("Stress is only constrained with \"Limit stress\" on");
+  await expect(page.getByTestId("gen-target-sf")).toBeDisabled();
+  await page.getByTestId("gen-limit-stress").check();
+  await expect(page.getByTestId("gen-limit-stress-note")).toContainText("Approximate");
+  // 5 is more than this bracket can reach at 60 % mass (the original part itself is at 5.3)
+  await page.getByTestId("gen-target-sf").fill("5");
+  await page.getByTestId("gen-run").click();
+  const result = page.getByTestId("gen-result");
+  await expect(result).toBeVisible({ timeout: 120_000 });
+  const box = page.getByTestId("gen-stress-limit");
+  await expect(box).toContainText("aimed for safety factor ≥ 5");
+  await expect(box).toContainText(/Verified: [\d.]+, (reached|not reached at this mass target)\./);
+  const sf = parseFloat((await page.getByTestId("gen-sf").textContent()) || "0");
+  expect(sf).toBeGreaterThan(3);  // measured 4.36 (3.96 without the limit)
+  expect(await box.getAttribute("data-reached")).toBe(sf >= 5 ? "true" : "false");
+  if (sf < 5) await expect(page.getByTestId("gen-notes")).toContainText("below the target you set of 5");
+  await expect(page.getByTestId("gen-sf").locator("..")).toContainText(sf >= 5 ? "meets target 5" : "below target 5");
+  const saved = parseFloat((await page.getByTestId("gen-mass-saved").textContent()) || "0");
+  expect(saved).toBeGreaterThan(25);
+  expect(saved).toBeLessThan(50);  // the mass target still holds
+  await result.getByText("What this does not cover").click();
+  await expect(result).toContainText("That is an approximation, not a guarantee");
+  // turning the limit off marks the result as out of date
+  await page.getByTestId("gen-limit-stress").uncheck();
+  await expect(page.getByTestId("gen-outdated")).toBeVisible();
+});

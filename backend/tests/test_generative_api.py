@@ -260,3 +260,77 @@ def test_several_load_cases_are_optimised_together_and_each_is_verified():
     worst = v["cases"][v["worst_case"]]["results"]
     assert v["results"]["safety_factor_p99"] == worst["safety_factor_p99"] == min(c["results"]["safety_factor_p99"] for c in v["cases"])
     assert bad.status_code == 422 and "needs a force" in bad.json()["error"]
+
+
+def test_limit_stress_run_reports_target_optimiser_figure_and_verified_outcome():
+    """"Limit stress" through the API: the constraint switches on for the last two β stages, the
+    result says what was aimed for, what the optimiser's voxel model reached and what the
+    independent check found, and the limits text describes what is and isn't constrained."""
+    with TestClient(app) as client:
+        with client.stream("POST", "/api/generative/stream", headers=HEADERS,
+                           json=body(target_sf=20.0, max_iter=70)) as res:
+            events = [json.loads(line) for line in res.iter_lines() if line]
+        too_low = client.post("/api/generative/stream", headers=HEADERS, json=body(target_sf=0.5))
+        too_high = client.post("/api/generative/stream", headers=HEADERS, json=body(target_sf=80))
+    assert too_low.status_code == 422 and too_high.status_code == 422
+    assert events[-1]["type"] == "result", events[-1]
+    r = events[-1]["data"]
+    sl, ver, opt = r["stress_limit"], r["verification"], r["optimisation"]
+    assert sl["target_sf"] == 20.0 and sl["strength_mpa"] == 50.0 and sl["limit_mpa"] == pytest.approx(2.5)
+    assert sl["quantile"] == 0.99 and sl["method"] == ver["method"]
+    assert sl["verified_sf"] == ver["results"]["safety_factor_p99"]
+    assert sl["reached"] == (sl["verified_sf"] >= 20.0)
+    assert sl["optimiser_sf"] == pytest.approx(50.0 / sl["optimiser_mpa"])
+    assert opt["stress"]["measured_mpa"] == sl["optimiser_mpa"] and opt["stress"]["limit_mpa"] == sl["limit_mpa"]
+    # stiffness-only iterations first, then every iteration reports the stress it measured
+    first = sl["from_iteration"]
+    assert first is not None and 1 < first <= 46
+    iters = [e for e in events if e["type"] == "iter"]
+    assert all("stress" not in e for e in iters[:first - 1]) and all(e["stress"] > 0 for e in iters[first - 1:])
+    assert ver["stress_check"]["target_sf"] == 20.0
+    # the mass target still holds (the same tolerance as the run without the limit)
+    assert r["mass"]["generated_g"] == pytest.approx(r["mass"]["target_g"], rel=0.08)
+    assert r["checks"]["ok"]
+    assert any("Limit stress" in t and "approximation, not a guarantee" in t for t in r["limits"])
+    assert not any("it does not constrain stress" in t for t in r["limits"])
+    if sl["reached"]:
+        assert any("Stress limit reached" in n for n in r["notes"])
+    else:
+        assert any("below the target you set of 20" in n and "stress limit was on" in n for n in r["notes"])
+
+
+def test_without_limit_stress_the_result_says_stress_is_not_constrained(run):
+    _, events = run
+    r = events[-1]["data"]
+    assert r["stress_limit"] is None and r["optimisation"]["stress"] is None
+    assert any("Unless \"Limit stress\" is on it does not constrain stress" in t for t in r["limits"])
+    assert all("stress" not in e for e in events if e["type"] == "iter")
+
+
+def test_stress_check_wording_follows_whether_the_limit_was_on():
+    ver = {"material": {"strength_mpa": 50.0},
+           "results": {"safety_factor_p99": 4.0, "p99_von_mises_mpa": 12.5, "max_von_mises_mpa": 30.0}}
+    out, notes = pipeline.stress_check(ver, 2.0, 5.0, limited=True)
+    assert not out["ok"] and out["target_sf"] == 5.0
+    assert "below the target you set of 5" in notes[0] and "Raise the mass target" in notes[0]
+    assert "minimum member" not in notes[0]
+    out, notes = pipeline.stress_check(ver, 2.0, 5.0)
+    assert "below the usual target of 5" in notes[0] and "Turn on \"Limit stress\"" in notes[0]
+    assert pipeline.stress_check(ver, 2.0, 4.0, limited=True)[1] == []
+
+
+def test_problem_builder_sets_the_stress_limit_from_strength_and_safety_factor():
+    from forge.engine import DesignError
+    from forge.topopt.problem import problem_from_part
+
+    s, fix, tip = beam()
+    setup = {"fixtures": fix, "loads": [{"faces": tip, "force_n": 30, "direction": [0, 0, -1]}]}
+    base = {"target": {"mass_fraction": 0.5}, "voxels": 2500}
+    off = problem_from_part(s, setup, base).problem
+    assert off.stress_limit is None
+    on = problem_from_part(s, setup, {**base, "target_sf": 4.0}).problem
+    assert on.stress_limit == pytest.approx(12.5) and on.stress_quantile == 0.99 and on.stress_stage == -2
+    half = problem_from_part(s, setup, {**base, "target_sf": 4.0, "symmetry": "y"}).half
+    assert half.stress_limit == pytest.approx(12.5)
+    with pytest.raises(DesignError, match="between 1 and 50"):
+        problem_from_part(s, setup, {**base, "target_sf": 0.2})

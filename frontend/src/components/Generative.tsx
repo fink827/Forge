@@ -11,7 +11,9 @@ import SimulatePanel, { SupportsAndLoad } from "./Simulate";
 // bracket: draft 33 s; fast 81 s carving the part and 92 s growing into the box (71 s for the
 // plate); high 176 s to 316 s (docs/evidence/generative). They scale with the part and the
 // machine: rough guides only. Draft is the default because it is the one that answers in under
-// a minute.
+// a minute. "Limit stress" adds one linear solve per iteration in the second half of the run:
+// the default bracket's draft run went from 31 s to 37 s (optimise 14 s → 22 s).
+const SF_DEFAULT = 4;
 const RES: { id: GenResolution; label: string; voxels: string; time: string }[] = [
   { id: "draft", label: "Draft", voxels: "8k voxels", time: "≈ ½ min" },
   { id: "fast", label: "Fast", voxels: "30k voxels", time: "≈ 1½ min" },
@@ -249,6 +251,22 @@ export default function GenerativePanel() {
           <option value="z">across Z (top / bottom)</option>
         </select>
       </label>
+      <label className="mt-1.5 flex items-center gap-2 text-[10.5px] text-slate-500"
+        title="Besides maximising stiffness, the optimiser holds down the 99th-percentile von Mises stress of its voxel model (a smooth p-norm aggregate), aiming for this safety factor against the material's strength. An approximation, not a guarantee: the verified safety factor in the result says whether it was reached. Removing material raises the percentile by itself, so a high target can be out of reach at a low mass target.">
+        <input type="checkbox" checked={gen.targetSf != null} disabled={running} data-testid="gen-limit-stress"
+          onChange={(e) => setGen({ targetSf: e.target.checked ? SF_DEFAULT : null })} />
+        Limit stress: safety factor ≥
+        <input type="number" min={1} max={50} step={0.5} value={gen.targetSf ?? SF_DEFAULT} disabled={running || gen.targetSf == null}
+          data-testid="gen-target-sf" aria-label="Safety factor to aim for"
+          onChange={(e) => setGen({ targetSf: Math.min(50, Math.max(1, Number(e.target.value) || 1)) })}
+          className="w-14 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[11.5px] text-slate-100 ring-1 ring-white/10 focus:outline-none disabled:opacity-40" />
+      </label>
+      {gen.targetSf != null && (
+        <div className="mt-1 text-[10px] leading-snug text-slate-600" data-testid="gen-limit-stress-note">
+          Approximate (a p-norm of the voxel stresses, 99th percentile); peak stress at sharp corners is not limited.
+          The result says whether the verified safety factor reached it. Adds about half to the optimising time.
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-1.5">
         <span className="text-[10.5px] text-slate-500">Resolution</span>
         {RES.map((o) => (
@@ -328,6 +346,18 @@ export default function GenerativePanel() {
               tone={(v.comparison.stiffness_ratio ?? 0) >= 1 ? "text-emerald-300" : "text-slate-100"} testid="gen-stiffness"
               sub="same load, max deflection" />
           </div>
+          {r.stress_limit && (
+            <div className={clsx("mt-1.5 flex gap-1.5 rounded-md px-2 py-1.5 text-[11px] leading-snug ring-1",
+              r.stress_limit.reached ? "bg-emerald-500/10 text-emerald-200 ring-emerald-500/20" : "bg-amber-500/10 text-amber-200 ring-amber-500/20")}
+              data-testid="gen-stress-limit" data-reached={r.stress_limit.reached}>
+              {r.stress_limit.reached ? <CheckCircle2 size={13} className="mt-0.5 shrink-0" /> : <AlertTriangle size={13} className="mt-0.5 shrink-0" />}
+              <span>
+                Stress limit: aimed for safety factor ≥ {r.stress_limit.target_sf} (p99 stress ≤ {fmt(r.stress_limit.limit_mpa)} MPa).
+                {" "}Verified: {fmt(r.stress_limit.verified_sf)}, {r.stress_limit.reached ? "reached" : "not reached at this mass target"}.
+                {" "}The optimiser&apos;s own voxel model says {fmt(r.stress_limit.optimiser_sf)}.
+              </span>
+            </div>
+          )}
           {v.cases && v.cases.length > 1 && (
             <table className="mt-1.5 w-full font-mono text-[10.5px] text-slate-400" data-testid="gen-case-table">
               <thead><tr className="text-[9.5px] text-slate-600"><td>load case</td><td className="text-right">SF</td><td className="text-right">was</td><td className="text-right">defl. mm</td><td className="text-right">was</td></tr></thead>
@@ -415,7 +445,8 @@ export default function GenerativePanel() {
       )}
       <p className="mt-4 text-[10.5px] leading-snug text-slate-600">
         A deterministic optimiser and solver, not a certification: linear elasticity, small deflections, ideal supports,
-        stiffness-driven (no stress constraint). Validate safety-critical parts by test.
+        stiffness-driven. Stress is only constrained with &quot;Limit stress&quot; on, and then approximately
+        (a percentile of the voxel model, not the peak). Validate safety-critical parts by test.
       </p>
     </div>
   );

@@ -17,6 +17,8 @@ export interface GenRequest {
   symmetry?: "x" | "y" | "z";
   /** further loads the part must also carry, one at a time, on the first load's faces */
   extra_cases?: { force_n: number; direction: FeaLoad["direction"] }[];
+  /** limit stress: the safety factor (99th-percentile von Mises) the optimiser should aim for */
+  target_sf?: number;
 }
 
 /** A triangle mesh as base64 buffers (float32 positions, uint32 indices). */
@@ -28,7 +30,17 @@ export interface GenProblem {
   filter_radius_mm: number; fixed_nodes: number; load_cases: number; holes: number; notes: string[]; domain: GenDomain;
   symmetry?: "x" | "y" | "z" | null; solved_voxels?: number;
 }
-export interface GenIter { i: number; compliance: number; volume_fraction: number; change: number; beta: number; seconds: number }
+export interface GenIter {
+  i: number; compliance: number; volume_fraction: number; change: number; beta: number; seconds: number;
+  /** only while the stress limit is active: the optimiser's own 99th-percentile stress, MPa */
+  stress?: number;
+}
+/** "Limit stress": what was aimed for, what the optimiser's voxel model reached, what the independent check found. */
+export interface GenStressLimit {
+  target_sf: number; limit_mpa: number; strength_mpa: number; optimiser_mpa: number; optimiser_sf: number;
+  optimiser_met: boolean; verified_sf: number; reached: boolean; method: "p2-tet" | "voxel";
+  from_iteration: number | null; quantile: number; p: number;
+}
 
 export interface GenChecks {
   watertight: boolean; oriented: boolean; shells: number; volume_mm3: number; positive_volume: boolean;
@@ -79,6 +91,8 @@ export interface GenResult {
   /** present when a print direction was set: how well the result obeys the overhang rule */
   overhang: null | { direction: GenPrintDir; solid_voxels: number; unsupported_voxels: number; unsupported_kept_voxels: number;
                      overhang_area_mm2: number; surface_area_mm2: number; plate_contact_mm2: number; limit_deg: number };
+  /** null unless "Limit stress" was on */
+  stress_limit: GenStressLimit | null;
   limits: string[]; notes: string[]; timing_s: Record<string, number>;
 }
 

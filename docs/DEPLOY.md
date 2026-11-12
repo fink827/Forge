@@ -83,8 +83,7 @@ Caddy/nginx, requests pass two proxies (the reverse proxy, then Next.js), so set
 
 ## What the 2026-11-10 features change for a deployment
 
-Checked against the code on the stacked branches in `docs/REVIEW.md` (not yet merged into
-`main`):
+Checked against the code of the branches in `docs/REVIEW.md`, merged into `main` on 2026-11-11:
 
 - **One new Python dependency:** `scikit-image==0.26.0` in `backend/requirements.txt` (marching
   cubes for generative-design meshes). The Docker image installs `requirements.txt`, so it is

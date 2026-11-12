@@ -84,7 +84,7 @@ gaps you find.
 
 ## Modules added on 2026-11-10, and where their tests are
 
-Everything here is on the stacked, unmerged branches listed in `docs/REVIEW.md`; per-feature
+Everything here was merged into `main` on 2026-11-11 (branches listed in `docs/REVIEW.md`); per-feature
 notes, numbers and limits are in `docs/streams/a.md`.
 
 | File | What it is for | Tests |
@@ -207,14 +207,14 @@ working drawer.
    wheels, the 3.12 grammar, the musl lockfile entries and the production build, fixed the
    fresh-clone `.env` bug, and added a build-time smoke test. The X/GL library list for VTK is
    CadQuery's usual set, not verified on a real build.
-3. **GitHub repo for Devpost.** Needs `git init`, a review that `.env`, `.venv`,
-   `node_modules` and `data/` are excluded, then a commit and push. Only do this when the user
-   asks, under their account.
+3. **GitHub repo for Devpost.** Done: `github.com/fink827/Forge`, private, CI green on `main`
+   since 2026-11-11. Still to decide by the user: make it public (or give judges access) and
+   add a LICENSE.
 4. **Interop proof (demo step 7).** The user opens an exported STEP in FreeCAD/Fusion/Onshape
    and an STL in a slicer.
 5. **Devpost personal sections and demo video.** The user records locally with their key.
 6. **Product gaps you could build next:**
-   - Threads are ISO coarse only (no fine, multi-start, NPT or imperial). Threaded parts take
+   - Threads: ISO coarse and fine, UNC/UNF; no multi-start or NPT. Threaded parts take
      2–9 s to analyse (dense meshes); a tapped-hole pattern of 3 is ≈1.7 s to build.
    - HTD grooves are still an approximation (no ISO 13050 data); GT2 uses the
      community-measured droftarts profile. Pitch and OD are exact.
@@ -289,8 +289,8 @@ under its own weight) and a streamed mesh-convergence study (`fea.convergence`,
    traction grooves", and confirm replies say "Claude · claude-opus-5-5".
 2. Record the demo video with the key active: the steps above, plus Export → STEP and STL,
    then open the STL in a slicer on camera.
-3. Create a GitHub repo and push: `git remote add origin …` then `git push -u origin main`
-   (or ask Claude to do it). Local commits already exist.
+3. ~~Create a GitHub repo and push.~~ Done (`fink827/Forge`, private). Make it public or give
+   judges access, and choose a LICENSE.
 4. Fill in Devpost from `docs/DEVPOST.md` (bracketed parts, GitHub link, video link) and
    upload the images in `docs/screenshots/` (order listed in DEVPOST.md).
 5. Optional: host a keyless live version per `docs/DEPLOY.md`.

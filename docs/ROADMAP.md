@@ -96,20 +96,20 @@ deadline).
 ### Week 1 · Nov 8–15 · generative design
 - ✅ **The pre-split refactor** (done Nov 8; see TEAM.md): `api.py` into routers, `store.ts` into
   slices, `types.ts` per area, the e2e spec per area, templates parse their own phrases, CI.
-- Push `main` and get CI green on GitHub.
+- ✅ Push `main` and get CI green on GitHub (green on Nov 11).
 - **Generative design (A3)** as an overnight run
   ([brief](briefs/matthew-01-generative-design.md)), then review, fix and merge it.
-  *Built on `matthew/generative-design` (Nov 10); review and merge still to do.*
-- Offline-parser false positives (P1); standoff template (A1). *Built on branches (Nov 10), not merged.*
+  *Built Nov 10; merged into `main` Nov 11.*
+- Offline-parser false positives (P1); standoff template (A1). *Built Nov 10; merged Nov 11.*
 
 ### Week 2 · Nov 16–22 · depth and hosting
-- FEA depth: modal + load-case envelope (A4); fine/imperial threads (A2). *Built on branches (Nov 10), not merged.*
+- FEA depth: modal + load-case envelope (A4); fine/imperial threads (A2). *Built Nov 10; merged Nov 11.*
 - Hosting (P6): build the Docker images for the first time; a public keyless URL.
 - **Decide on a key.** With one: the eval (P0), then start the design agent (P2).
 
 ### Week 3 · Nov 23–29 · real-world parts (US Thanksgiving is Nov 26: a short week)
 - Snap-fits, hinges, sheet metal + DXF, fits (A5); assemblies (A6), scoped to what fits.
-  *Built on branches (Nov 10), not merged: one assembly template (motor mount), one bend per sheet-metal part.*
+  *Built Nov 10, merged Nov 11: one assembly template (motor mount), one bend per sheet-metal part.*
 - Start the physical test (#7) early: print the original and the generated bracket and load
   them to failure. Printing and failing parts takes calendar time.
 - With a key: agent timeline UI and recorded replays (P3).

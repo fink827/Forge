@@ -59,13 +59,11 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   supports and one load case (a face load plus optional self-weight); it says so on every
   result, flags large deflections and singular peak stresses, and notes that FDM prints are
   weaker across layers.
-- <!-- draft from overnight run; verify numbers -->
-  **Generative design limits:** it maximises stiffness for a mass target and does not constrain
+- **Generative design limits:** it maximises stiffness for a mass target and does not constrain
   stress, so the verified safety factor is reported and can go down; supports are ideal; the
   output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
   orientation is only considered when a print direction is set. No physical test has been done yet.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Limits of the newer features:** one assembly template (the motor mount), with mates the
+- **Limits of the newer features:** one assembly template (the motor mount), with mates the
   template declares; threads in assemblies are plain cylinders at their major diameter; one
   bend per sheet-metal part and the K-factor is an input; the snap-fit formulas ignore the
   stress concentration at the root; natural frequencies are undamped and for a solid part
@@ -74,7 +72,8 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   capped at 52 turns per part (the CAD kernel's helical sweep fails past about 64, and meshing
   slows steeply before that).
 - **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
-  verifiable standard data was available); smooth-loft shells don't have uniform walls; FEA
+  verifiable standard data was available); smooth-loft shells don't have uniform walls; very
+  large helical gear pairs (around 400 teeth) can exceed the 45 s build limit; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
   Linux-arm64 wheels).
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
@@ -138,41 +137,35 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
   new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
   sizes for stiffness when asked ("…and deflect less than 1 mm").
-- <!-- draft from overnight run; verify numbers -->
-  **Generative design, checked by a second solver.** Pick the faces that are bolted down and the
+- **Generative design, checked by a second solver.** Pick the faces that are bolted down and the
   faces that carry the load, set a mass target and press Generate. A 3D topology optimiser
   carves the part into the stiffest shape that fits the target, and you watch the material
   dissolve iteration by iteration. FORGE turns the result into a watertight, printable mesh and
   then re-meshes it and runs its separate, validated FEA on it, next to the original part
-  under the same load. On the default L-bracket holding 5 kg: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7.
+  under the same load. On the default L-bracket holding 5 kg: 11.08 g → 6.65 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7.
   When only removing material from the existing shape, the same request saves 42 % of the mass
   but the safety factor drops from 5.3 to 3.8, and FORGE says so. This is a
   deterministic optimiser and solver; there is no AI in it.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Assemblies that are measured, not assumed.** Ask for a NEMA 17 motor mount and FORGE builds
+- **Assemblies that are measured, not assumed.** Ask for a NEMA 17 motor mount and FORGE builds
   the bracket, the motor, a coupler, the output shaft and four screws it picked from the ISO
   4762 length table. It then intersects every pair of parts with the CAD kernel (36 pairs,
   zero overlap) and measures all 17 mates on the finished solids: axes in line, parts touching
   where they should, 0.150 mm of clearance where it was designed. Set a screw 4 mm too long
   and it finds the four overlaps of 24.41 mm³ each, draws them in red, and says the screw
   bottoms out. An exploded view and a bill of materials come with it.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Vibration and load cases.** The same finite-element model gives natural frequencies and
+- **Vibration and load cases.** The same finite-element model gives natural frequencies and
   animated mode shapes (within 0.9 % of beam theory on a test beam), and several load cases
   analysed on one mesh with the governing case and a stress envelope.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Parts for real workshops.** A bent sheet-metal bracket with its flat pattern from the
+- **Parts for real workshops.** A bent sheet-metal bracket with its flat pattern from the
   bend-allowance formulas, exported as a DXF that is verified by reading it back; a snap-fit
   clip whose assembly strain and push-in force come from beam theory and agree with FORGE's
   own FEA of the clip; a hinge with measured clearances; fine-pitch and inch threads
   (M8×1, 1/4-20 UNC) that mate with zero interference; standoffs; and an ISO 286 fit lookup.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Design around a part you already have.** Import a STEP file and FORGE finds its round holes,
+- **Design around a part you already have.** Import a STEP file and FORGE finds its round holes,
   tells through from blind, recognises the bolt pattern (4 × Ø3 on a 31 mm square for a NEMA 17
   motor) and designs a plate that bolts to it. The plate is then measured against the imported
   solid: no overlap, seated on the face, every hole in line. This is geometry code, not AI.
-- <!-- draft from 2026-11-10 session; verify numbers -->
-  **Share links.** One click makes a read-only page for a design: the 3D view, the measured
+- **Share links.** One click makes a read-only page for a design: the 3D view, the measured
   analysis, and STEP/STL downloads, rebuilt from the specification for whoever opens it.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
@@ -198,15 +191,15 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **FEA:** gmsh tetrahedral mesh of the B-rep, 10-node quadratic elements assembled with
   vectorised NumPy, scikit-fem bases, and an algebraic-multigrid (pyamg) preconditioned
   conjugate-gradient solve.
-- <!-- draft from overnight run; verify numbers -->
-  **Generative design:** density-based topology optimisation (SIMP) on a voxel grid, written
+- **Generative design:** density-based topology optimisation (SIMP) on a voxel grid, written
   for this project: 8-node hexahedra, density filter, Heaviside projection, optimality-criteria
   update, and conjugate gradients preconditioned by a geometric multigrid whose coarse
-  operators are rebuilt exactly for every density field (96,000 voxels in 154 s on a laptop).
+  operators are rebuilt exactly for every density field (96,000 voxels in 155 s on a laptop).
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 677 backend tests and 30 real-browser Playwright tests <!-- draft from 2026-11-10 session; verify numbers -->. They include the full demo
+- **Tests:** 687 backend tests and 31 real-browser Playwright tests; GitHub Actions runs the
+  backend tests on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 104-prompt (83 create, 21 edit) offline-parser
@@ -238,17 +231,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - Strength isn't enough: the first optimised bracket passed its safety factor but deflected
   9 mm. FORGE now flags large deflections and can size for stiffness, which makes the same
   bracket thicker rather than thinner — an honest result we kept in the demo.
-- <!-- draft from overnight run; verify numbers -->
-  Topology optimisation in seconds: the textbook solver (algebraic multigrid) took 147 s for
+- Topology optimisation in seconds: the textbook solver (algebraic multigrid) took 147 s for
   12,000 voxels because its set-up had to be redone every iteration. A geometric multigrid that
   builds each coarse matrix from its eight child voxels took the same problem to 22 s with an
   identical answer.
-- <!-- draft from overnight run; verify numbers -->
-  An optimiser can't be trusted to grade itself. Every generated part is re-meshed and checked
+- An optimiser can't be trusted to grade itself. Every generated part is re-meshed and checked
   by the FEA that was validated before this feature existed; the two agree within
   12 % on deflection across the demos, and the result shows both numbers.
-- <!-- draft from overnight run; verify numbers -->
-  The mesher (gmsh) never returned on a plate with nine holes and can't be interrupted, so it
+- The mesher (gmsh) never returned on a plate with nine holes and can't be interrupted, so it
   now runs in a child process with a time limit, with a second route to a verification mesh.
 - [Your own challenges]
 
@@ -299,22 +289,22 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
 16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
 17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.4 mm, −38 % mass), with every FEA run listed.
-18. <!-- draft from overnight run; verify numbers --> `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
-19. <!-- draft from overnight run; verify numbers --> `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
-20. <!-- draft from overnight run; verify numbers --> `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
+18. `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
+19. `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
+20. `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
 
-21. <!-- draft from 2026-11-10 session; verify numbers --> `21-fea-load-cases.png`: two load cases on a bracket, with the governing case and the stress envelope.
-22. <!-- draft from 2026-11-10 session; verify numbers --> `22-vibration-modes.png`: the bracket's first natural frequency (447 Hz) and its mode shape.
-23. <!-- draft from 2026-11-10 session; verify numbers --> `23-assembly-mates.png`: the motor-mount assembly with its 17 measured mates.
-24. <!-- draft from 2026-11-10 session; verify numbers --> `24-assembly-exploded.png`: the same assembly, exploded.
-25. <!-- draft from 2026-11-10 session; verify numbers --> `25-assembly-clash.png`: a screw that is too long, found as four red overlaps of 24.41 mm³.
-26. <!-- draft from 2026-11-10 session; verify numbers --> `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
-27. <!-- draft from 2026-11-10 session; verify numbers --> `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
-28. <!-- draft from 2026-11-10 session; verify numbers --> `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
+21. `21-fea-load-cases.png`: two load cases on a bracket, with the governing case and the stress envelope.
+22. `22-vibration-modes.png`: the bracket's first natural frequency (447 Hz) and its mode shape.
+23. `23-assembly-mates.png`: the motor-mount assembly with its 17 measured mates.
+24. `24-assembly-exploded.png`: the same assembly, exploded.
+25. `25-assembly-clash.png`: a screw that is too long, found as four red overlaps of 24.41 mm³.
+26. `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
+27. `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
+28. `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
 
-29. <!-- draft from 2026-11-10 session; verify numbers --> `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
-30. <!-- draft from 2026-11-10 session; verify numbers --> `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
-31. <!-- draft from 2026-11-10 session; verify numbers --> `31-share-page.png`: a shared design as someone with the link sees it.
+29. `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
+30. `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
+31. `31-share-page.png`: a shared design as someone with the link sees it.
 
 ## Try it
 - Code: [GitHub link]

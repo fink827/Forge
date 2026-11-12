@@ -21,6 +21,8 @@ import numpy as np
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.TopAbs import TopAbs_ON, TopAbs_REVERSED
 from OCP.TopLoc import TopLoc_Location
@@ -86,7 +88,7 @@ def fast_diag(shape: cq.Shape) -> float:
     return cq.BoundBox(b).DiagonalLength
 
 
-def _surface_extremes(face_w, tri, loc) -> list[np.ndarray]:
+def _surface_extremes(face_w, tri, loc, dirs=None) -> list[np.ndarray]:
     """Exact extreme points of a free-form face in ±X/±Y/±Z: start from the extreme mesh node
     and sample the true surface densely over the triangles around it (in UV, so the samples
     stay inside the trimmed face)."""
@@ -100,6 +102,8 @@ def _surface_extremes(face_w, tri, loc) -> list[np.ndarray]:
     out = []
     for ax in range(3):
         for sgn in (1, -1):
+            if dirs is not None and (ax, sgn) not in dirs:
+                continue
             i = int(np.argmax(sgn * xyz[:, ax]))
             best = xyz[i]
             for t in tris[(tris == i).any(axis=1)]:
@@ -124,14 +128,39 @@ def exact_bbox(shape: cq.Shape) -> cq.BoundBox:
     from OCP.BRepBndLib import BRepBndLib
 
     b = Bnd_Box()
+    free = []  # free-form faces: (face, triangulation, location, mesh-node min, max, margin)
+    lo, hi = np.full(3, np.inf), np.full(3, -np.inf)  # over points known to lie on the shape
     for f in shape.Faces():
         loc = TopLoc_Location()
         tri = BRep_Tool.Triangulation_s(f.wrapped, loc)
         if f.geomType() in ANALYTIC or tri is None or not tri.HasUVNodes():
             BRepBndLib.AddOptimal_s(f.wrapped, b, False, False)
-        else:
-            for pt in _surface_extremes(f.wrapped, tri, loc):
-                b.Add(cq.Vector(*pt).toPnt())
+            continue
+        trsf = loc.Transformation()
+        xyz = np.array([[q.X(), q.Y(), q.Z()] for q in (tri.Node(i).Transformed(trsf) for i in range(1, tri.NbNodes() + 1))])
+        mn, mx = xyz.min(axis=0), xyz.max(axis=0)
+        lo, hi = np.minimum(lo, mn), np.maximum(hi, mx)  # mesh nodes lie on the exact surface
+        # how far the exact surface can bulge past its mesh nodes: the triangulation's own
+        # measured deflection, with a wide safety factor
+        margin = 10.0 * max(float(tri.Deflection()), 1e-4) + 1e-6
+        free.append((f, tri, loc, mn, mx, margin))
+    if free:
+        if not b.IsVoid():  # analytic faces' optimal bounds are exact
+            xmin, ymin, zmin, xmax, ymax, zmax = b.Get()
+            lo, hi = np.minimum(lo, [xmin, ymin, zmin]), np.maximum(hi, [xmax, ymax, zmax])
+        # Only a face whose mesh comes within its margin of the box so far can extend the box,
+        # so only those are refined on the exact surface (a 365-tooth helical gear: a handful of
+        # its 2,000 tooth flanks instead of all of them).
+        # Refined per direction: every flank of a gear touches its end planes (z), but only the
+        # few teeth at the rim's x/y extremes can set those sides of the box.
+        for f, tri, loc, mn, mx, margin in free:
+            dirs = {(ax, -1) for ax in range(3) if mn[ax] - margin < lo[ax]} | \
+                   {(ax, 1) for ax in range(3) if mx[ax] + margin > hi[ax]}
+            if dirs:
+                for pt in _surface_extremes(f.wrapped, tri, loc, dirs):
+                    b.Add(cq.Vector(*pt).toPnt())
+            b.Add(cq.Vector(*mn).toPnt())  # its nodes are on the shape
+            b.Add(cq.Vector(*mx).toPnt())
     return cq.BoundBox(b)
 
 
@@ -289,7 +318,9 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
     face_sets = [{hash(f.wrapped) for f in snap.Faces()} for _, snap in history] if history else []
     off = 0
     tri_off = 0
-    for fi, face in enumerate(shape.Faces()):
+    all_faces = shape.Faces()
+    n_faces, meshed, area_sum = len(all_faces), 0, 0.0
+    for fi, face in enumerate(all_faces):
         loc = TopLoc_Location()
         tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
         if tri is None or tri.NbTriangles() == 0:
@@ -307,9 +338,16 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
         pos.append(v)
         idx.append(t)
         face_ranges.append([tri_off, len(t)])
-        info = {"id": fi, "type": face.geomType(), "area": round(face.Area(), 4)}
-        c = face.Center()
-        info["center"] = [round(c.x, 4), round(c.y, 4), round(c.z, 4)]
+        # area and centre from one surface integration: Face.Area() and Face.Center() each run
+        # the same BRepGProp.SurfaceProperties call (on a 365-tooth helical gear, 2,000 faces,
+        # the second call cost about 10 s)
+        sp = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face.wrapped, sp)
+        area_sum += sp.Mass()
+        meshed += 1
+        c = sp.CentreOfMass()
+        info = {"id": fi, "type": face.geomType(), "area": round(sp.Mass(), 4)}
+        info["center"] = [round(c.X(), 4), round(c.Y(), 4), round(c.Z(), 4)]
         try:
             if info["type"] == "CYLINDER":
                 cyl = BRepAdaptor_Surface(face.wrapped).Cylinder()
@@ -357,6 +395,9 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
         "faces": faces_info,
         "_P": P,
         "_I": I,
+        # the part's surface area, summed from the faces integrated above (None if a face had no
+        # mesh): `analyse` uses it instead of integrating every face a second time
+        "_area": area_sum if meshed == n_faces else None,
     }
 
 
@@ -482,7 +523,9 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
     for c, m in zip(comps, meshes):
         cm = get_material(c.material) if c.material else mat
         v = volume(c.shape, c.adaptive_volume)
-        a = c.shape.Area()
+        a = m.get("_area")
+        if a is None:
+            a = c.shape.Area()
         bb = exact_bbox(c.shape)
         com = cq.Shape.centerOfMass(c.shape)
         # a reference part is a mounting envelope (a motor, say): its volume says nothing about its mass

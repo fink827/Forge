@@ -77,6 +77,56 @@ def _inside(solid: cq.Shape, pt: cq.Vector, tol: float = 1e-5) -> bool:
     return c.State() in (TopAbs_IN, TopAbs_ON)
 
 
+CLIP_MIN_FACES = 400  # below this a direct boolean is already fast
+
+
+def _worth_clipping(a: cq.Shape, b: cq.Shape) -> bool:
+    return len(a.Faces()) + len(b.Faces()) >= CLIP_MIN_FACES
+
+
+def _clipped(s: cq.Shape, other: cq.Shape, bs, bo) -> cq.Shape:
+    """`s` cut down to the region where it can meet `other`: the overlap of the two bounding
+    boxes, grown by 1 % of the smaller part's size. Whatever the two parts have in common lies
+    inside both boxes, so (s ∩ region) ∩ (other ∩ region) = s ∩ other exactly. Two meshing gears
+    of 150 and 365 teeth overlap in a sliver a few teeth wide; intersecting the whole gears made
+    OpenCascade split all 2,000 flank faces against each other (40 s)."""
+    pad = 0.01 * min(bs.DiagonalLength, bo.DiagonalLength) + 1e-3
+    lo = cq.Vector(max(bs.xmin, bo.xmin) - pad, max(bs.ymin, bo.ymin) - pad, max(bs.zmin, bo.zmin) - pad)
+    hi = cq.Vector(min(bs.xmax, bo.xmax) + pad, min(bs.ymax, bo.ymax) + pad, min(bs.zmax, bo.zmax) + pad)
+    box = cq.Solid.makeBox(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, pnt=lo)
+    return s.intersect(box)
+
+
+APART_MM = 1e-3  # clearer than this, two parts can't share volume (the boolean's own fuzz is far below it)
+
+
+def _apart(ca: cq.Shape, cb: cq.Shape) -> bool:
+    """True when the clipped pieces provably don't overlap: their exact minimum distance (OCC
+    BRepExtrema, multithreaded) exceeds APART_MM, and no solid of one lies inside the other (a
+    part swallowed whole by the other has its boundary far from the other's too). On two
+    meshing helical gears that conclude "no overlap" this is a few seconds where the boolean
+    took 25. When the pieces are closer, the caller runs the boolean."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.Extrema import Extrema_ExtFlag_MIN
+
+    if not ca.Solids() or not cb.Solids():
+        return True  # one part has nothing inside the shared region
+    d = BRepExtrema_DistShapeShape()
+    d.LoadS1(ca.wrapped)
+    d.LoadS2(cb.wrapped)
+    d.SetFlag(Extrema_ExtFlag_MIN)
+    d.SetMultiThread(True)
+    d.Perform()
+    if not d.IsDone() or d.Value() <= APART_MM:
+        return False
+    for s, other in ((ca, cb), (cb, ca)):  # containment: one vertex of each solid, tested in the other piece
+        for sol in s.Solids():
+            v = sol.Vertices()
+            if v and _inside(other, cq.Vector(*v[0].toTuple())):
+                return False
+    return True
+
+
 def _overlap(a: cq.Shape, b: cq.Shape) -> "cq.Shape | None | str":
     """The solid common to a and b, None when they don't overlap, or "unverified" when the
     kernel's answer fails a sanity check. A boolean between surfaces that line up exactly (two
@@ -86,7 +136,13 @@ def _overlap(a: cq.Shape, b: cq.Shape) -> "cq.Shape | None | str":
     if (ba.xmin > bb.xmax or bb.xmin > ba.xmax or ba.ymin > bb.ymax or bb.ymin > ba.ymax
             or ba.zmin > bb.zmax or bb.zmin > ba.zmax):
         return None
-    common = a.intersect(b)
+    if _worth_clipping(a, b):
+        ca, cb = _clipped(a, b, ba, bb), _clipped(b, a, bb, ba)
+        if _apart(ca, cb):
+            return None
+        common = ca.intersect(cb)
+    else:
+        common = a.intersect(b)
     try:
         if common.Volume() <= VOLUME_TOL:
             return None

@@ -315,13 +315,16 @@ Every part without the flag is bit-for-bit unchanged (asserted for every templat
   NURBS one: the same decision, 1.6–3 s cheaper on big pulleys.
 - `tests/test_volume.py` (5 tests, 98 s): the default pulley, both default belt-drive pulleys
   and the 138-tooth `BIG_BELT` pulley; every GT2 pulley the older-template sweep accepted
-  (re-drawn with the same seed: 12 pulleys); against `nurbs_volume` (1e-5) and a 0.01 mm mesh
+  (re-drawn with the same seed: 10 pulleys, 2 single ones and 4 belt drives' 8); against `nurbs_volume` (1e-5) and a 0.01 mm mesh
   (1e-3); only GT2 pulleys flagged; reported volume and mass; STEP read-back.
 
-### Numbers (default belt drive; machine loaded at ~10, so times are upper bounds)
+### Numbers (re-timed at load ~5; medians of 7)
 
 | | `Volume()` | Now reported | NURBS reference | Extra time |
 |---|---|---|---|---|
-| Driver pulley | 1,637.83 mm³ (+4.9e-4) | 1,637.03 mm³ (7e-7) | 1,637.03 mm³ | 15 ms |
+| Driver pulley | 1,637.83 mm³ (+4.9e-4) | 1,637.03 mm³ (7e-7) | 1,637.03 mm³ | 14.5 ms |
 | Driven pulley | 5,130.45 mm³ (+8.9e-4) | 5,125.91 mm³ (2e-9) | 5,125.91 mm³ | 27 ms |
-| 138-tooth driver (BIG_BELT) | 105,851 mm³ (+3.8e-3) | 105,446 mm³ (5e-7) | 105,446 mm³ | 146 ms |
+| 280-tooth driven (BIG_BELT) | 1,085,960 mm³ (+1.6e-3) | 1,084,261 mm³ (4e-7) | 1,084,261 mm³ | 262 ms |
+| 138-tooth driver (BIG_BELT) | 105,851 mm³ (+3.8e-3) | 105,446 mm³ (5e-7) | 105,446 mm³ | 145 ms |
+
+Tests on the branch: full backend suite 715 passed (22 min, machine shared); no frontend change, so the browser suite was not re-run.

@@ -90,7 +90,7 @@ Each of these is a choice a session made so the work could continue. Change any 
     0.4 % high on them.~~ **Resolved without a trade-off (row 23, 2026-11-12):** GT2 pulleys are
     now integrated with OpenCascade's adaptive Gauss–Kronrod rule (`engine.volume`), which
     agrees with the NURBS volume to 2e-6 and with a 0.01 mm mesh to 1e-3 on every GT2 pulley
-    tested, for 15–30 ms more per pulley on the default belt drive (0.15–0.25 s on the
+    tested, for 15–30 ms more per pulley on the default belt drive (0.15–0.26 s on the
     138:280-tooth one). Every other part type is bit-for-bit unchanged.
 14. **Very large helical gear pairs still time out** (150:365 teeth with a 30° helix and 180 mm
     face: 64 s; 130:392 at module 4.1: 50 s). Nothing is broken, the time just grows with size.

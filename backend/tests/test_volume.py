@@ -92,7 +92,7 @@ def test_every_gt2_pulley_the_older_sweep_accepted_agrees_with_both_references()
                 assert v == pytest.approx(nurbs_volume(c.shape), rel=1e-5), (tid, c.name, p)  # measured: ≤ 1.9e-6
                 assert v == pytest.approx(fine_mesh_volume(c.shape), rel=1e-3), (tid, c.name, p)
                 checked += 1
-    assert checked >= 8, checked  # measured 2026-11-12: 2 pulleys + 5 belt drives' 10
+    assert checked == 10, checked  # 2026-11-12: 2 single pulleys + 4 belt drives × 2
 
 
 def test_only_gt2_pulleys_are_flagged_and_every_other_part_is_unchanged():

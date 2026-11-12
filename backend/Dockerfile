@@ -1,10 +1,13 @@
 FROM python:3.12-slim
 # `import cadquery` loads OCP and all of VTK (including its OpenGL/UI rendering modules), which
 # link X11/GL client libraries even though FORGE never opens a window. This is the set
-# CadQuery's own container images install.
+# CadQuery's own container images install. gmsh (FEA, generative design) links the same X11/GL
+# set plus the OpenMP runtime, libgomp1, which the slim image lacks: without it `import gmsh`
+# fails and FEA reports itself unavailable (found by the CI Docker job, 2026-11-12).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libgl1 libegl1 libglu1-mesa libglib2.0-0 libx11-6 libxext6 libxrender1 libxcursor1 \
         libxft2 libxinerama1 libxfixes3 libxi6 libsm6 libice6 libfontconfig1 libfreetype6 \
+        libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .
@@ -15,6 +18,14 @@ COPY forge ./forge
 RUN FORGE_DB=/tmp/smoke.db python -c "import forge.api; from forge.engine import build_design; \
 from forge.spec import default_spec; b = build_design(default_spec('wheel')); \
 print('smoke ok', round(b['analysis']['totals']['volume_mm3'], 1))" && rm -f /tmp/smoke.db
+# On x86-64, FEA and generative design must be available: import their libraries directly so a
+# missing system library fails the build with its own error message. (On arm64 gmsh and pyamg
+# have no wheels and FEA is documented as unavailable, so the check is skipped there.)
+RUN python -c "import platform; x86 = platform.machine() in ('x86_64', 'AMD64'); \
+import importlib; [importlib.import_module(m) for m in (('gmsh', 'skfem', 'pyamg', 'skimage.measure') if x86 else ())]; \
+from forge import fea; from forge.topopt import pipeline; \
+assert not x86 or (fea.available() and pipeline.available()), 'FEA/generative unavailable'; \
+print('fea', fea.available(), 'generative', pipeline.available())"
 ENV FORGE_DB=/data/forge.db PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8000

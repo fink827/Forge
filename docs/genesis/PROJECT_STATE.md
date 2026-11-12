@@ -13,14 +13,14 @@ feature freeze Thu Dec 3. One developer (Matthew) plus Claude Code sessions. No 
 key exists on this machine; the Claude path is implemented and unit-tested against a stub but
 has never run for real.
 
-## Git (2026-11-12, about 03:00 ET)
+## Git (2026-11-12, about 04:40 ET)
 
 | Ref | Commit | What |
 |---|---|---|
 | `origin/main` = `main` | `1dd6c02` | Everything up to brief 03 tasks 1–2. CI green on `9198e5b`; `1dd6c02` not yet confirmed. |
 | `matthew/gt2-volume` | `7f30c20` | Task 3: exact GT2 pulley volume. On top of `main`. |
-| `matthew/gear-timeouts` | on top of `gt2-volume` | Task 4: faster big gear pairs (partial). |
-| `matthew/genesis` | on top of `gear-timeouts` | These documents, the audit fixes, the handoff. |
+| `matthew/gear-timeouts` | `dd056b5` | Task 4: faster big gear pairs (partial). On top of `gt2-volume`. |
+| `matthew/genesis` | tip of the branch | These documents, audit fixes, the tour, two-bend sheet metal, the handoff. On top of `gear-timeouts`. |
 
 The three branches are stacked: merging them in that order is always a fast-forward. None is
 merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`,
@@ -30,17 +30,20 @@ merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-har
 
 | Suite | Result | When, where |
 |---|---|---|
-| Backend `pytest -q` | 715 passed (22 min) | `matthew/gt2-volume`, 2026-11-12 02:05 |
-| Backend `pytest -q` | see `AUTONOMOUS_WORK_LOG.md` | `matthew/gear-timeouts`, after its 6 new tests |
-| Browser `playwright test` | 32 passed (11 min) | `matthew/topopt-convergence` (= `main`), 2026-11-12 01:20 |
-| `tsc --noEmit`, `eslint src e2e` | clean | same |
+| Backend `pytest -q` | 715 passed (22 min) | `matthew/gt2-volume` |
+| Backend `pytest -q` | 721 passed (20 min) | `matthew/gear-timeouts` |
+| Backend `pytest -q` | **746 passed** (20.7 min) | `matthew/genesis` at `015e35e`, 04:37 |
+| Browser `playwright test` | **32 passed** (15.6 min) | `matthew/genesis` tip, 04:52 |
+| `tsc --noEmit`, `eslint src e2e shots`, `pyflakes forge scripts tests` | clean | `matthew/genesis` |
+| `next build` (production, `.next-build`) | succeeds | `matthew/genesis` |
+| Random sweeps (older near-default 330 sets, newer 88, sheet metal 60, gear pair 30) | 0 failed except 1 gear pair over the timeout | `matthew/genesis` / `gear-timeouts` |
 | Linux CI (backend + frontend jobs) | green | `9198e5b`, confirmed by Matthew 2026-11-12 |
 
 ## What works (verified by tests and evidence scripts)
 
 - **Parts:** 17 templates, conversational edits with diffs and versions, feature → face
   highlighting, real ISO threads (≤ 52 turns), gears, pulleys, belt drives, hinge, snap-fit,
-  standoff, sheet-metal bracket (one bend) with DXF, motor-mount assembly with fastener
+  standoff, sheet-metal bracket (L, U-channel or Z) with DXF, motor-mount assembly with fastener
   selection, measured mates and an exact overlap check. Random sweeps: `docs/evidence/features/`.
 - **Measurement:** exact B-rep volume, area, centre of mass, bounding box; GT2 pulleys now
   integrated exactly (`matthew/gt2-volume`); wall thickness by ray casting; print orientation.
@@ -66,8 +69,9 @@ merged or pushed. Matthew merges and pushes himself (`docs/briefs/matthew-03-har
 
 ## Incomplete or not started
 
-- Big helical gear pair 150:365 × 180 mm still exceeds the 45 s timeout (REVIEW decision 14).
-- Sheet metal with more than one bend (brief 03 stretch).
+- Big helical gear pair 150:365 × 180 mm still exceeds the 45 s timeout (REVIEW decision 14);
+  the user now gets advice with the timeout.
+- Sheet metal: two bends done (U, Z); different angles per bend and more than two bends are not.
 - Physical load test of a printed bracket; user testing; a new demo video (the current one
   predates the 2026-11-10 features).
 - Repository licence (gmsh is GPL-2.0+) and making the repo public: Matthew's decision.

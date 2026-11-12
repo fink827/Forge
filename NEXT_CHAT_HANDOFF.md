@@ -46,9 +46,9 @@ Three unmerged branches, **stacked** so each merge is a fast-forward in this ord
 
 | Order | Branch | Contents | Tests on its tip |
 |---|---|---|---|
-| 1 | `matthew/gt2-volume` | Task 3: exact GT2 pulley volume (adaptive Gauss–Kronrod, flagged components only). REVIEW decision 13 resolved. | backend 715 passed |
-| 2 | `matthew/gear-timeouts` | Task 4 (partial): same-answer speedups for big gear pairs (face integration once, bounding box refined only where it can grow, overlap clipped + exact distance certificate). 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over 45 s. | backend 721 passed |
-| 3 | `matthew/genesis` | `docs/genesis/*`, this file; audit fixes (generative runs in their own worker pool; whole-backend pyflakes clean and in CI); guided demo ends with a verified generative run; two-bend sheet metal (U and Z). | see section 7 |
+| 1 | `matthew/gt2-volume` (`7f30c20`) | Task 3: exact GT2 pulley volume (adaptive Gauss–Kronrod, flagged components only). REVIEW decision 13 resolved. | backend 715 passed |
+| 2 | `matthew/gear-timeouts` (`dd056b5`) | Task 4 (partial): same-answer speedups for big gear pairs (face integration once, bounding box refined only where it can grow, overlap clipped + exact distance certificate). 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over 45 s. | backend 721 passed |
+| 3 | `matthew/genesis` (tip) | `docs/genesis/*`, this file; audit fixes (generative runs in their own worker pool; whole-backend pyflakes clean and in CI; timeouts say what to change; one unlabelled field labelled); the guided demo ends with a verified generative run (2 min); two-bend sheet metal (`form` = `u_channel` / `z_bracket`); screenshots 01 and 16 regenerated. | backend 746, browser 32 passed |
 
 ## 5. Decisions waiting for Matthew
 
@@ -68,9 +68,19 @@ depend on the machine (A7, re-time on the host); generative download links are i
 Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
 `docs/genesis/FUTURE_RISKS.md`.
 
-## 7. Tests actually run (see `docs/genesis/AUTONOMOUS_WORK_LOG.md` for the latest)
+## 7. Tests actually run
 
-(filled in at the end of the session)
+| What | Result | Where |
+|---|---|---|
+| Backend `pytest -q` | 746 passed (20.7 min) | `matthew/genesis` tip |
+| Browser `playwright test` | **32 passed** (15.6 min) | `matthew/genesis` tip |
+| `tsc --noEmit`, `eslint src e2e shots`, `pyflakes forge scripts tests` | clean | tip |
+| `next build` (production) | succeeds, 162 kB first load | tip |
+| Sweeps | older near-default 330 sets 0 failed; newer 88 sets 0 failed; sheet metal 60 sets 0 failed; gear pair 30 sets 1 failed (the timeout case) | tip / `gear-timeouts` |
+| Same-answer check of the engine speedups | bounding box, face areas/centres, total area bit-for-bit on 37 components | `gear-timeouts` |
+
+Not run: Linux CI on any overnight branch (they are not pushed); the e2e job on CI (manual);
+Docker; any real-key Claude call.
 
 ## 8. Warnings for the next session
 

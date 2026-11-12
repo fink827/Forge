@@ -17,9 +17,13 @@ For the next session or Matthew. Updated as the overnight work proceeds; the ful
 
 1. Verify state: `git log --oneline -5` on each branch; `cd backend && .venv/bin/python -m pytest -q`
    (15–20 min, background); `cd frontend && npx tsc --noEmit && npx eslint src e2e`.
-2. Brief 03 stretch: sheet metal with two bends (`backend/forge/templates/sheet_metal.py`,
-   `tests/test_sheet_metal.py` shows the one-bend checks to extend).
-3. Lead the guided demo and the start screen into generative design (`PROJECT_VISION.md`).
+2. After Matthew merges: watch CI on the new tip (first Linux run of tonight's 36 new backend tests: 710 on main, 746 on the tip).
+3. If Matthew picks option (b) for REVIEW decision 14: time helical gear pairs on the hosting
+   machine and refuse past a measured teeth × face-width limit, with the "type the printed
+   number and it's accepted" test the other refusals have.
+4. Brief 03 is otherwise complete. Next by value: whatever unblocks the P1s (hosting, the eval);
+   without Matthew's input, the next useful engineering is persisting generative results on disk
+   (audit A8) or per-bend angles for sheet metal.
 
 ## Commands
 

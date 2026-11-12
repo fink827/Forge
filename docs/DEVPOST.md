@@ -207,7 +207,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 745 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 746 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
   backend tests on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

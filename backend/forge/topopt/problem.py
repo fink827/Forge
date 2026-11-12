@@ -645,6 +645,9 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     prob.max_iter = 105
     if options.get("max_iter"):
         prob.max_iter = int(options["max_iter"])
+    if options.get("stage_iters"):  # scripts only: a different cap per β stage (convergence studies)
+        prob.stage_iters = tuple(int(v) for v in options["stage_iters"])
+        prob.max_iter = sum(prob.stage_iters)
     if mat["id"] == "tpu":
         notes.append("TPU is far from linear-elastic; treat the result as qualitative.")
     half = None

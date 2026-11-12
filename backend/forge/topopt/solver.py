@@ -163,6 +163,13 @@ class Problem:
     max_iter: int = 120
     tol: float = 0.01  # stop when max |Δρ| < tol at the final β
     min_stage_iters: int = 3
+    # A run that reaches its iteration cap is reported as *settled* (not as converged) when, over
+    # the last `settle_window` iterations of the final β stage, the compliance changed by less
+    # than `settle_compliance` (relative) and fewer than `settle_moving` of the voxels changed
+    # by more than `tol` in any one of them. Report only: it never stops a run.
+    settle_window: int = 10
+    settle_compliance: float = 5e-3
+    settle_moving: float = 5e-3
     snapshot_every: int = 2
     linear_solver: str = "auto"  # auto (direct when small, else mg) | direct | mg | amg
     cg_rtol: float = 1e-6  # during the iterations; the final analysis always uses ≤ 1e-8
@@ -932,7 +939,8 @@ def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
             s.timing["update"] += time.perf_counter() - tu
             change = float(np.abs(rho_new - rho_now).max())
             rho = rho_new
-            row = {"i": it, "compliance": c, "volume_fraction": float(rho_now.mean()), "change": change,
+            moving = int((np.abs(rho_new - rho_now) > p.tol).sum())
+            row = {"i": it, "compliance": c, "volume_fraction": float(rho_now.mean()), "change": change, "moving": moving,
                    "beta": float(beta), "seconds": round(time.perf_counter() - t0, 3), **extra}
             history.append(row)
             emit({"type": "iter", **row})
@@ -951,6 +959,15 @@ def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
     c_final = float(np.sum(s.weights * np.einsum("ic,ic->c", s.F, U)))
     emit({"type": "density", "i": it, "final": True, **_snapshot(s, rho)})
     gray = float(np.mean(4 * rho[s.design] * (1 - rho[s.design])))
+    # How still the design was at the end: the last `settle_window` iterations of the final stage.
+    tail = [h for h in history if h["beta"] == float(p.betas[-1])][-(p.settle_window + 1):]
+    settle = {"window": p.settle_window, "voxels": s.n, "tol": p.tol, "compliance_change": None, "moving": None,
+              "moving_share": None, "settled": bool(converged)}
+    if len(tail) == p.settle_window + 1:
+        dc_rel = abs(c_final - tail[0]["compliance"]) / abs(c_final)  # tail[0] is the design before the window
+        mv = max(h["moving"] for h in tail[1:])
+        settle.update(compliance_change=float(dc_rel), moving=int(mv), moving_share=mv / s.n,
+                      settled=bool(converged or (dc_rel < p.settle_compliance and mv / s.n < p.settle_moving)))
     stress = None
     if stress_on:  # measured on the final design, not taken from the last iteration
         s_solid = s.solid_stress(U)
@@ -972,6 +989,7 @@ def optimize(problem: Problem, on_event: Callable[[dict], None] | None = None,
         "volume_fraction": float(rho.mean()),
         "iterations": it,
         "converged": converged,
+        "settle": settle,
         "change": change,
         "beta": float(beta),
         "gray_level": gray,  # 0 = black-and-white, 1 = all ρ = 0.5

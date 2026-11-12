@@ -251,6 +251,10 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         prediction["compliance_nmm"] = opt["compliances"]
         for row in opt["history"]:
             row["compliance"] *= 2
+            row["moving"] *= 2
+        opt["settle"]["voxels"] *= 2  # counts are for the whole part; the shares are unchanged
+        if opt["settle"]["moving"] is not None:
+            opt["settle"]["moving"] *= 2
     times["optimise"] = time.perf_counter() - t
     check()
 
@@ -369,7 +373,14 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     if checks["min_wall_mm"] is not None and checks["min_wall_mm"] < 0.8:
         notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
                      "Raise the minimum member size for FDM.")
-    if not opt["converged"]:
+    st = opt["settle"]
+    if not opt["converged"] and st["settled"]:
+        notes.append(f"The optimiser ran its full {opt['iterations']} iterations. The design had settled by then: over "
+                     f"the last {st['window']} iterations the stiffness measure (compliance) changed by "
+                     f"{100 * st['compliance_change']:.2f} % and at most {st['moving']:,} of {st['voxels']:,} voxels "
+                     f"({100 * st['moving_share']:.2f} %) were still changing by more than {st['tol']:g} per iteration "
+                     f"(largest change in the last one: {opt['change']:.3f}).")
+    elif not opt["converged"]:
         notes.append(f"The optimiser stopped at its iteration cap ({opt['iterations']}); the design was still "
                      f"changing slightly (largest density change {opt['change']:.3f}).")
     times["total"] = time.perf_counter() - t0
@@ -378,7 +389,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         "component": pp.component,
         "material": {"id": pp.material["id"], "name": pp.material["name"], "density": density},
         "optimisation": {k: opt[k] for k in ("iterations", "converged", "compliance", "volume_fraction", "gray_level",
-                                             "history", "elements", "dofs", "solver", "timing", "beta", "change", "stress")},
+                                             "history", "elements", "dofs", "solver", "timing", "beta", "change", "stress", "settle")},
         "prediction": prediction,
         "mesh": mesh_payload(mesh["P"], mesh["I"]),
         "bbox": mesh["bbox"],

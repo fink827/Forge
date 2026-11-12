@@ -248,6 +248,8 @@ def half_problem(prob: Problem, axis: int) -> Problem:
                    domain=np.ascontiguousarray(prob.domain[tuple(el)]),
                    solid=None if prob.solid is None else np.ascontiguousarray(prob.solid[tuple(el)]),
                    void=None if prob.void is None else np.ascontiguousarray(prob.void[tuple(el)]),
+                   stress_exclude=(None if prob.stress_exclude is None
+                                   else np.ascontiguousarray(prob.stress_exclude[tuple(el)])),
                    meta={**prob.meta, "symmetry": name})
 
 

@@ -75,3 +75,33 @@ def mbb(nx: int, ny: int, nz: int, h: float = 1.0, E: float = 1.0, nu: float = 0
     kw.setdefault("volfrac", 0.3)
     kw.setdefault("rmin", 1.5 * h)
     return Problem(shape=shape, h=h, E=E, nu=nu, fixed=fixed, loads=[LoadCase(nodes, forces)], **kw)
+
+
+def lbracket(n: int, ny: int = 1, leg: float = 0.4, h: float = 1.0, E: float = 1.0, nu: float = 0.3,
+             force: float = 1.0, **kw) -> Problem:
+    """The L-bracket stress benchmark (Duysinx & Bendsøe 1998; Le et al. 2010): an L-shaped
+    domain in the x-z plane, n voxels along each arm and `leg`·n voxels wide, ny voxels thick.
+    The top of the upright arm is clamped; the free end face of the horizontal arm carries a
+    uniform downward shear of total `force`. The inside (re-entrant) corner at (leg·n, leg·n) is
+    where a stiffness-only design leaves a stress concentration. The two rows of voxels at the
+    clamp are kept solid and left out of the stress aggregate (`stress_exclude`): a clamp is a
+    stress singularity, and voxels that cost no stress must not be free to turn grey."""
+    a = int(round(leg * n))
+    shape = (n, ny, n)
+    dom = np.ones(shape, bool)
+    dom[a:, :, a:] = False
+    X = node_coords(shape, h)
+    ijk = np.rint(X / h).astype(np.int64)
+    fixed = np.zeros((len(X), 3), bool)
+    fixed[(ijk[:, 2] == n) & (ijk[:, 0] <= a)] = True
+    sel = (ijk[:, 0] == n) & (ijk[:, 2] <= a)
+    nodes = np.flatnonzero(sel)
+    w = _edge_weights(ijk[sel, 1], ny) * _edge_weights(ijk[sel, 2], a)
+    forces = np.zeros((len(nodes), 3))
+    forces[:, 2] = -force * w / w.sum()
+    excl = np.zeros(shape, bool)
+    excl[:a, :, n - 2:] = True
+    kw.setdefault("volfrac", 0.4)
+    kw.setdefault("rmin", 1.5 * h)
+    return Problem(shape=shape, h=h, E=E, nu=nu, fixed=fixed, loads=[LoadCase(nodes, forces)], domain=dom,
+                   solid=excl.copy(), stress_exclude=excl, **kw)

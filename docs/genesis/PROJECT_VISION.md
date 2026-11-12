@@ -39,7 +39,7 @@ explained, not faked; deterministic code is never called AI.
 
 ### User journey (target)
 
-First visit → the start screen shows four example requests and a "60-second tour" → one click
+First visit → the start screen shows four example requests and a "2-minute guided demo" (since 2026-11-12 it ends with generative design) → one click
 builds a bracket → the tour runs FEA on it ("holds 5 kg, safety factor 5.3") → generative design
 carves it (watch it form; verified by a second solver) → export STL and share a link. Errors are
 sentences that say what to change (the sweeps check this). Long jobs show phases and can be

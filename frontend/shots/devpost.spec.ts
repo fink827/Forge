@@ -171,7 +171,7 @@ test("15 belt drive in motion", async ({ page }) => {
 test("16 guided demo tour", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("/");
-  await page.getByRole("button", { name: /Run the 60-second guided demo/ }).click();
+  await page.getByRole("button", { name: /Run the 2-minute guided demo/ }).click();
   await expect(page.getByTestId("tour-caption")).toContainText("2/6", { timeout: 60_000 });
   await expect(page.getByText("Z 18.00 mm")).toBeVisible({ timeout: 60_000 });
   await settle(page, 1500);

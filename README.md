@@ -98,9 +98,10 @@ been built here (no Docker on the development machine); see "Feature status".
 
 ## Hackathon demo script
 
-The fastest way: press **Run the 60-second guided demo** on the start screen. It drives the
+The fastest way: press **Run the 2-minute guided demo** on the start screen. It drives the
 real app (no recordings) through a wheel from plain language, a conversational edit, measured
-analysis, a feature → face trace, an FEA load check on a bracket and a moving belt drive.
+analysis, a feature → face trace, a moving belt drive, an FEA load check on a bracket, and a
+generative-design run on that bracket that a separate FEA then verifies.
 
 By hand:
 
@@ -394,7 +395,7 @@ The suite covers:
 - Real ISO metric threads (bolts, rods, nuts, tapped holes), helical gears, loft and sweep.
 - Linear-static FEA with validated accuracy, from the FEA tab or a plain-language load
   question answered in the chat; motion preview for gears, pulleys and belt drives; belt-drive
-  assemblies; dimensioned drawings; a guided 60-second demo.
+  assemblies; dimensioned drawings; a 2-minute guided demo.
 - Load-driven sizing (strength and optional stiffness), physical FEA presets, FEA in the PDF.
 - **Real-world parts:** a bent sheet-metal bracket with a verified DXF flat pattern
   (bend-allowance maths), a snap-fit clip sized by beam theory and cross-checked by FEA, a

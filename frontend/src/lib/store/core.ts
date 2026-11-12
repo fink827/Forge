@@ -123,16 +123,25 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
         await wait(4000);
         set({ featureFocus: null });
       }],
-      ["Real finite-element analysis — “will this bracket hold 5 kg?”", async () => {
-        await get().startFromTemplate("bracket");
-        await get().sendMessage("Will it hold 5 kg on the shelf?");
-        await wait(3500);
-      }],
       ["Assemblies that move: a belt drive with a whole-tooth belt, at the exact ratio", async () => {
         await get().newDesign();
         await get().sendMessage("Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.");
         get().setView({ motion: true });
         await wait(6000);
+        get().setView({ motion: false });
+      }],
+      ["Real finite-element analysis — “will this bracket hold 5 kg?”", async () => {
+        await get().startFromTemplate("bracket");
+        await get().sendMessage("Will it hold 5 kg on the shelf?");
+        await wait(3500);
+      }],
+      // the same supports and 5 kg load, now driving a real (draft-resolution) optimiser run
+      ["Generative design: carved to 60 % of the mass, then re-checked by a separate FEA", async () => {
+        get().setGen({ open: true, resolution: "draft", targetPct: 60, domain: "part", printDir: null,
+                       symmetry: null, extraCases: [], targetSf: null });
+        set({ rightTab: "simulate" });
+        await get().runGenerative();
+        await wait(5000);
       }],
     ];
     const total = steps.length;

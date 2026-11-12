@@ -84,7 +84,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - [State honestly whether the Claude path was exercised with a real key before submitting.]
 
 ## 5. Working demo
-- Live app: [URL]. No sign-up: open it and type a request, or press "Run the 60-second guided
+- Live app: [URL]. No sign-up: open it and type a request, or press "Run the 2-minute guided
   demo". It runs keyless with the offline parser; paste your own Anthropic key under
   Settings in the sidebar to use Claude.
 - If the live link is down: the demo video below, or run it locally (README → Quick start).

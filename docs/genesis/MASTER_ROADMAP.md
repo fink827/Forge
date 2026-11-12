@@ -20,7 +20,7 @@ video → Devpost → submit (Sun Dec 6).**
 | Hosting: x86-64 VM, one API process + Next.js (`DEPLOY.md`) | ⛔ | Decides future risks R2, R3, R6 |
 | Licence (GPL-compatible because of gmsh) and making the repo public | ⛔ | Submission requirement 6 |
 | A key for the eval (even a small prepaid one) | ⛔ | Submission requirement 3; judging 15 % |
-| REVIEW decision 14: the one gear pair over the timeout | ⛔ | Options and a recommendation in `REVIEW.md` |
+| REVIEW decision 14: the one gear pair over the timeout | ✅ | Decided 2026-11-12: leave it; re-time on the host |
 
 ## Phase 2 · Core completion
 
@@ -28,7 +28,7 @@ video → Devpost → submit (Sun Dec 6).**
 |---|---|---|
 | Brief 03 tasks 1–2 (stress limit, convergence evidence) | ✅ | merged, CI green |
 | Task 3 exact GT2 volume | 🔶 | `tests/test_volume.py` |
-| Task 4 big gear pairs | 🔶 partial | 1 sweep failure left (decision 14) |
+| Task 4 big gear pairs | ✅ partial, accepted | 1 sweep failure left; decision 14 = leave it |
 | Separate worker pool for generative runs (audit A4) | 🔶 | `tests/test_worker_isolation.py` |
 | Multi-bend sheet metal (stretch) | 🔲 | Bend allowance per bend, DXF read back, K = 0.5 volume check |
 

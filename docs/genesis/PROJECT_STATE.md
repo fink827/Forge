@@ -63,8 +63,8 @@ Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "H
 
 ## Incomplete or not started
 
-- Big helical gear pair 150:365 × 180 mm still exceeds the 45 s timeout (REVIEW decision 14);
-  the user now gets advice with the timeout.
+- Big helical gear pair 150:365 × 180 mm still exceeds the 45 s timeout; the user gets advice
+  with the timeout. Matthew decided to leave it (REVIEW decision 14, 2026-11-12); re-time on the host.
 - Sheet metal: two bends done (U, Z); different angles per bend and more than two bends are not.
 - Physical load test of a printed bracket; user testing; a new demo video (the current one
   predates the 2026-11-10 features).

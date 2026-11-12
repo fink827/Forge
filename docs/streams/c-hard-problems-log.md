@@ -21,7 +21,7 @@ measured in this session on the Mac (8 cores, other work running: times are roug
   resolved.
 - **Task 4 (big helical gear pairs time out): partly done.** Branch `matthew/gear-timeouts`.
   Same answers, faster: 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over
-  the 45 s timeout. Sweep: 1 failure instead of 2. REVIEW decision 14 has the options.
+  the 45 s timeout. Sweep: 1 failure instead of 2. REVIEW decision 14: Matthew chose to leave it (option a).
 - **Stretch (two-bend sheet metal): done** on `matthew/genesis`: U-channel and Z, closed-form checks for every number.
 
 ## Needs Matthew
@@ -32,8 +32,10 @@ measured in this session on the Mac (8 cores, other work running: times are roug
    evidence script uses the "fine" mesh, as for every other evidence run, and reads **3.90**.
    Every doc quotes 3.90.
 3. `matthew/topopt-convergence`: merged and pushed (main = 1dd6c02, 2026-11-12).
-4. Merge `matthew/gt2-volume` (branched from 1dd6c02), then `matthew/gear-timeouts` (on top of it).
-5. REVIEW decision 14: what to do about the one gear pair still over the timeout.
+4. `matthew/gt2-volume`, `matthew/gear-timeouts` and `matthew/genesis`: merged and pushed,
+   CI green on 068675b (2026-11-12).
+5. REVIEW decision 14: decided 2026-11-12, option (a), leave the one gear pair over the timeout;
+   re-time it on the host.
 
 ## Task 1 · Stress-constrained generative design
 

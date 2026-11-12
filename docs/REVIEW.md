@@ -108,6 +108,9 @@ Each of these is a choice a session made so the work could continue. Change any 
     teeth × face-width limit with the largest size that builds (needs timing on the hosting
     machine), or (c) raise the CAD timeout for gear pairs to 90 s. Recommendation: (a) until
     hosting exists; it affects only sizes far beyond hobby gears.
+    **Decided (Matthew, 2026-11-12, option a):** leave it. The timeout message says what to
+    change (`api.TIMEOUT_ADVICE`). Re-time the pair on the hosting machine once it exists; the
+    48 s was measured on a heavily loaded Mac.
 15. **Decided (Matthew, 2026-11-11, option A):** the generative-design test that checks the
     mapped load area now uses the limit `verify()` enforces (10 % plus the half-cell bevel)
     instead of a flat ±10 %, after Linux CI got 0.847 against macOS's 0.926.

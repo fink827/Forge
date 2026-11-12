@@ -53,17 +53,17 @@ Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROAD
 
 ## 5. Decisions waiting for Matthew
 
-1. **REVIEW decision 14:** the 150:365 × 180 mm helical gear pair still exceeds the 45 s
-   timeout. Options (a) leave it, (b) refuse past a measured limit, (c) raise the timeout for gear
-   pairs. Recommendation (a) until hosting exists.
-2. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
+REVIEW decision 14 (the 150:365 × 180 mm helical gear pair over the 45 s timeout) was decided
+2026-11-12: **leave it** (option a); re-time it on the host once one exists.
+
+1. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
    (x86-64), a licence + making the repo public.
 
 ## 6. Bugs and findings
 
 Fixed this session: GT2 volume up to 0.4 % high (Task 3); a timeout in the shared worker pool
 killed other users' generative runs (audit A4, reproduced by a test, then fixed); stale
-`docs/NEXT_SESSION.md`; dead code and lint gaps. Still open: the one gear pair (A5); timings
+`docs/NEXT_SESSION.md`; dead code and lint gaps. Accepted: the one gear pair (A5, decision 14 option a). Still open: timings
 depend on the machine (A7, re-time on the host); generative download links are in-memory (A8).
 Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
 `docs/genesis/FUTURE_RISKS.md`.

@@ -89,9 +89,14 @@ async def _design_error(_: Request, e: DesignError):
     return JSONResponse(status_code=422, content={"error": str(e), "errors": e.errors})
 
 
+TIMEOUT_ADVICE = ("Very large parts take longest to build and check: hundreds of gear or pulley teeth, wide "
+                  "helical faces, long real threads, many holes. Make it smaller or simpler and try again.")
+
+
 @app.exception_handler(CadTimeout)
 async def _timeout(_: Request, e: CadTimeout):
-    return JSONResponse(status_code=504, content={"error": str(e), "errors": [str(e)]})
+    msg = f"{e} {TIMEOUT_ADVICE}"  # say what to change, not only that it stopped
+    return JSONResponse(status_code=504, content={"error": msg, "errors": [str(e)]})
 
 
 # ----------------------------------------------------------------------------- routes

@@ -50,3 +50,20 @@ def test_why_it_needs_its_own_pool_a_timeout_kills_its_neighbours():
     """The same thing with the generative run in the shared pool: it is killed."""
     events = asyncio.run(run_while_another_job_times_out(worker.POOL))
     assert events[-1]["type"] == "error" and "crashed" in events[-1]["message"]
+
+
+def test_a_timeout_reaches_the_user_with_something_to_change(monkeypatch):
+    """The 504 a user sees says what to do, not only that the build stopped."""
+    from fastapi.testclient import TestClient
+
+    from forge import api
+
+    async def too_slow(*_a, **_k):
+        raise worker.CadTimeout("CAD operation exceeded 45 s and was terminated.")
+
+    with TestClient(api.app) as client:
+        monkeypatch.setattr(worker.POOL, "run", too_slow)
+        r = client.post("/api/build", json={"spec": default_spec("gear_pair")})
+    assert r.status_code == 504
+    body = r.json()
+    assert body["error"].startswith("CAD operation exceeded 45 s") and "Make it smaller or simpler" in body["error"]

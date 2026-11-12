@@ -1,0 +1,40 @@
+# Autonomous work log (2026-11-12, overnight)
+
+Times are America/New_York. The machine was shared with another workload all night (an iOS
+simulator app; load average 5–23), so wall times are upper bounds.
+
+## Before the autonomous window (with Matthew, 2026-11-11 evening)
+
+- Brief 03 Task 1 (stress-constrained generative design) and Task 2 (convergence evidence)
+  built, tested, merged and pushed by Matthew; `main` = `1dd6c02`; CI green on `9198e5b`.
+
+## 01:30–02:10 · Task 3, exact GT2 pulley volume (`matthew/gt2-volume`)
+
+- Reproduced: `Volume()` 4e-4 to 4e-3 high on GT2 pulleys vs `nurbs_volume`.
+- Tried and dropped (with reasons in `docs/streams/c-hard-problems-log.md`): per-face
+  corrections (OpenCascade's per-face contributions don't add up to the solid), the divergence
+  theorem along the extrusion axis, NURBS conversion of single faces, adaptive Gauss.
+- Chose OpenCascade's adaptive Gauss–Kronrod volume (1e-5 tolerance) for GT2 pulleys only.
+- Tests: `tests/test_volume.py` (5); full backend suite **715 passed**.
+- Commits `d2079a2`, `7f30c20`. REVIEW decision 13 resolved; README "Measured" bullet updated.
+- Correction made on the way: the log first said the sweep re-draw checks 12 pulleys; counted,
+  it is 10. Fixed in the log and the test now asserts exactly 10.
+
+## 02:10–02:40 · Task 4, big helical gear pairs (`matthew/gear-timeouts`)
+
+- Profiled the sweep's two failing sets; changed per-face integration, the exact bounding box
+  and the overlap check (all same-answer; bit-for-bit on 37 components).
+- Dropped: a second clipping round (slower), looser distance precision (no gain).
+- 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over 45 s.
+- Tests: `tests/test_overlap_clip.py` (6, including a clash control and a swallowed-part case);
+  77 existing assembly/hinge/belt/thread/geometry tests pass. Gear-pair sweep: 1 failure (was 2).
+- Commit `c534b3a`.
+
+## 02:40– · Project Genesis documents (`docs/genesis/`)
+
+- Wrote PROJECT_STATE, TECHNICAL_AUDIT, FUTURE_RISKS, PROJECT_VISION, MASTER_ROADMAP,
+  ARCHITECTURE, DECISIONS, this log, NEXT_ACTIONS.
+- Audit: no P0; three P1s all blocked on Matthew (key, hosting, licence); P2/P3 items listed
+  with evidence.
+
+(continued below as work proceeds)

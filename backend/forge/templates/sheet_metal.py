@@ -65,8 +65,9 @@ class SheetMetalBracketTemplate(Template):
               aliases=("width", "wide")),
         Param("flange_a", "Base flange", "float", 40.0, 5, 500, "mm", "Flanges",
               "Outside length of the flange lying flat, to the outside corner", aliases=("base flange", "flange a", "base")),
-        Param("flange_b", "Upright flange", "float", 30.0, 5, 500, "mm", "Flanges",
-              "Outside length of the bent-up flange, to the outside corner", aliases=("upright flange", "flange b", "upright")),
+        Param("flange_b", "Second flange", "float", 30.0, 5, 500, "mm", "Flanges",
+              "Outside length of the second flange (the upright of an L, the middle of a U or Z), to the outside "
+              "corner(s)", aliases=("upright flange", "second flange", "middle flange", "web", "flange b", "upright")),
         Param("bend_angle", "Bend angle", "float", 90.0, 10, 150, "°", "Bend",
               "Angle the upright is turned through (90° makes an L)", aliases=("bend angle",)),
         Param("bend_radius", "Inside bend radius", "float", 2.0, 0.2, 30, "mm", "Bend",

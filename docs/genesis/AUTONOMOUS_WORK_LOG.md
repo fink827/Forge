@@ -55,3 +55,21 @@ simulator app; load average 5–23), so wall times are upper bounds.
 - Commits `0b45edf`, `9eb5887`. Full backend and browser suites started at 03:07.
 - 03:28: full backend suite on `matthew/genesis` (`9eb5887`): **723 passed** (20.7 min, load ~6).
   Browser suite started right after.
+
+## 03:43–04:15 · Two-bend sheet metal, checks across everything
+
+- Browser suite on `9eb5887`: **32 passed** (15.1 min).
+- Brief 03 stretch done: U-channel and Z (`form`), 22 tests (closed forms, volume at K = 0.5 to
+  1e-9, DXF with two bend lines, face attribution, refusals); sheet-metal sweep of 60 random sets
+  0 failed. Form values renamed to `l_bracket` / `u_channel` / `z_bracket` so the panel reads
+  "u channel"; the second flange is labelled "Second flange" (it is the middle of a U or Z).
+  Checked in the running app: the prompt "sheet metal u-channel from 2 mm aluminium, 30, 50 and
+  30 mm flanges, 60 mm wide" builds a U with holes in all three flanges.
+- Full backend suite after the feature: **745 passed** (20.6 min).
+- Frontend production build (`NEXT_DIST_DIR=.next-build npx next build`): succeeds; first load
+  162 kB for `/`. (CI only type-checks and lints; this had not been run on these changes.)
+- Regression sweeps with all of tonight's engine changes: older templates near their defaults,
+  330 sets: 150 ok / 180 refused / **0 failed** (the same counts as the committed report); newer
+  templates, 88 sets: **0 failed**, 1 flagged (the documented motor-mount clash demo).
+- Screenshots 01 and 16 regenerated (they showed the old "60-second" button).
+- Commits `7e07d1e`, `f01df62`, `ad4f947`.

@@ -49,6 +49,7 @@ started by hand and has not been run on GitHub.
 | 20 | `matthew/sweep-near` | `cd backend && .venv/bin/python scripts/sweep_templates.py --older --near --n 30 --seed 20261111` (about 2 minutes): 150 of 330 sets build, 0 failures; `docs/evidence/features/sweep-near.md` | `pytest tests/test_template_sweep.py -k near` |
 | 21 | `matthew/stress-constraint` | L-Bracket → FEA → Generative design → Suggest → tick *Limit stress*, set 5 → Generate (draft, about 40 s): the amber box says "aimed for ≥ 5 … not reached at this mass target", safety factor about 4.4 (about 4.0 without the tick). `docs/evidence/generative/README.md`, section "Limit stress" | `pytest tests/test_topopt_stress.py tests/test_generative_api.py` and `npx playwright test e2e/generative.spec.ts -g "limit stress"` |
 | 22 | `matthew/topopt-convergence` | L-Bracket → FEA → Generative design → Suggest → Generate (draft): the grey line under the result ends "105 iterations … (iteration cap; settled)" and the notes say how little was still changing. `docs/evidence/generative/convergence.md` | `pytest tests/test_topopt.py -k "settle or cut_short"` |
+| 23 | `matthew/gt2-volume` | Belt drive (default) → Analysis: the driver pulley reads 1,637.03 mm³ (was 1,637.83: OpenCascade's plain rule, 0.05 % high); the driven one 5,125.91 (was 5,130.45). Any other part: same numbers as before | `pytest tests/test_volume.py tests/test_template_sweep.py -k "gt2 or volume"` |
 
 Whole suites: `cd backend && .venv/bin/python -m pytest -q` (15 to 20 minutes) and
 `cd frontend && npx playwright test` (about 11 minutes). Counts and results of the last full run
@@ -85,12 +86,12 @@ Each of these is a choice a session made so the work could continue. Change any 
     Matthew decided on 2026-11-10 to keep refusing.
 12. **The sweep counts a hand-set motor-mount screw length that runs into the motor as
     "flagged", not failed**: it is the documented clash demo, and the app reports it.
-13. **GT2 pulley volume and mass are reported from OpenCascade's `Volume()`, which reads up to
-    0.4 % high on them** (0.19 % at most over 12 random GT2 pulleys, 0.089 % on the default
-    belt drive; HTD and every other part type within 0.006 %). The exact value (NURBS conversion,
-    `engine.nurbs_volume`) costs 0.6 to 3 s per pulley per build. Row 19 uses it only to stop
-    the mesher re-meshing big pulleys; reporting it too would be a small change in
-    `engine.analyse`.
+13. ~~GT2 pulley volume and mass are reported from OpenCascade's `Volume()`, which reads up to
+    0.4 % high on them.~~ **Resolved without a trade-off (row 23, 2026-11-12):** GT2 pulleys are
+    now integrated with OpenCascade's adaptive Gauss–Kronrod rule (`engine.volume`), which
+    agrees with the NURBS volume to 2e-6 and with a 0.01 mm mesh to 1e-3 on every GT2 pulley
+    tested, for 15–30 ms more per pulley on the default belt drive (0.15–0.25 s on the
+    138:280-tooth one). Every other part type is bit-for-bit unchanged.
 14. **Very large helical gear pairs still time out** (150:365 teeth with a 30° helix and 180 mm
     face: 64 s; 130:392 at module 4.1: 50 s). Nothing is broken, the time just grows with size.
     They get the app's "CAD operation exceeded 45 s" message rather than a refusal with a

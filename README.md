@@ -162,8 +162,9 @@ still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSI
 Every check in the UI and PDF is tagged with what kind of result it is:
 
 * **Measured** (geometry): volume, surface area, centre of mass and bounding box come from the
-  exact OpenCascade B-rep (exception: on GT2 pulleys OpenCascade's volume integration reads up
-  to 0.4 % high; measured against converged meshes, `docs/streams/b-2026-11-11-log.md`). Minimum wall thickness comes from ray casts along the inward surface
+  exact OpenCascade B-rep. GT2 pulleys, whose spline grooves OpenCascade's default volume rule
+  reads up to 0.4 % high, are integrated adaptively instead; that agrees with an independent
+  NURBS integration to 2e-6 and with a 0.01 mm mesh to 1e-3 (`tests/test_volume.py`). Minimum wall thickness comes from ray casts along the inward surface
   normal (400 samples, vectorised Möller–Trumbore). The overhang/contact ranking is computed
   from mesh facets for six orientations, and the smallest cylindrical feature from B-rep faces.
   Tessellation fidelity compares mesh volume against B-rep volume.

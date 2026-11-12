@@ -182,7 +182,7 @@ class TimingPulleyTemplate(Template):
                 hole = (cq.Workplane("XZ").center(0, hub / 2).circle(d / 2)
                         .extrude(-(p["hub_diameter"] / 2 + 1)).rotate((0, 0, 0), (0, 0, 1), ang - 90.0))
                 body = h("Set-screw holes", body.cut(hole))
-        return [Component("Pulley", body.val().clean(), history=h.steps)]
+        return [Component("Pulley", body.val().clean(), history=h.steps, adaptive_volume=p["profile"] == "gt2")]
 
     # ------------------------------------------------------------------ metadata
     def feature_tree(self, p: dict[str, Any]) -> list[FeatureNode]:

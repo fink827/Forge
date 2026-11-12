@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..engine import DesignError, build_components, fast_diag, tessellate, wall_thickness
+from ..engine import DesignError, build_components, fast_diag, tessellate, volume, wall_thickness
 from ..materials import get_material
 from .solver import HEX, LoadCase, Problem, node_coords, node_id
 
@@ -440,7 +440,7 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
 
     mat = get_material(comp.material or rd.spec.material)
     density = float(mat["density"])
-    part_vol = float(shape.Volume())
+    part_vol = float(volume(shape, comp.adaptive_volume))
     original_mass = part_vol * density / 1000.0
     target_vol, target_mass = _target_volume(options, original_mass, density)
 

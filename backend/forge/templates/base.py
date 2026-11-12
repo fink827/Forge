@@ -125,6 +125,9 @@ class Component:
     # Stand-in for hidden-line drawings/thumbnails (e.g. threads simplified per ISO 6410).
     display_shape: cq.Shape | None = None
     drawing_note: str = ""
+    # Volume by adaptive integration (engine.volume): set for shapes whose linear-extrusion faces
+    # OpenCascade's fixed Gauss rule integrates poorly (GT2 pulley grooves: up to 0.4 % high).
+    adaptive_volume: bool = False
     # Bought, not made: listed in the BOM as "Purchased".
     purchased: bool = False
     # The geometry is a mounting envelope (e.g. a motor), not the real part: no mass is reported.

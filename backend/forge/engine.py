@@ -224,17 +224,47 @@ def _mesh(shape: cq.Shape, tol: float, control_first: bool = False) -> None:
 
     # Volume() integrates linear-extrusion faces (GT2 pulley grooves) poorly: up to 0.38 % high on a
     # 138-tooth pulley, which alone failed this check and sent it to a 4.3-million-triangle re-mesh.
-    # Before re-meshing such a part, compare against the volume of its NURBS conversion instead.
+    # Before re-meshing a part with such faces, compare against its adaptively integrated volume
+    # instead (the mesher sees shapes, not components, so it can't use Component.adaptive_volume).
     if off(shape.Volume()) and (not any(f.geomType() == "EXTRUSION" for f in shape.Faces())
-                                or off(nurbs_volume(shape))):
+                                or off(_gk_volume(shape))):
         BRepTools.Clean_s(shape.wrapped)
         run(True)
+
+
+VOLUME_GK_TOL = 1e-5
+
+
+def volume(shape: cq.Shape, adaptive: bool = False) -> float:
+    """The volume FORGE reports (and turns into mass).
+
+    OpenCascade's `Volume()` uses a fixed Gauss rule per face. That is exact enough for planes,
+    cylinders and cones, and for the spline flanks of gears (within 3e-5 of the NURBS volume over
+    the 2026-11-11 sweep), but not for the tightly curved spline grooves of GT2 pulleys, where it
+    reads up to 0.4 % high. With `adaptive` (set from `Component.adaptive_volume` by the templates
+    that build such shapes) the solid is integrated with OpenCascade's adaptive Gauss–Kronrod
+    rule instead (`VolumePropertiesGK`, relative tolerance 1e-5). That agrees with the
+    NURBS-converted volume (`nurbs_volume`: a different integrator on a different
+    representation) to about 1e-6 and costs 20–30 ms more than `Volume()` on a 20–60 tooth pulley.
+    Everything else gets `Volume()`, unchanged."""
+    if not adaptive:
+        return shape.Volume()
+    return _gk_volume(shape)
+
+
+def _gk_volume(shape: cq.Shape) -> float:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumePropertiesGK_s(shape.wrapped, props, VOLUME_GK_TOL, False, False, False, False, False)
+    return props.Mass()
 
 
 def nurbs_volume(shape: cq.Shape) -> float:
     """Volume of the shape converted to NURBS, integrated adaptively (1e-6 relative). It agrees with
     a converged fine mesh where Volume() does not (linear-extrusion faces), but costs 0.3–3 s on a
-    gear or pulley, so it is only used where Volume() is in doubt."""
+    gear or pulley. The app uses `volume()`; this stays as the independent reference in the tests."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
     from OCP.BRepGProp import BRepGProp
     from OCP.GProp import GProp_GProps
@@ -451,7 +481,7 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
     all_bb = None
     for c, m in zip(comps, meshes):
         cm = get_material(c.material) if c.material else mat
-        v = c.shape.Volume()
+        v = volume(c.shape, c.adaptive_volume)
         a = c.shape.Area()
         bb = exact_bbox(c.shape)
         com = cq.Shape.centerOfMass(c.shape)
@@ -754,12 +784,13 @@ def _export_dxf(rd) -> tuple[bytes, dict]:
 def verify_export(fmt: str, path: str, comps: list[Component], component: str | None,
                   mesh_tol: float | None = None) -> dict:
     sel = [c for c in comps if component in (None, "", c.name)]
-    expected = sum(c.shape.Volume() for c in sel)
+    expected = sum(volume(c.shape, c.adaptive_volume) for c in sel)
+    adaptive = any(c.adaptive_volume for c in sel)  # read the file back with the same integrator
     rep: dict[str, Any] = {"format": fmt, "bytes": os.path.getsize(path), "expected_volume_mm3": expected}
     if fmt == "step":
         imp = cq.importers.importStep(path)
         solids = imp.solids().vals()
-        vol = sum(s.Volume() for s in solids)
+        vol = sum(volume(s, adaptive) for s in solids)
         rep.update(reimported_solids=len(solids), reimported_volume_mm3=vol,
                    volume_error_pct=abs(vol - expected) / expected * 100,
                    all_valid=all(s.isValid() for s in solids))

@@ -15,7 +15,11 @@ measured in this session on the Mac (8 cores, other work running: times are roug
   the optimiser time, and two of four still miss the tolerance at 300 iterations). Running on
   changes the verified results by a few per cent, always towards stiffer. No design or hero
   number changes; a capped run now says whether it had settled, with the numbers.
-- Tasks 3–4 and the stretch: not started.
+- **Task 3 (exact GT2 pulley volume): done.** Branch `matthew/gt2-volume`. OpenCascade's own
+  adaptive integrator on the native shape, only for GT2 pulleys: within 2e-6 of the NURBS volume
+  on every GT2 pulley tested, +15–30 ms per pulley on the default belt drive. REVIEW decision 13
+  resolved.
+- Task 4 and the stretch: not started.
 
 ## Needs Matthew
 
@@ -24,7 +28,8 @@ measured in this session on the Mac (8 cores, other work running: times are roug
    the high-resolution stress-limited bracket. That was with the "normal" verification mesh. The
    evidence script uses the "fine" mesh, as for every other evidence run, and reads **3.90**.
    Every doc quotes 3.90.
-3. Merge `matthew/topopt-convergence` (steps given in chat, one at a time).
+3. `matthew/topopt-convergence`: merged and pushed (main = 1dd6c02, 2026-11-12).
+4. Merge `matthew/gt2-volume` (branched from 1dd6c02).
 
 ## Task 1 · Stress-constrained generative design
 
@@ -276,3 +281,47 @@ qualities), which is why the table above uses the fine mesh.
 Open for Matthew (no action needed unless wanted): raising the cap for the high resolution
 would make the hero about 7 % stiffer for about 2.6× the optimiser time, and would change every
 hero number. Not recommended before the deadline.
+
+## Task 3 · Exact GT2 pulley volume, cheaply
+
+Branch `matthew/gt2-volume`.
+
+### What was tried
+
+| Idea (from the brief and my own) | Result |
+|---|---|
+| Per-face sum of OpenCascade's volume contributions, correcting only the extrusion faces | **Wrong.** OpenCascade's per-face numbers don't add up to the solid's volume (a box with a hole sums to −251 mm³ for 5,623 mm³), so they can't be corrected face by face. Dropped. |
+| Divergence theorem along the extrusion axis (extrusion faces contribute zero) | Not applicable as built: the pulley has cylinders whose axes are *across* the extrusion direction (the D-shaft flat's set-screw boss and the bore), so the planar faces alone don't close the integral. Would need a special case per feature. Dropped. |
+| My own 1-D Gauss integral of each groove face (c·(t×d)·h/3) | Gave a different, larger total because of the same per-face bookkeeping problem (each face's contribution depends on the origin and on what OpenCascade does for the others). Dropped. |
+| NURBS-convert only the extrusion faces | Per-face again; and 0.1–1.3 s. Dropped. |
+| `BRepGProp.VolumeProperties` with an `eps` (adaptive Gauss) on the native shape | **Worse** than the plain rule: 0.4–4.4 % off. Not usable. |
+| `BRepGProp.VolumePropertiesGK` (adaptive Gauss–Kronrod) on the native shape | **Chosen.** Tolerance 1e-5: within 1e-5 to 4e-8 of the NURBS volume on the five reference pulleys, 14–40 ms on a 20–60 tooth pulley. (1e-4 is faster but up to 1e-5 off; 1e-6 is slower and no closer.) |
+
+Why only GT2 pulleys: over every swept parameter set (`sweep_templates.py` seed 20261111, 30
+per older template and 10 per newer one; 281 components), gears also have spline extrusion
+faces but the plain rule is within 3e-5 there, and GK on a big gear pair cost up to 2.4 s, so
+gears keep `Volume()`. HTD pulleys have circular grooves (cylinders) and are exact already.
+Every part without the flag is bit-for-bit unchanged (asserted for every template's defaults).
+
+### What changed
+
+- `Component.adaptive_volume` (`templates/base.py`), set by `pulley.py` and `belt_drive.py` for
+  the GT2 profile only.
+- `engine.volume(shape, adaptive)`: GK integration when asked, else `Volume()`. Used by
+  `engine.analyse` (reported volume and mass), `verify_export` (STEP read-back compares like with
+  like), `fea` (the mass in an FEA result) and `topopt.problem` (the original part's mass in
+  generative design).
+- The mesher's re-mesh guard (`engine._mesh`) now compares against the GK volume instead of the
+  NURBS one: the same decision, 1.6–3 s cheaper on big pulleys.
+- `tests/test_volume.py` (5 tests, 98 s): the default pulley, both default belt-drive pulleys
+  and the 138-tooth `BIG_BELT` pulley; every GT2 pulley the older-template sweep accepted
+  (re-drawn with the same seed: 12 pulleys); against `nurbs_volume` (1e-5) and a 0.01 mm mesh
+  (1e-3); only GT2 pulleys flagged; reported volume and mass; STEP read-back.
+
+### Numbers (default belt drive; machine loaded at ~10, so times are upper bounds)
+
+| | `Volume()` | Now reported | NURBS reference | Extra time |
+|---|---|---|---|---|
+| Driver pulley | 1,637.83 mm³ (+4.9e-4) | 1,637.03 mm³ (7e-7) | 1,637.03 mm³ | 15 ms |
+| Driven pulley | 5,130.45 mm³ (+8.9e-4) | 5,125.91 mm³ (2e-9) | 5,125.91 mm³ | 27 ms |
+| 138-tooth driver (BIG_BELT) | 105,851 mm³ (+3.8e-3) | 105,446 mm³ (5e-7) | 105,446 mm³ | 146 ms |

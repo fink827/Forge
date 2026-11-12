@@ -26,6 +26,7 @@ import cadquery as cq
 import numpy as np
 
 from .engine import DesignError, build_components
+from .engine import volume as engine_volume
 from .materials import get_material
 
 # per quality: (× target size, curvature refinement in elements per 2π, vertex budget)
@@ -677,7 +678,8 @@ def run_fea(spec: dict, setup: dict) -> dict:
     else:
         a = _analyse_mesh(X, tets, tris(fixtures), mesh_loads(defs[0][1]), mat, defs[0][2] if g_of[0] else None, size,
                           slides=slides)
-    geo = {"volume_mm3": float(shape.Volume()), "mass_g": float(shape.Volume() * mat["density"] / 1000)}
+    vol_exact = float(engine_volume(shape, comp.adaptive_volume))
+    geo = {"volume_mm3": vol_exact, "mass_g": float(vol_exact * mat["density"] / 1000)}
     out = {
         "component": comp.name,
         "material": a["material"],
@@ -753,7 +755,7 @@ def modal(spec: dict, setup: dict) -> dict:
         "component": comp.name,
         "material": out["material"],
         "mesh": {**out["mesh"], "size_mm": round(h, 3)},
-        "mass_g": float(shape.Volume() * mat["density"] / 1000),
+        "mass_g": float(engine_volume(shape, comp.adaptive_volume) * mat["density"] / 1000),
         "free": not fixtures and not sliders,
         "rigid_body_modes": out["rigid_body_modes"],
         "modes": out["modes"],

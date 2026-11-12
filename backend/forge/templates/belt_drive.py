@@ -127,8 +127,9 @@ class BeltDriveTemplate(Template):
         driver = _PULLEY.build(q1)[0].shape
         driven = _PULLEY.build(q2)[0].shape.translate(cq.Vector(g["C"], 0, 0))
         g1, g2 = _PULLEY._g(q1), _PULLEY._g(q2)
-        comps = [Component("Driver pulley", driver, feature="Driver pulley"),
-                 Component("Driven pulley", driven, feature="Driven pulley")]
+        gt2 = p["profile"] == "gt2"  # spline grooves: see Component.adaptive_volume
+        comps = [Component("Driver pulley", driver, feature="Driver pulley", adaptive_volume=gt2),
+                 Component("Driven pulley", driven, feature="Driven pulley", adaptive_volume=gt2)]
 
         # belt back band on the outside diameters
         z0 = g1["hub"] + g1["ft"] + q1["width_clearance"] / 2

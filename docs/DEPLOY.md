@@ -19,7 +19,8 @@ FORGE has two services:
   paste your key into the hosted app's Settings without ticking "remember".
 - Set a monthly spend limit on your key in the Anthropic Console anyway, as a backstop.
 
-**Recommended: Option B (one x86-64 VM, ≥ 2 vCPU and 4 GB).** Vercel caps a request it
+**Chosen (Matthew, 2026-11-12): Option B, one x86-64 VM, ≥ 2 vCPU and 4 GB. Step-by-step
+runbook with HTTPS: [`DEPLOY_VM.md`](DEPLOY_VM.md).** Vercel caps a request it
 proxies to an external backend (a `rewrites` destination, which is how the frontend reaches the
 API) at **120 s** ([vercel.com/docs/limits](https://vercel.com/docs/limits), "Proxied request
 timeout", checked 2026-11-12). A "Fast" generative run takes about 1½ min and a "High" one

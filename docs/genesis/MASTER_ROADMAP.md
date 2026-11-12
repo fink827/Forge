@@ -4,7 +4,7 @@ Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea). Thi
 what is left by dependency. ✅ done · 🔶 on a branch, not merged · 🔲 not started · ⛔ blocked
 on Matthew (a decision, a key, hardware or people).
 
-Critical path: **hosting decision → host + re-time → eval with a key →
+Critical path: **rent the VM + deploy → re-time → eval with a key →
 video → Devpost → submit (Sun Dec 6).**
 
 ## Phase 0 · Stabilise (now)
@@ -17,7 +17,7 @@ video → Devpost → submit (Sun Dec 6).**
 
 | Task | State | Notes |
 |---|---|---|
-| Hosting: x86-64 VM, one API process + Next.js (`DEPLOY.md`) | ⛔ | Decides future risks R2, R3, R6 |
+| Hosting: x86-64 VM, one API process + Next.js (`DEPLOY.md`) | ✅ | Decided 2026-11-12: one VM, Docker Compose + Caddy (`DEPLOY_VM.md`) |
 | Licence (GPL-compatible because of gmsh) and making the repo public | ⛔ | Submission requirement 6 |
 | A key for the eval (even a small prepaid one) | ⛔ | Submission requirement 3; judging 15 % |
 | REVIEW decision 14: the one gear pair over the timeout | ✅ | Decided 2026-11-12: leave it; re-time on the host |
@@ -36,8 +36,9 @@ video → Devpost → submit (Sun Dec 6).**
 
 | Task | State | Acceptance |
 |---|---|---|
-| Build the Docker images; deploy keyless | ⛔ | Health shows `fea: true`, `generative: true` |
-| Re-time on the host: `sweep_templates.py --older --near`, generative draft run | 🔲 | 0 sweep failures; UI time hints match |
+| Build the Docker images (CI job "Docker images build and start") | 🔶 | Job green on `main` |
+| Rent the VM, deploy keyless (`DEPLOY_VM.md`) | ⛔ | Health shows `fea: true`, `generative: true`, `configured: false` |
+| Re-time on the host: `scripts/host_timing.py` | 🔲 | No accepted request over its limit; UI time hints match |
 | Run `scripts/eval_claude.py` with a key; fix what it finds | ⛔ | Pass rate recorded in `DEVPOST.md` §3 |
 
 ## Phase 4 · Product experience

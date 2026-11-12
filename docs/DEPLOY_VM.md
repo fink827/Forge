@@ -1,0 +1,117 @@
+# Deploying FORGE on one VM (the chosen setup)
+
+Matthew chose this setup on 2026-11-12 (why: `DEPLOY.md`, "Recommended"). Everything runs on one
+x86-64 Linux machine: the backend and frontend containers from `docker-compose.yml`, and Caddy
+in front for HTTPS (`docker-compose.prod.yml`, `deploy/Caddyfile`). No API key goes on the
+server: visitors bring their own, or use the offline parser.
+
+**Not yet done on a real host.** CI builds the images and starts them on x86-64 Linux, with and
+without Caddy (`.github/workflows/ci.yml`, "Docker images build and start"), but no one has run
+these steps on a rented VM yet. Note anything that differs and fix this file.
+
+Steps marked **(you)** need an account, a payment or a credential: only Matthew does those.
+
+## 1. Rent the machine (you)
+
+- **x86-64**, not ARM (gmsh and pyamg have no ARM Linux wheels: FEA and generative design would
+  switch off). At least **2 vCPU and 4 GB RAM**, 40 GB disk. Ubuntu 24.04.
+- Add your SSH public key when creating it.
+- Firewall: allow inbound TCP 22, 80 and 443 (and UDP 443 for HTTP/3), nothing else.
+- Note the public IPv4 address.
+
+## 2. A host name
+
+Caddy needs a host name for the HTTPS certificate. Either:
+
+- **Your own domain:** add an `A` record pointing at the IP, e.g. `forge.example.org`; or
+- **No DNS at all:** `<ip with dashes>.sslip.io` resolves to that IP by itself, e.g.
+  `203-0-113-7.sslip.io` for 203.0.113.7. Fine for a hackathon demo link.
+
+Below, `<host>` is that name.
+
+## 3. Install Docker and git
+
+```bash
+ssh root@<ip>
+```
+
+```bash
+apt-get update && apt-get install -y docker.io docker-compose-v2 git && docker compose version
+```
+
+`docker compose version` must be 2.24 or newer (the overlay uses `!reset`).
+
+## 4. Get the code
+
+While the repository is private, give the server a read-only **deploy key** (you): on the
+server
+
+```bash
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/forge_deploy && cat ~/.ssh/forge_deploy.pub
+```
+
+then GitHub → the repo → Settings → Deploy keys → Add, paste it, leave "Allow write access"
+**unticked**. Then:
+
+```bash
+GIT_SSH_COMMAND="ssh -i ~/.ssh/forge_deploy" git clone git@github.com:fink827/Forge.git forge && cd forge && git config core.sshCommand "ssh -i ~/.ssh/forge_deploy"
+```
+
+Once the repository is public, `git clone https://github.com/fink827/Forge.git forge` is enough.
+
+## 5. Start it
+
+```bash
+cd ~/forge && echo "FORGE_DOMAIN=<host>" > .env
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+The first build takes a while (CadQuery, gmsh and the Next.js build; CI takes 10–20 minutes on
+2 vCPU). The backend image runs its own smoke test while building, so a missing library fails
+the build instead of the first request. `.env` here only holds the host name; it is git-ignored.
+**Never put `ANTHROPIC_API_KEY` in it** (or in `backend/.env`).
+
+## 6. Check it
+
+From your Mac:
+
+```bash
+curl https://<host>/api/health
+```
+
+It must show `"cad":"ok"`, `"fea":true`, `"generative":true` and `"configured":false` (no server
+key). Then open `https://<host>` and run the guided demo once.
+
+## 7. Re-time the limits on this machine
+
+The 45 s CAD timeout, the 52-turn thread cap and the generative time hints were measured on the
+Mac (audit A7). From your Mac, with nobody else using the site:
+
+```bash
+cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge" && python3 backend/scripts/host_timing.py https://<host> --label "<provider, plan, vCPU, RAM>" --out docs/evidence/host-timing.md
+```
+
+It takes about 10 minutes (add `--skip-high` to leave out the 3–5 minute generative run). Give
+the report to the next Claude session: it decides whether `FORGE_CAD_TIMEOUT`, the thread cap or
+the UI hints change, and re-checks REVIEW decision 14's gear pair (the report's last build row).
+
+## Updating after a merge
+
+```bash
+cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Projects, share links and stored FEA runs live in the `forge-data` volume and survive this.
+Generative download links do not survive a restart (audit A8).
+
+## Logs, stopping, cost
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 100
+```
+
+`docker compose ... down` stops it (add `-v` only to delete all projects). The VM costs money
+until you delete it at the provider, after judging.

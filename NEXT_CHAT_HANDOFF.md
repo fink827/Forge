@@ -56,8 +56,11 @@ Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROAD
 REVIEW decision 14 (the 150:365 × 180 mm helical gear pair over the 45 s timeout) was decided
 2026-11-12: **leave it** (option a); re-time it on the host once one exists.
 
-1. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
-   (x86-64), a licence + making the repo public.
+Hosting was decided 2026-11-12: **one x86-64 VM** (≥ 2 vCPU, 4 GB) with Docker Compose and
+Caddy; runbook `docs/DEPLOY_VM.md`. Matthew rents it; nobody has run the runbook on a real VM yet.
+
+1. **The remaining P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): renting the VM and following
+   `docs/DEPLOY_VM.md`; a key for the eval; a licence + making the repo public.
 
 ## 6. Bugs and findings
 
@@ -94,8 +97,8 @@ Not run: the e2e job on CI (manual); Docker; any real-key Claude call.
 
 ## 9. Remaining roadmap (priority order)
 
-See `docs/genesis/MASTER_ROADMAP.md`. Short version: hosting decision → deploy and
-re-time → eval with a key → physical test and user testing (need Matthew) → new video →
+See `docs/genesis/MASTER_ROADMAP.md`. Short version: rent the VM and deploy
+(`docs/DEPLOY_VM.md`) → re-time (`backend/scripts/host_timing.py`) → eval with a key → physical test and user testing (need Matthew) → new video →
 screenshots → Devpost → submit.
 
 ---

@@ -80,6 +80,8 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      FORGE_DOMAIN: localhost  # for docker-compose.prod.yml
     steps:
       - uses: actions/checkout@v4
       - name: Build images (the backend build runs its own smoke test)
@@ -106,12 +108,47 @@ jobs:
           curl -sf -X POST http://localhost:3000/api/build -H 'content-type: application/json' \
             -d '{"spec":{"template":"bracket","params":{}}}' -o build.json
           python3 -c "import json; d = json.load(open('build.json')); assert not d.get('error'), d; v = d['analysis']['totals']['volume_mm3']; assert v > 0, v; print('bracket volume', round(v, 3), 'mm3')"
+      # The production overlay (docs/DEPLOY_VM.md): Caddy in front with HTTPS (a local
+      # certificate for "localhost" here), the frontend port closed, and a generative run's
+      # progress streamed through Caddy and Next.js line by line.
+      - name: Behind Caddy (docker-compose.prod.yml)
+        run: |
+          docker compose stop
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+          for i in $(seq 1 60); do
+            if curl -sfk https://localhost/api/health -o health.json; then break; fi
+            sleep 5
+          done
+          cat health.json
+          python3 -c "import json; h = json.load(open('health.json')); assert h['cad'] == 'ok' and h['fea'] is True, h"
+          if curl -s -m 5 http://localhost:3000 -o /dev/null; then echo "frontend port 3000 is still open"; exit 1; fi
+      - name: A generative run streams through Caddy
+        run: |
+          python3 - <<'PY'
+          import json, ssl, time, urllib.request
+          ctx = ssl._create_unverified_context()  # Caddy's local certificate for "localhost"
+          H = {"content-type": "application/json", "X-Forge-Client": "ci-docker-caddy-0001"}
+          def post(path, body):
+              return urllib.request.urlopen(urllib.request.Request("https://localhost" + path, json.dumps(body).encode(), H), context=ctx, timeout=600)
+          spec = {"template": "bracket", "params": {}}
+          s = json.load(post("/api/fea/suggest", {"spec": spec}))
+          body = {"spec": spec, "fixtures": s["fixtures"], "loads": [{"faces": s["load_faces"], "force_n": 50, "direction": s["direction"]}],
+                  "target_fraction": 0.4, "resolution": "draft"}
+          t0, times, events = time.time(), [], []
+          for line in post("/api/generative/stream", body):
+              if line.strip():
+                  times.append(time.time() - t0); events.append(json.loads(line))
+          print(len(events), "events; first at %.1f s, last at %.1f s" % (times[0], times[-1]), "; ends with", events[-1]["type"])
+          assert events[-1]["type"] == "result", events[-1]
+          # streamed, not buffered to the end: the first event long before the last
+          assert times[0] < 0.5 * times[-1], times[:3]
+          PY
       - name: Container logs
         if: always()
-        run: docker compose logs --no-color --tail 200
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --no-color --tail 200
       - name: Stop
         if: always()
-        run: docker compose down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml down -v
 
   e2e:
     name: Browser e2e (manual)

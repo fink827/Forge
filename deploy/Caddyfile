@@ -1,0 +1,10 @@
+# HTTPS in front of FORGE on one VM (docker-compose.prod.yml). Caddy gets and renews a Let's
+# Encrypt certificate for FORGE_DOMAIN by itself; ports 80 and 443 must be reachable.
+{$FORGE_DOMAIN} {
+	# No `encode`: compression can hold back the NDJSON progress streams (generative design,
+	# FEA convergence); Next.js already compresses pages and assets.
+	reverse_proxy frontend:3000 {
+		# pass each streamed progress line on at once
+		flush_interval -1
+	}
+}

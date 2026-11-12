@@ -1,0 +1,29 @@
+# Production overlay for one VM: HTTPS with Caddy in front, the frontend no longer exposed
+# directly. Use with the base file (Docker Compose ≥ 2.24 for `!reset`):
+#
+#   FORGE_DOMAIN=forge.example.org docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Runbook: docs/DEPLOY_VM.md.
+services:
+  backend:
+    environment:
+      FORGE_CORS_ORIGINS: https://${FORGE_DOMAIN:?set FORGE_DOMAIN to the site's host name}
+      # Caddy replaces any client-sent X-Forwarded-For with the client's IP; Next.js may add one
+      # more hop. The backend takes the 2nd entry from the right, or the only one.
+      FORGE_TRUSTED_PROXIES: "2"
+  frontend:
+    ports: !reset []
+  caddy:
+    image: caddy:2.11.7
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      FORGE_DOMAIN: ${FORGE_DOMAIN:?set FORGE_DOMAIN to the site's host name}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [frontend]
+    restart: unless-stopped
+volumes:
+  caddy-data:
+  caddy-config:

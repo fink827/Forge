@@ -56,8 +56,10 @@ Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "H
 
 - **The Claude path** (structured outputs, repair loop, BYOK): unit-tested with a mocked API
   only. Never run with a real key. Blocked on a key (Matthew's decision).
-- **Docker images / hosting:** `docs/DEPLOY.md` exists; the images have never been built (no
-  Docker on this Mac). No hosted demo.
+- **Docker images / hosting:** hosting decided 2026-11-12 (one x86-64 VM with Docker Compose
+  and Caddy, `docs/DEPLOY_VM.md`). A CI job builds and starts the images, with and without
+  Caddy, on push to `main`; until it has passed, the images have never been built (no Docker on
+  this Mac). No hosted demo yet.
 - **Wall times on an idle machine** for tonight's speedups: the machine was shared all night
   (load 5–23), so the times quoted are upper bounds.
 

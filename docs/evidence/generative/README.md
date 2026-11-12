@@ -145,6 +145,54 @@ The same bracket and load as above (bounding-box design space, 60 % mass), print
 
 The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.
 
+## Limit stress: the part-only bracket again
+
+The same bracket, load, design space and mass target as "material removed from the part only" above, with "Limit stress" on and a safety-factor target of 5 (99th-percentile von Mises ≤ 10.0 MPa). The first two stages of the run are the same stiffness-only optimisation; from iteration 46 the optimiser also holds down a p-norm (p = 8) of its voxel stresses, rescaled every iteration to their 99th percentile. Both results are checked by the same independent FEA.
+
+![L-bracket, material removed from the part only, with the stress limit](bracket_part_stress.png)
+
+| | Original part | Stiffness only | With the stress limit |
+|---|---|---|---|
+| Mass | 11.08 g | 6.42 g | 6.47 g |
+| Verified safety factor (p99) | 5.34 | 3.77 | **3.90** |
+| von Mises, 99th percentile | 9.36 MPa | 13.25 MPa | 12.80 MPa |
+| von Mises, peak | 37.6 MPa | 137.2 MPa | **56.3 MPa** |
+| Max deflection | 1.215 mm | 1.405 mm | 1.851 mm |
+| Compliance in the optimiser's voxel model | | 34.73 N·mm | 46.48 N·mm |
+| Optimiser run | | 133 s | 155 s |
+
+- **The target of 5 was not reached**: verified 3.90. The optimiser's own voxel model reads 3.56 (14.06 MPa against the 10.0 MPa limit).
+- What the limit cost: max deflection +32 %, voxel-model compliance +34 %, optimiser time 133 s → 155 s. Mass: 6.47 g against a target of 6.65 g.
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 36,784 elements, 190,167 dofs; mapped load area 99 % and fixed area 47 % of the originals.
+- Mesh: 147,828 triangles, watertight, 1 shell, thinnest wall 0.66 mm (ray cast). Run: 105 iterations (iteration cap).
+- Note: The verified safety factor (3.90) is below the target you set of 5. Raise the mass target and generate again: the stress limit was on, and this is as far as it got at this mass.
+- Note: 1 unconnected piece of the optimised design (0.20 g) carried no load and was removed.
+- Note: 1 of the part's 4 holes is no longer in the design: the optimiser left the material around it unconnected. Raise the mass target if that hole is needed.
+- Note: 1 sealed internal void(s) were filled (+0.01 g).
+- Note: Thinnest measured wall: 0.66 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
+- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.047).
+
+### Why a percentile safety factor falls when material is removed
+
+The safety factor uses the 99th percentile of the stress over the material that is left. The bracket's highest stress is at the root of its upright wall, and in the part-only design space the optimiser cannot add material there. Take away lightly stressed material and the same hot region is a larger share of what remains, so the percentile rises even if no stress anywhere goes up. From the solid part's own voxel stresses (71,680 voxels, the optimiser's grid and solver), leaving its hottest voxels exactly as they are:
+
+| Mass kept | 99th-percentile stress | Safety factor |
+|---|---|---|
+| 100 % | 10.15 MPa | 4.92 |
+| 90 % | 10.38 MPa | 4.81 |
+| 80 % | 10.68 MPa | 4.68 |
+| 70 % | 10.99 MPa | 4.55 |
+| 60 % | 11.37 MPa | 4.40 |
+| 50 % | 11.94 MPa | 4.19 |
+
+So at 60 % mass a safety factor of about 4.4 is the most this voxel model allows without lowering the stress at the wall root itself, which removing material cannot do. The voxel model and the independent FEA don't read exactly the same stress, so compare the trend, not the digits.
+
+What the limit does and doesn't constrain: a smooth aggregate (p-norm) of the voxel model's stresses, scaled to their 99th percentile. It approximates the limit and does not guarantee it; the peak stress at sharp corners and supports is not limited.
+
+Files: `bracket_part_stress.png`, `bracket_part_stress.3mf`, `bracket_part_stress.stl`
+
+This section's run: commit `22e1328`, written 2026-11-11 22:51, macOS-15.6.1-arm64-arm-64bit-Mach-O.
+
 ## Solver benchmarks
 
 `benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: the run times of the optimiser alone on the two reference grids.
@@ -153,4 +201,4 @@ The voxel rule is exact on the optimised voxels. The mesh figure is measured on 
 
 Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `8bc4cb6`; written 2026-11-10 04:51.
 
-Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint), triangle-mesh output (no STEP), print orientation and layer direction not considered.
+Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint, except in the "Limit stress" section, where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (no STEP), print orientation and layer direction not considered.

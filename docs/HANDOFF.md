@@ -67,7 +67,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 677 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 707 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -75,7 +75,7 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 30 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 32 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (31 Devpost images, 3200×1920, real headless WebGL).
@@ -150,6 +150,13 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   the optimisation), mirror symmetry (`problem.half_problem`: half the part is solved), several
   load cases (`setup.load_cases`; each verified, the worst is the headline), and an MMA update
   (`Problem(update="mma")`; OC is the default).
+- "Limit stress" (`options.target_sf`, API `target_sf`, added 2026-11-11): `Problem.stress_limit` =
+  strength ÷ safety factor on the 99th percentile. `Simp.stress` (relaxed centre stress, p-norm,
+  adjoint sensitivity), `Simp.responses`, `mma.py` (`mma_step`: several constraints, elastic
+  variables, dual solved with L-BFGS-B). On only in the last two β stages (`stress_stage = -2`);
+  the first two are the unchanged OC iterations. The result's `stress_limit` says target,
+  optimiser figure and verified outcome. Tests: `tests/test_topopt_stress.py`. What was tried,
+  and why a target can be out of reach: `docs/streams/c-hard-problems-log.md`.
 - `_gmsh_worker.py`: gmsh runs in a child process with a time limit (it can hang on some
   surfaces and can't be interrupted in-process).
 - API: `routes/generative.py`. `POST /api/generative/stream` (NDJSON) and

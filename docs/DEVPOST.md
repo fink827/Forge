@@ -59,8 +59,11 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   supports and one load case (a face load plus optional self-weight); it says so on every
   result, flags large deflections and singular peak stresses, and notes that FDM prints are
   weaker across layers.
-- **Generative design limits:** it maximises stiffness for a mass target and does not constrain
-  stress, so the verified safety factor is reported and can go down; supports are ideal; the
+- **Generative design limits:** it maximises stiffness for a mass target and, by default, does not
+  constrain stress, so the verified safety factor is reported and can go down. The optional
+  "Limit stress" setting limits a p-norm of the voxel model's stresses scaled to their 99th
+  percentile: an approximation of the limit, not a guarantee, and not a limit on the peak stress
+  at sharp corners. A target can be out of reach at a low mass, and the result says so. Supports are ideal; the
   output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
   orientation is only considered when a print direction is set. No physical test has been done yet.
 - **Limits of the newer features:** one assembly template (the motor mount), with mates the
@@ -144,7 +147,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   then re-meshes it and runs its separate, validated FEA on it, next to the original part
   under the same load. On the default L-bracket holding 5 kg: 11.08 g → 6.65 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7.
   When only removing material from the existing shape, the same request saves 42 % of the mass
-  but the safety factor drops from 5.3 to 3.8, and FORGE says so. This is a
+  but the safety factor drops from 5.3 to 3.8, and FORGE says so. With "Limit stress" on and a
+  target of 5, that run's peak stress falls from 137 MPa to 56 MPa and the verified safety factor
+  rises to 3.9, for 32 % more deflection: the target is not reached, FORGE reports that, and the
+  evidence page shows why it can't be at that mass. This is a
   deterministic optimiser and solver; there is no AI in it.
 - **Assemblies that are measured, not assumed.** Ask for a NEMA 17 motor mount and FORGE builds
   the bracket, the motor, a coupler, the output shaft and four screws it picked from the ISO
@@ -193,12 +199,14 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   conjugate-gradient solve.
 - **Generative design:** density-based topology optimisation (SIMP) on a voxel grid, written
   for this project: 8-node hexahedra, density filter, Heaviside projection, optimality-criteria
-  update, and conjugate gradients preconditioned by a geometric multigrid whose coarse
+  update (and, for the optional stress limit, a p-norm of relaxed voxel stresses with adjoint
+  sensitivities checked against finite differences, and a two-constraint method-of-moving-asymptotes
+  step), and conjugate gradients preconditioned by a geometric multigrid whose coarse
   operators are rebuilt exactly for every density field (96,000 voxels in 155 s on a laptop).
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 687 backend tests and 31 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 707 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
   backend tests on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

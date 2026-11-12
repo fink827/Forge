@@ -3,15 +3,22 @@
 Log for `docs/briefs/matthew-03-hard-problems.md`. Newest task last. Every number here was
 measured in this session on the Mac (8 cores, other work running: times are rough).
 
+## Summary
+
+- **Task 1 (stress-constrained generative design): shipped as "Limit stress", honestly labelled.**
+  Branch `matthew/stress-constraint`. Sensitivities and the L-bracket benchmark meet their finish
+  lines. The bracket target (verified safety factor ≥ 5.0 at 60 % mass, part only) is **not met
+  and cannot be**: evidence run 3.77 → 3.90, peak stress 137 → 56 MPa, deflection +32 %.
+  Matthew chose to ship it as a best-effort option (2026-11-11).
+- Tasks 2–4 and the stretch: not started.
+
 ## Needs Matthew
 
-1. **Task 1, finish line 3 can't be met as written.** "Default bracket, part-only design space,
-   60 % mass, verified p99 safety factor ≥ 5.0" is out of reach for any optimiser, not only this
-   one: see "Why 5.0 is out of reach" below. What the stress limit does reach on that case:
-   verified safety factor 3.77 → 4.15 and peak stress 137 → 56 MPa at high resolution
-   (3.96 → 4.4 at draft), for about 30 % more deflection. Decision needed: ship it with honest
-   wording as a "lower the stress" option, or keep it out of the app. Nothing is in the UI or the
-   API yet.
+1. Merge `matthew/stress-constraint` (steps given in chat, one at a time).
+2. Heads-up on a number: before the evidence run I quoted a verified safety factor of 4.15 for
+   the high-resolution stress-limited bracket. That was with the "normal" verification mesh. The
+   evidence script uses the "fine" mesh, as for every other evidence run, and reads **3.90**.
+   Every doc quotes 3.90.
 
 ## Task 1 · Stress-constrained generative design
 
@@ -130,7 +137,73 @@ So at 60 % the best possible p99 safety factor is about 4.5–4.8 in the voxel m
 if the wall root keeps its full section and nothing else gets hotter. The stress-limited runs
 get 4.15–4.47 verified; stiffness-only gets 3.77–3.96.
 
-### Not done yet (waiting on the decision above)
+### Shipped in the app (finish lines 4–6)
 
-Pipeline option, API field, UI control, the changed "does not constrain stress" texts,
-evidence run, REVIEW row. Finish lines 4–6.
+- `problem_from_part(options["target_sf"])` → `Problem.stress_limit = strength / target_sf`,
+  99th percentile, last two β stages. API field `target_sf` (1–50). The result's `stress_limit`
+  = {target_sf, limit_mpa, optimiser_mpa, optimiser_sf, verified_sf, reached, …}; the notes say
+  "below the target you set" or "Stress limit reached"; `limits` swaps the "does not constrain
+  stress" line for one that says what is and isn't constrained.
+- UI (`Generative.tsx`): a tick box "Limit stress: safety factor ≥ [4]" under Mirror symmetry,
+  a one-line caveat when it is on, and a green/amber box in the result with the target, the
+  verified figure and the optimiser's own figure. Changing it marks a result as out of date.
+- Texts changed: `pipeline.py` (limits, `stress_check` advice), `solver.py` docstring, the UI
+  footer, README (two places), DEVPOST (§ limits, the feature paragraph, the tech paragraph),
+  `streams/a.md` known limits, HANDOFF, the evidence README's closing line.
+- Evidence: `generative_evidence.py --only bracket_part_stress` → the "Limit stress" section of
+  `docs/evidence/generative/README.md` (run stamped with its own commit and date; the earlier
+  runs' numbers and stamp are untouched: the results.json diff is additions only).
+
+| Evidence run, high resolution, fine verification | Stiffness only | With the limit (target 5) |
+|---|---|---|
+| Verified safety factor (p99) | 3.77 | **3.90** (target not reached) |
+| p99 von Mises | 13.25 MPa | 12.80 MPa |
+| Peak von Mises | 137.2 MPa | **56.3 MPa** |
+| Max deflection | 1.405 mm | 1.851 mm (+32 %) |
+| Mass | 6.42 g | 6.47 g (target 6.65 g) |
+| Optimiser time | 133 s | 155 s |
+
+Run time (finish line 4), draft, whole run timed alone: 30.7 s → 36.9 s (optimise 14.1 → 21.8 s,
+verify unchanged). Still inside the draft budget; the UI says "adds about half to the
+optimising time".
+
+Percentile floor on the evidence grid (71,680 voxels, from the script): 100 % mass 4.92,
+60 % mass 4.40. So on that grid even the solid part reads under 5 in the voxel model.
+
+### One more comparison, after the evidence run
+
+The two-phase run loses the top bolt hole (as the stiffness-only run does): the optimiser leaves
+the material around it unconnected, so the whole moment goes through the lower bolt. With the
+limit on from iteration 1 the hole survives. Verified with the fine mesh (three runs side by
+side, so times are not comparable):
+
+| Run | Verified SF | Peak MPa | Holes lost | Mass |
+|---|---|---|---|---|
+| Fast, two-phase (default) | 4.06 | 101.0 | 1 | 6.45 g |
+| Fast, limit from iteration 1 | 4.19 | 61.5 | 0 | 6.66 g |
+| High, two-phase (the evidence run) | 3.90 | 56.3 | 1 | 6.47 g |
+| High, limit from iteration 1 | 4.03 | 166.8 | 0 | 6.65 g |
+
+No clear winner: from-the-start keeps the hole and reads 0.13 higher, but its peak at high
+resolution is worse than with no limit at all (166.8 vs 137.2 MPa) and it costs about 60 % more
+optimiser time. The default stays two-phase. The safety factors here differ by less than the
+verification mesh moves them (4.15 "normal" vs 3.90 "fine" for the same design family).
+
+### Tests added with the app option
+
+- `tests/test_generative_api.py` (+4): a streamed run with `target_sf`, the wording with and
+  without the limit, the problem builder (including the mirrored half), refusals.
+- `tests/test_topopt_stress.py` (+1, 13 in all): the default bracket through the whole pipeline
+  at draft: verified safety factor with the limit > 1.04 × without (measured 4.36 vs 3.96), same
+  mass, result says the target wasn't reached.
+- `frontend/e2e/generative.spec.ts` (+1): tick the box, target 5, run, read the box, the note,
+  the limits text; un-tick marks the result out of date.
+
+### Left open
+
+- The corner of the L-bracket benchmark is not cut away; the peak falls by moving material.
+- A limit that is reachable is met in the voxel model, but the voxel model and the P2 check
+  differ by up to ~15 % at high resolution, so "target X → verified ≥ X" is not promised and
+  the UI doesn't promise it.
+- Keeping bolt holes connected would help the stress more than the constraint does on this
+  part; that is a separate change (a connectivity or minimum-load-path rule for kept holes).

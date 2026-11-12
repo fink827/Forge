@@ -558,9 +558,12 @@ Generative design:
 
 - **Linear elastic, isotropic, small deflections**, the same assumptions as the FEA tab.
   FDM prints are weaker across layers; nothing here models that.
-- **Stiffness-driven, not stress-constrained.** The optimiser minimises compliance for a given
-  mass. It can leave a stress concentration; the verified safety factor is the check. If it is
-  too low, raise the mass target or the minimum member size.
+- **Stiffness-driven; stress is only limited on request, and approximately.** The optimiser
+  minimises compliance for a given mass. It can leave a stress concentration; the verified
+  safety factor is the check. If it is too low, turn on "Limit stress", raise the mass target or
+  raise the minimum member size. "Limit stress" (2026-11-11, `streams/c-hard-problems-log.md`)
+  limits a p-norm of the voxel model's stresses scaled to their 99th percentile, in the last two
+  β stages: not the peak, not a guarantee, and a target can be out of reach at a low mass.
 - **Load cases** share the first load's faces in the UI (the API accepts other faces per case)
   and are weighted equally. If the tet mesher fails and the voxel fallback is used, only the
   first case is checked, and the result says so.

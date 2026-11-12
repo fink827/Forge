@@ -240,7 +240,9 @@ named ("free to turn about an axis along Z"). Numbers and their regeneration:
 
 **Generative design.** FEA tab → Generative design: a 3D topology optimiser carves the part to
 a mass target, the result becomes a watertight STL/3MF, and the same FEA verifies it against
-the original (`docs/evidence/generative/`). A deterministic optimiser, not AI.
+the original (`docs/evidence/generative/`). An optional "Limit stress" setting also holds down
+the 99th-percentile stress of the optimiser's voxel model (approximately, with a p-norm); the
+result says whether the verified safety factor reached the target. A deterministic optimiser, not AI.
 
 **Presets.** Suggest picks a physical setup per part type: a bracket bolted to the wall
 through its upright holes with the shelf loaded, a plate bolted at its outermost holes, a
@@ -318,13 +320,13 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 677 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 707 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 30 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 32 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;
@@ -415,7 +417,12 @@ The suite covers:
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the
-  default bracket: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7 (`docs/evidence/generative/`). A deterministic
+  default bracket: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7 (`docs/evidence/generative/`).
+  **Limit stress** (optional): aim for a safety factor; the optimiser then also limits a p-norm of
+  its voxel stresses, scaled to their 99th percentile. It is an approximation, the peak at sharp
+  corners is not limited, and a target can be out of reach: on the part-only bracket at 60 % mass
+  with a target of 5 the verified safety factor went from 3.77 to 3.90 (not reached) and the peak
+  stress from 137 to 56 MPa, for 32 % more deflection. The evidence page shows why 5 can't be reached there. A deterministic
   optimiser, not AI; details and limits in `docs/streams/a.md`.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.

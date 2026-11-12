@@ -15,7 +15,7 @@ well-documented method (Bendsøe & Sigmund, *Topology Optimization*, 2003; the "
   warm-started from the previous iterate; a sparse direct solve for small grids; pyamg's
   smoothed-aggregation AMG is kept as an independent cross-check.
 
-Optional stress constraint (`Problem.stress_limit`, off by default; not yet offered by the app):
+Optional stress constraint (`Problem.stress_limit`, off by default; the app's "Limit stress"):
 the relaxed von Mises stress at each voxel centre, η(ρ)·σ(E, u) with η ≈ ρ^½, is aggregated with
 a p-norm, rescaled every iteration to the stress figure the limit is meant for (the largest
 value, or a density-weighted percentile), and constrained next to the volume with a
@@ -27,7 +27,7 @@ Units: mm, N, MPa (so compliance is N·mm). Element/voxel arrays have shape (nx,
 C order; node (i, j, k) has index (i·(ny+1) + j)·(nz+1) + k.
 
 Known limits, stated wherever results are shown: linear elastic, isotropic, stiffness-driven
-(no stress constraint), and fully integrated trilinear hexahedra are too stiff in bending when a
+(no stress constraint unless the option above is on, and then an approximate one), and fully integrated trilinear hexahedra are too stiff in bending when a
 member is only one or two voxels thick — which is why FORGE re-checks every result with its
 separate quadratic-tetrahedron FEA (`forge.topopt.verify`).
 """

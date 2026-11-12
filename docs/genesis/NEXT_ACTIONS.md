@@ -24,7 +24,7 @@ Hosting is decided (2026-11-12): one x86-64 VM, runbook `docs/DEPLOY_VM.md`.
    whether `FORGE_CAD_TIMEOUT`, `threads.MAX_TURNS` or the generative time hints in
    `Generative.tsx` change (any change needs its own test); the last build row is REVIEW
    decision 14's gear pair (it was "leave it" on the strength of the loaded-Mac 48 s).
-   Check the CI "Docker images build and start" job is green first.
+   (The CI "Docker images build and start" job was green on `2b80a60`; check it still is.)
 3. Brief 03 is otherwise complete. Next by value: whatever unblocks the P1s (hosting, the eval);
    without Matthew's input, the next useful engineering is persisting generative results on disk
    (audit A8) or per-bend angles for sheet metal.

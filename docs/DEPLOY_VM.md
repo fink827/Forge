@@ -6,8 +6,8 @@ in front for HTTPS (`docker-compose.prod.yml`, `deploy/Caddyfile`). No API key g
 server: visitors bring their own, or use the offline parser.
 
 **Not yet done on a real host.** CI builds the images and starts them on x86-64 Linux, with and
-without Caddy (`.github/workflows/ci.yml`, "Docker images build and start"), but no one has run
-these steps on a rented VM yet. Note anything that differs and fix this file.
+without Caddy (`.github/workflows/ci.yml`, "Docker images build and start"; green on `2b80a60`,
+2026-11-12, after the `libgomp1` fix), but no one has run these steps on a rented VM yet. Note anything that differs and fix this file.
 
 Steps marked **(you)** need an account, a payment or a credential: only Matthew does those.
 

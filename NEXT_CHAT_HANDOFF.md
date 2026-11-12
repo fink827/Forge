@@ -83,7 +83,9 @@ Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
 | Same-answer check of the engine speedups | bounding box, face areas/centres, total area bit-for-bit on 37 components | `gear-timeouts` |
 
 Linux CI (backend + frontend jobs) green on `068675b`, confirmed by Matthew.
-Not run: the e2e job on CI (manual); Docker; any real-key Claude call.
+CI "Docker images build and start" (both images, health through the proxy, Caddy HTTPS, a
+generative run streamed through Caddy) green on `2b80a60`, confirmed by Matthew.
+Not run: the e2e job on CI (manual); the runbook on a real VM; any real-key Claude call.
 
 ## 8. Warnings for the next session
 

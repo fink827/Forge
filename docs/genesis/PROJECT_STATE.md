@@ -58,8 +58,8 @@ Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "H
   only. Never run with a real key. Blocked on a key (Matthew's decision).
 - **Docker images / hosting:** hosting decided 2026-11-12 (one x86-64 VM with Docker Compose
   and Caddy, `docs/DEPLOY_VM.md`). A CI job builds and starts the images, with and without
-  Caddy, on push to `main`; until it has passed, the images have never been built (no Docker on
-  this Mac). No hosted demo yet.
+  Caddy, on push to `main`: **green on `2b80a60`** (2026-11-12, confirmed by Matthew; its first
+  run found FEA off in the image, fixed by installing `libgomp1`). No VM rented, no hosted demo yet.
 - **Wall times on an idle machine** for tonight's speedups: the machine was shared all night
   (load 5–23), so the times quoted are upper bounds.
 

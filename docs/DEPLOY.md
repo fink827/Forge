@@ -66,9 +66,10 @@ docker compose up -d --build       # serves on :3000 (Docker Compose ≥ 2.24)
 
 `backend/.env` is optional and should stay absent or empty for a key-less public deployment.
 The backend image runs a smoke test during `docker build` (import the API, then build and mesh
-a wheel), so a missing system library shows up as a build error. The images were never built
-on the development machine (no Docker there); the CI "Docker images build and start" job builds
-them on x86-64 Linux. Still watch the first build's output on the host.
+a wheel), and on x86-64 fails if FEA or generative design can't load, so a missing system
+library shows up as a build error. The CI "Docker images build and start" job builds and starts
+them on x86-64 Linux (green on `2b80a60`, 2026-11-12; its first run found the missing
+`libgomp1`). Still watch the first build's output on the host.
 
 FEA needs gmsh and pyamg, which ship no Linux-arm64 wheels: on an arm64 host the install skips
 them and the FEA tab says it isn't available (everything else works). Use an x86-64 host, or
@@ -107,8 +108,8 @@ Checked against the code of the branches in `docs/REVIEW.md`, merged into `main`
 
 - **One new Python dependency:** `scikit-image==0.26.0` in `backend/requirements.txt` (marching
   cubes for generative-design meshes). The Docker image installs `requirements.txt`, so it is
-  picked up. It is verified once the CI "Docker images build and start" job has passed (it
-  checks `generative: true` in the image's health report).
+  picked up; verified by the CI "Docker images build and start" job (it checks
+  `generative: true` in the image's health report; green on `2b80a60`).
 - **One new page route:** `/s/[token]` (read-only share links), served by the frontend like any
   other page; the API it calls is `/api/share/<token>`, under the existing `/api` proxy.
 - **Share links live in the SQLite database** (`db.shares`). On a host without a persistent

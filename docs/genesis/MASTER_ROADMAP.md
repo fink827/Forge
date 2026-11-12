@@ -36,7 +36,7 @@ video → Devpost → submit (Sun Dec 6).**
 
 | Task | State | Acceptance |
 |---|---|---|
-| Build the Docker images (CI job "Docker images build and start") | 🔶 | Job green on `main` |
+| Build the Docker images (CI job "Docker images build and start") | ✅ | Green on `2b80a60` (2026-11-12) |
 | Rent the VM, deploy keyless (`DEPLOY_VM.md`) | ⛔ | Health shows `fea: true`, `generative: true`, `configured: false` |
 | Re-time on the host: `scripts/host_timing.py` | 🔲 | No accepted request over its limit; UI time hints match |
 | Run `scripts/eval_claude.py` with a key; fix what it finds | ⛔ | Pass rate recorded in `DEVPOST.md` §3 |

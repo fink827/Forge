@@ -32,6 +32,8 @@ export interface GenProblem {
 }
 export interface GenIter {
   i: number; compliance: number; volume_fraction: number; change: number; beta: number; seconds: number;
+  /** voxels whose density changed by more than the tolerance in this iteration */
+  moving?: number;
   /** only while the stress limit is active: the optimiser's own 99th-percentile stress, MPa */
   stress?: number;
 }
@@ -82,7 +84,10 @@ export interface GenResult {
   job: string; problem: GenProblem; component: string;
   material: { id: string; name: string; density: number };
   optimisation: { iterations: number; converged: boolean; compliance: number; volume_fraction: number; gray_level: number;
-                  history: GenIter[]; elements: number; dofs: number; solver: string; beta: number; change: number };
+                  history: GenIter[]; elements: number; dofs: number; solver: string; beta: number; change: number;
+                  /** how still the design was over the last iterations; `settled` is reported for a run that ended at its cap */
+                  settle?: { window: number; voxels: number; tol: number; compliance_change: number | null; moving: number | null;
+                             moving_share: number | null; settled: boolean } };
   prediction: { max_displacement_mm: number[]; compliance_nmm: number[] };
   mesh: GenMesh; bbox: { min: number[]; max: number[] };
   checks: GenChecks; report: GenReport;

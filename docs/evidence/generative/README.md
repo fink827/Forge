@@ -197,6 +197,10 @@ This section's run: commit `22e1328`, written 2026-11-11 22:51, macOS-15.6.1-arm
 
 `benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: the run times of the optimiser alone on the two reference grids.
 
+## Stopping at the iteration cap
+
+The part runs above end at the optimiser's iteration cap, not at its tolerance. `convergence.md` (from `backend/scripts/convergence_evidence.py`) runs each of them on until the tolerance is met or 300 iterations, and compares the verified mass, safety factor and deflection of the two.
+
 ## Where these numbers come from
 
 Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `8bc4cb6`; written 2026-11-10 04:51.

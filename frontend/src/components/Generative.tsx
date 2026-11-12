@@ -419,7 +419,7 @@ export default function GenerativePanel() {
             <CheckCircle2 size={10} className="mr-1 inline text-emerald-400" />
             watertight · {r.checks.shells} shell · {r.mesh.triangle_count.toLocaleString()} triangles · volume {r.checks.volume_error_pct >= 0 ? "+" : ""}{r.checks.volume_error_pct.toFixed(2)} % vs voxels ·
             thinnest wall {r.checks.min_wall_mm == null ? "—" : `${r.checks.min_wall_mm.toFixed(2)} mm`} (ray cast) ·
-            {" "}{r.optimisation.iterations} iterations on {r.problem.voxels.toLocaleString()} voxels{r.optimisation.converged ? " (converged)" : ""} ·
+            {" "}{r.optimisation.iterations} iterations on {r.problem.voxels.toLocaleString()} voxels{r.optimisation.converged ? " (converged)" : r.optimisation.settle?.settled ? " (iteration cap; settled)" : " (iteration cap)"} ·
             {" "}{r.timing_s.optimise?.toFixed(0)} s optimise + {r.timing_s.reconstruct?.toFixed(0)} s mesh + {r.timing_s.verify?.toFixed(0)} s verify
           </div>
           {r.overhang && (

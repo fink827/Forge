@@ -318,3 +318,43 @@ def test_mma_update_reaches_designs_as_good_as_oc():
     assert (optimize(make(update="mma"))["density"][skin] == 1).all()  # passive regions are respected
     with pytest.raises(TopoptError, match="oc.*mma"):
         optimize(mbb(8, 2, 4, update="newton"))
+
+
+# ----------------------------------------------------------------------------- how a run ended
+def test_settle_report_is_computed_from_the_last_iterations(mbb_run):
+    """Every iteration records how many voxels moved by more than the tolerance; the result says
+    how still the last ten iterations of the final β stage were."""
+    p, r, _ = mbb_run
+    H = r["history"]
+    assert all(isinstance(h["moving"], int) and 0 <= h["moving"] <= r["elements"] for h in H)
+    assert all((h["moving"] == 0) == (h["change"] <= p.tol) for h in H)  # nothing moving ⇔ largest change within tol
+    st = r["settle"]
+    assert st["window"] == 10 and st["voxels"] == r["elements"] and st["tol"] == p.tol
+    last = [h for h in H if h["beta"] == p.betas[-1]]
+    assert len(last) > 10
+    assert st["moving"] == max(h["moving"] for h in last[-10:])
+    assert st["moving_share"] == pytest.approx(st["moving"] / r["elements"])
+    assert st["compliance_change"] == pytest.approx(abs(r["compliance"] - last[-11]["compliance"]) / r["compliance"])
+    want = r["converged"] or (st["compliance_change"] < p.settle_compliance and st["moving_share"] < p.settle_moving)
+    assert st["settled"] == want
+    if r["converged"]:
+        assert H[-1]["moving"] == 0
+
+
+def test_a_run_cut_short_is_neither_converged_nor_settled():
+    r = optimize(mbb(24, 2, 8, volfrac=0.4, rmin=1.5, max_iter=12))
+    assert r["iterations"] == 12 and not r["converged"]
+    st = r["settle"]
+    assert not st["settled"] and st["compliance_change"] is None and st["moving"] is None
+
+
+def test_settle_thresholds_decide_the_label_not_the_design():
+    """The settle report never stops a run: with impossible or trivial thresholds the design and
+    the iteration count are identical, only the label differs."""
+    kw = dict(volfrac=0.4, rmin=1.5, stage_iters=(8, 8, 8, 14), max_iter=38, tol=1e-9)
+    strict = optimize(mbb(24, 2, 8, settle_compliance=0.0, settle_moving=0.0, **kw))
+    loose = optimize(mbb(24, 2, 8, settle_compliance=1.0, settle_moving=1.1, **kw))
+    assert strict["iterations"] == loose["iterations"] == 38 and not strict["converged"] and not loose["converged"]
+    assert np.array_equal(strict["density"], loose["density"])
+    assert not strict["settle"]["settled"] and loose["settle"]["settled"]
+    assert strict["settle"]["moving"] == loose["settle"]["moving"] > 0

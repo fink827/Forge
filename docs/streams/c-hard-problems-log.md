@@ -10,15 +10,21 @@ measured in this session on the Mac (8 cores, other work running: times are roug
   lines. The bracket target (verified safety factor ≥ 5.0 at 60 % mass, part only) is **not met
   and cannot be**: evidence run 3.77 → 3.90, peak stress 137 → 56 MPa, deflection +32 %.
   Matthew chose to ship it as a best-effort option (2026-11-11).
-- Tasks 2–4 and the stretch: not started.
+- **Task 2 (runs stop at the iteration cap): answered with numbers, cap kept.** Branch
+  `matthew/topopt-convergence`. The runs do not converge in the same time (it takes 1.6–2.6×
+  the optimiser time, and two of four still miss the tolerance at 300 iterations). Running on
+  changes the verified results by a few per cent, always towards stiffer. No design or hero
+  number changes; a capped run now says whether it had settled, with the numbers.
+- Tasks 3–4 and the stretch: not started.
 
 ## Needs Matthew
 
-1. Merge `matthew/stress-constraint` (steps given in chat, one at a time).
+1. `matthew/stress-constraint`: merged and pushed, CI green on 9198e5b (2026-11-12).
 2. Heads-up on a number: before the evidence run I quoted a verified safety factor of 4.15 for
    the high-resolution stress-limited bracket. That was with the "normal" verification mesh. The
    evidence script uses the "fine" mesh, as for every other evidence run, and reads **3.90**.
    Every doc quotes 3.90.
+3. Merge `matthew/topopt-convergence` (steps given in chat, one at a time).
 
 ## Task 1 · Stress-constrained generative design
 
@@ -207,3 +213,66 @@ verification mesh moves them (4.15 "normal" vs 3.90 "fine" for the same design f
   the UI doesn't promise it.
 - Keeping bolt holes connected would help the stress more than the constraint does on this
   part; that is a separate change (a connectivity or minimum-load-path rule for kept holes).
+
+## Task 2 · The generative runs stop at the iteration cap
+
+Branch `matthew/topopt-convergence`.
+
+### What the iterations after the cap look like (draft, measured first)
+
+Bracket part-only (9,501 voxels) and bounding box (7,056), last stage allowed 160 iterations:
+both meet the tolerance (largest density change < 0.01) at iteration 178–179 instead of 105.
+From iteration ~95 on, 1–25 voxels move by more than 0.01 per iteration, every one of them a
+grey boundary voxel, and the compliance keeps falling slowly and steadily (33.226 → 33.177,
+−0.15 %; 2.1748 → 2.1569, −0.8 %). So it is a boundary creeping, not a flip-flop.
+
+### Tried and dropped
+
+- **Lower floor on the adaptive move limit** (`move_min` 0.01 → 0.002 and 0.0005): identical
+  runs to the last digit. The floor is never reached; the moving voxels are drifting one way,
+  which the oscillation rule doesn't damp.
+- **Stopping early when the design has settled**: it would end some runs before 105 and save
+  time, but it changes every result, including the hero numbers, for no gain in what a user
+  reads. Not done; the settle figures are reported instead.
+- MMA at high β was not tried on the stiffness-only runs: the Task 1 runs with MMA in the last
+  two stages (move 0.1) also end at the cap, with a larger last change (0.047–0.088).
+
+### What changed in the code (report only)
+
+- `solver.optimize`: every history row has `moving` (voxels whose density changed by more than
+  `tol`); the result has `settle` = {window 10, compliance_change, moving, moving_share,
+  settled}. `settled` = converged, or compliance change < 0.5 % and moving share < 0.5 % over the
+  last 10 iterations of the final β stage. It never stops a run: the cap runs of the comparison
+  below reproduce the evidence numbers exactly (21.73, 3.77, 15.20, 114.59).
+- `pipeline.run`: a capped run that had settled says so with its numbers; one that hadn't keeps
+  the old "still changing slightly" note. UI: "(iteration cap; settled)" or "(iteration cap)".
+- `problem_from_part(options["stage_iters"])` for scripts.
+- `scripts/convergence_evidence.py` → `docs/evidence/generative/convergence.{json,md}`.
+- Tests (+3 in `tests/test_topopt.py`, one block added to the bracket test in
+  `tests/test_topopt_stress.py`): the settle figures are recomputed from the history; a run cut
+  short is neither converged nor settled; thresholds change the label and nothing else (the
+  densities are bit-identical).
+
+### The comparison (high resolution, fine verification, whole pipeline twice per demo)
+
+| Demo | At the cap (105) | Run on | Verified SF | Verified deflection | Mass | Optimiser time |
+|---|---|---|---|---|---|---|
+| Bracket, bounding box (the hero) | not settled: compliance 0.66 % over the last 10, 0.44 % of voxels moving | 300, tolerance still not met | 21.73 → 22.46 (+3.3 %) | 0.0545 → 0.0506 mm (−7.1 %) | +0.10 % | 208 → 539 s |
+| Bracket, part only | settled (0.07 %, 0.30 %) | 163, tolerance met | 3.77 → 3.86 (+2.3 %) | −0.7 % | +0.22 % | 123 → 198 s |
+| Bracket, tip load, box | settled (0.29 %, 0.26 %) | 300, not met | 15.20 → 14.97 (−1.5 %) | −5.7 % | −0.05 % | 198 → 480 s |
+| Motor-mount plate | settled (0.05 %, 0.40 %) | 260, met | 114.59 → 116.96 (+2.1 %) | −6.6 % | −0.06 % | 224 → 512 s |
+| MBB beam 120×20×40 | settled (0.02 %, 20 voxels) | 150, met | compliance −0.05 % | | | 141 → 198 s |
+
+Reading: the goal's first form (converge within the same wall time) is not reachable: the
+tolerance costs 1.4–2.6× the optimiser time where it is met at all. The second form holds with
+these limits: stopping at the cap moves the verified safety factor by 1.5–3.3 % and the mass by
+0.2 % or less; the deflection is 1–7 % higher than it would be if the run went on, in every
+demo, so the stiffness numbers quoted from the cap runs are on the low side (the hero's ×22.3
+would be about ×24). The hero run is the one the app would label "iteration cap" rather than
+"settled". At draft with the coarse check the safety factor moved by −9 % and +6 % on two
+brackets; that is the verification mesh's own scatter (Task 1 saw 4.15 vs 3.90 between mesh
+qualities), which is why the table above uses the fine mesh.
+
+Open for Matthew (no action needed unless wanted): raising the cap for the high resolution
+would make the hero about 7 % stiffer for about 2.6× the optimiser time, and would change every
+hero number. Not recommended before the deadline.

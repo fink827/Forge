@@ -412,6 +412,10 @@ def readme(doc: dict) -> str:
     L += ["## Solver benchmarks", "",
           "`benchmarks.json`, `cantilever-12k.png` and `cantilever-64k.png` come from `backend/scripts/topopt_bench.py`: "
           "the run times of the optimiser alone on the two reference grids.", "",
+          "## Stopping at the iteration cap", "",
+          "The part runs above end at the optimiser's iteration cap, not at its tolerance. `convergence.md` "
+          "(from `backend/scripts/convergence_evidence.py`) runs each of them on until the tolerance is met or 300 "
+          "iterations, and compares the verified mass, safety factor and deflection of the two.", "",
           "## Where these numbers come from", "",
           f"Machine: {mc['platform']}, {mc['cpus']} cores, Python {mc['python']}; commit `{mc.get('commit', '?')}`; "
           f"written {mc['written']}.", "",

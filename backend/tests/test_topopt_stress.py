@@ -302,3 +302,13 @@ def test_default_bracket_limit_stress_raises_the_verified_safety_factor_at_the_s
         assert r["mass"]["generated_g"] == pytest.approx(r["mass"]["target_g"], rel=0.05)
         assert r["checks"]["ok"]
     assert lim["optimisation"]["volume_fraction"] == pytest.approx(free["optimisation"]["volume_fraction"], abs=2e-3)
+    # how each run ended is said in words that match what was measured
+    for r in (free, lim):
+        o = r["optimisation"]
+        st = o["settle"]
+        if o["converged"]:
+            assert not any("iteration" in n and ("cap" in n or "settled" in n) for n in r["notes"])
+        elif st["settled"]:
+            assert any("had settled" in n and f"{st['moving']:,} of {st['voxels']:,} voxels" in n for n in r["notes"])
+        else:
+            assert any("stopped at its iteration cap" in n for n in r["notes"])

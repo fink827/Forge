@@ -67,7 +67,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 707 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 710 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -150,6 +150,12 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   the optimisation), mirror symmetry (`problem.half_problem`: half the part is solved), several
   load cases (`setup.load_cases`; each verified, the worst is the headline), and an MMA update
   (`Problem(update="mma")`; OC is the default).
+- How a run ended: `optimize` returns `converged` (largest density change under `tol`) and
+  `settle` (the last 10 iterations of the final stage: compliance change, voxels still moving
+  by more than `tol`, and `settled` when both are under 0.5 %). Report only; it never stops a
+  run. The pipeline's note and the UI say "settled" or "iteration cap" accordingly.
+  `scripts/convergence_evidence.py` → `docs/evidence/generative/convergence.md` compares every
+  demo at the cap with the same run continued to the tolerance.
 - "Limit stress" (`options.target_sf`, API `target_sf`, added 2026-11-11): `Problem.stress_limit` =
   strength ÷ safety factor on the 99th percentile. `Simp.stress` (relaxed centre stress, p-norm,
   adjoint sensitivity), `Simp.responses`, `mma.py` (`mma_step`: several constraints, elastic

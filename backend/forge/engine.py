@@ -816,7 +816,7 @@ def _export_dxf(rd) -> tuple[bytes, dict]:
     checks = {"flat_length_mm": back["width"], "flat_width_mm": back["height"], "holes": back["holes"],
               "bend_lines": back["bend_lines"], "cut_length_mm": back["cut_length"]}
     ok = (abs(back["width"] - flat["length"]) < 1e-4 and abs(back["height"] - flat["width"]) < 1e-4
-          and back["holes"] == len(flat["holes"]) and back["bend_lines"] == 1
+          and back["holes"] == len(flat["holes"]) and back["bend_lines"] == len(flat.get("bend_xs", [flat["bend_x"]]))
           and abs(back["cut_length"] - flat["cut_length"]) < 1e-3)
     data = text.encode("ascii")
     return data, {"format": "dxf", "bytes": len(data), "ok": ok, "checks": checks, "units": "mm",

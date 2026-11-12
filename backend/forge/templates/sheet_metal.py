@@ -14,6 +14,12 @@ with θ the bend angle (the angle the flange is turned through), R the inside ra
 thickness and K the K-factor: where the neutral axis sits through the thickness (0.5 = the
 middle; real values are 0.3 to 0.5 and depend on the material, the tooling and R/T — ask the
 shop for theirs).
+
+Two bends (`form` = "u", a U-channel with both bends the same way, or "z", the second bend the
+other way) use the same angle and radius for both. Each flange is dimensioned to the outside
+mould lines of the bends it touches, so the middle flange loses two setbacks:
+
+    flat parts  A − OSSB,  B − 2·OSSB,  C − OSSB        flat length  L = A + B + C − 2·BD
 """
 from __future__ import annotations
 
@@ -73,6 +79,12 @@ class SheetMetalBracketTemplate(Template):
               aliases=("hole diameter", "hole", "holes")),
         Param("hole_edge", "Hole to flange end", "float", 10.0, 2, 250, "mm", "Holes",
               "Distance from each hole's centre to the free end of its flange"),
+        Param("form", "Form", "enum", "l", group="Flanges",
+              description="l: one bend (an L). u: a U-channel, two bends the same way. z: a Z, the second bend the "
+                          "other way. Both bends use the same angle and radius.", options=("l", "u", "z")),
+        Param("flange_c", "End flange", "float", 30.0, 5, 500, "mm", "Flanges",
+              "U and Z only: outside length of the third flange, to the outside corner", aliases=("end flange", "flange c")),
+        Param("holes_c", "Holes in end flange", "int", 2, 0, 6, "", "Holes", "U and Z only: screw holes across the end flange"),
     )
 
     # ---- offline request parsing ------------------------------------------------
@@ -82,6 +94,20 @@ class SheetMetalBracketTemplate(Template):
         if m:
             ctx.set("thickness", float(m.group(1)))
             ctx.consume(m, " " + m.group(0).split()[-1] + " ")  # keep the material word for the material matcher
+        m = ctx.find(r"\bu[\s-]?channel\b")
+        if m:
+            ctx.set("form", "u")
+            ctx.consume(m)
+        m = ctx.find(r"\bz[\s-]?(?:bracket|bend|shape|profile)\b")
+        if m:
+            ctx.set("form", "z")
+            ctx.consume(m)
+        m = ctx.find(rf"{num}\s*(?:mm)?\s*,\s*{num}\s*(?:mm)?\s*,?\s*and\s*{num}\s*mm\s+flanges?")
+        if m:
+            ctx.set("flange_a", float(m.group(1)))
+            ctx.set("flange_b", float(m.group(2)))
+            ctx.set("flange_c", float(m.group(3)))
+            ctx.consume(m)
         m = ctx.find(rf"{num}\s*(?:mm)?\s*(?:and|x|by|,)\s*{num}\s*mm\s+flanges?")
         if m:
             ctx.set("flange_a", float(m.group(1)))
@@ -105,24 +131,36 @@ class SheetMetalBracketTemplate(Template):
             n = int(m.group(1)) if m.group(1).isdigit() else words[m.group(1)]
             ctx.set("holes_a", n)
             ctx.set("holes_b", n)
+            ctx.set("holes_c", n)
             ctx.consume(m)
         m = ctx.find(r"\b(?:no|without)\s+(?:screw\s+|bolt\s+|mounting\s+)?holes\b")
         if m:
             ctx.set("holes_a", 0)
             ctx.set("holes_b", 0)
+            ctx.set("holes_c", 0)
             ctx.consume(m)
         if ctx.fastener and ctx.fastener in METRIC_CLEARANCE:
             ctx.set("hole_diameter", METRIC_CLEARANCE[ctx.fastener])
         return ctx.text
 
     def _m(self, p) -> dict[str, float]:
-        return bend_math(p["thickness"], p["bend_radius"], p["k_factor"], p["bend_angle"], p["flange_a"], p["flange_b"])
+        m = bend_math(p["thickness"], p["bend_radius"], p["k_factor"], p["bend_angle"], p["flange_a"], p["flange_b"])
+        if p.get("form", "l") != "l":  # the middle flange touches two bends; a third flange and a second bend
+            m.update(flat_b=p["flange_b"] - 2 * m["OSSB"], flat_c=p["flange_c"] - m["OSSB"],
+                     L=p["flange_a"] + p["flange_b"] + p["flange_c"] - 2 * m["BD"])
+        return m
+
+    @staticmethod
+    def _two(p) -> bool:
+        return p.get("form", "l") != "l"
 
     def _hole_ys(self, p, n: int) -> list[float]:
         W = p["width"]
         return [W * (i + 1) / (n + 1) - W / 2 for i in range(n)]
 
     def validate(self, p):
+        if self._two(p):
+            return self._validate_two(p)
         e = []
         m = self._m(p)
         d = p["hole_diameter"]
@@ -141,7 +179,99 @@ class SheetMetalBracketTemplate(Template):
                     e.append(f"{n} hole{'s' if n != 1 else ''} of Ø{d:g} {'don' if n != 1 else 'doesn'}'t fit across a {p['width']:g} mm width.")
         return e
 
+    def _validate_two(self, p) -> list[str]:
+        e = []
+        m = self._m(p)
+        d = p["hole_diameter"]
+        if p["form"] == "u" and p["bend_angle"] > 90 + 1e-9:
+            e.append(f"A U-channel needs bends of at most 90° (got {p['bend_angle']:g}°): beyond that its two outer "
+                     "flanges turn towards each other. Use 90° or less, or a Z.")
+        need = {"base": m["OSSB"], "middle": 2 * m["OSSB"], "end": m["OSSB"]}
+        for name, flat, n, edge in (("base", m["flat_a"], p["holes_a"], True), ("middle", m["flat_b"], p["holes_b"], False),
+                                    ("end", m["flat_c"], p["holes_c"], True)):
+            if flat < 1.0:
+                e.append(f"The {name} flange is too short for {'its two bends' if name == 'middle' else 'this bend'}: only "
+                         f"{flat:.1f} mm of it would stay flat. It needs more than {need[name] + 1:.1f} mm.")
+                continue
+            if not n:
+                continue
+            if edge:
+                if p["hole_edge"] - d / 2 < 1.0:
+                    e.append("Holes are closer than 1 mm to the end of their flange.")
+                if p["hole_edge"] + d / 2 > flat - 0.5:
+                    e.append(f"The holes in the {name} flange run into the bend: move them towards the flange end "
+                             f"or lengthen the flange (flat part {flat:.1f} mm).")
+            elif d + 1.0 > flat:  # middle-flange holes are centred between the bends
+                e.append(f"Holes of Ø{d:g} need at least {d + 1:.1f} mm of flat middle flange between the bends; it has "
+                         f"{flat:.1f} mm. Lengthen the middle flange or use smaller holes.")
+            pitch = p["width"] / (n + 1)
+            if pitch < d + 1.0 or pitch - d / 2 < 1.0:
+                e.append(f"{n} hole{'s' if n != 1 else ''} of Ø{d:g} {'don' if n != 1 else 'doesn'}'t fit across a {p['width']:g} mm width.")
+        return e
+
+    def _build_two(self, p: dict[str, Any]) -> list[Component]:
+        """U or Z: the sheet's reference surface (the base's underside) is walked as lines and
+        arcs; the other surface is its offset by T to the left of the direction of travel. A left
+        turn bends around a centre R + T away on the left (the reference surface is the outside of
+        the bend); a right turn around a centre R away on the right (it is the inside)."""
+        m = self._m(p)
+        T, R, W, th = p["thickness"], p["bend_radius"], p["width"], m["theta"]
+        turns = (1, 1 if p["form"] == "u" else -1)
+
+        def rot(pt, c, a):
+            x, y = pt[0] - c[0], pt[1] - c[1]
+            return (c[0] + x * math.cos(a) - y * math.sin(a), c[1] + x * math.sin(a) + y * math.cos(a))
+
+        pos, head = (0.0, 0.0), 0.0
+        bottom, top, flanges = [], [], []  # segments: ("line", a, b) or ("arc", a, mid, b)
+
+        def straight(length):
+            nonlocal pos
+            d, nl = (math.cos(head), math.sin(head)), (-math.sin(head), math.cos(head))
+            end = (pos[0] + length * d[0], pos[1] + length * d[1])
+            bottom.append(("line", pos, end))
+            top.append(("line", (pos[0] + T * nl[0], pos[1] + T * nl[1]), (end[0] + T * nl[0], end[1] + T * nl[1])))
+            flanges.append((pos, d, nl, length))
+            pos = end
+
+        def bend(s):
+            nonlocal pos, head
+            nl = (-math.sin(head), math.cos(head))
+            rb = R + T if s > 0 else R
+            c = (pos[0] + s * rb * nl[0], pos[1] + s * rb * nl[1])
+            tpos = (pos[0] + T * nl[0], pos[1] + T * nl[1])
+            bottom.append(("arc", pos, rot(pos, c, s * th / 2), rot(pos, c, s * th)))
+            top.append(("arc", tpos, rot(tpos, c, s * th / 2), rot(tpos, c, s * th)))
+            pos, head = rot(pos, c, s * th), head + s * th
+
+        straight(m["flat_a"])
+        bend(turns[0])
+        straight(m["flat_b"])
+        bend(turns[1])
+        straight(m["flat_c"])
+        wp = cq.Workplane("XZ").moveTo(0, 0)
+        for seg in bottom:
+            wp = wp.lineTo(*seg[2]) if seg[0] == "line" else wp.threePointArc(seg[2], seg[3])
+        wp = wp.lineTo(*top[-1][-1])
+        for seg in reversed(top):
+            wp = wp.lineTo(*seg[1]) if seg[0] == "line" else wp.threePointArc(seg[2], seg[1])
+        h = History()
+        body = h("Sheet", wp.close().extrude(W / 2, both=True))
+        d0 = p["hole_diameter"]
+        for (start, d, nl, length), n, name, at in zip(
+                flanges, (p["holes_a"], p["holes_b"], p["holes_c"]), ("Base holes", "Middle holes", "End holes"),
+                (p["hole_edge"], m["flat_b"] / 2, m["flat_c"] - p["hole_edge"])):
+            if not n:
+                continue
+            for y in self._hole_ys(p, n):
+                base = (start[0] + at * d[0] - nl[0], start[1] + at * d[1] - nl[1])
+                cyl = cq.Solid.makeCylinder(d0 / 2, T + 2, cq.Vector(base[0], y, base[1]), cq.Vector(nl[0], 0, nl[1]))
+                body = h(name, body.cut(cq.Workplane("XY").add(cyl)))
+        return [Component("Bracket", body.val().clean(), history=h.steps)]
+
     def build(self, p: dict[str, Any]) -> list[Component]:
+        if self._two(p):
+            return self._build_two(p)
         m = self._m(p)
         T, R, W, th = p["thickness"], p["bend_radius"], p["width"], m["theta"]
         a, b = m["flat_a"], m["flat_b"]
@@ -185,20 +315,43 @@ class SheetMetalBracketTemplate(Template):
                 for a, b in (((0, -W / 2), (L, -W / 2)), ((L, -W / 2), (L, W / 2)), ((L, W / 2), (0, W / 2)), ((0, W / 2), (0, -W / 2)))]
         r = p["hole_diameter"] / 2
         holes = [(p["hole_edge"], y) for y in self._hole_ys(p, p["holes_a"])]
-        holes += [(L - p["hole_edge"], y) for y in self._hole_ys(p, p["holes_b"])]
-        ents += [{"type": "circle", "c": c, "r": r, "layer": "CUT"} for c in holes]
         bend_x = m["flat_a"] + m["BA"] / 2
-        ents.append({"type": "line", "a": (bend_x, -W / 2), "b": (bend_x, W / 2), "layer": "BEND"})
-        return {"entities": ents, "length": L, "width": W, "bend_x": bend_x, "holes": holes,
+        bend_xs = [bend_x]
+        if self._two(p):
+            holes += [(m["flat_a"] + m["BA"] + m["flat_b"] / 2, y) for y in self._hole_ys(p, p["holes_b"])]
+            holes += [(L - p["hole_edge"], y) for y in self._hole_ys(p, p["holes_c"])]
+            bend_xs.append(m["flat_a"] + 1.5 * m["BA"] + m["flat_b"])
+        else:
+            holes += [(L - p["hole_edge"], y) for y in self._hole_ys(p, p["holes_b"])]
+        ents += [{"type": "circle", "c": c, "r": r, "layer": "CUT"} for c in holes]
+        ents += [{"type": "line", "a": (x, -W / 2), "b": (x, W / 2), "layer": "BEND"} for x in bend_xs]
+        two = self._two(p)
+        return {"entities": ents, "length": L, "width": W, "bend_x": bend_x, "bend_xs": bend_xs, "holes": holes,
                 "bend_zone": [m["flat_a"], m["flat_a"] + m["BA"]],
                 "bend_allowance": m["BA"], "bend_deduction": m["BD"], "outside_setback": m["OSSB"],
                 "angle_deg": p["bend_angle"], "inside_radius": p["bend_radius"], "k_factor": p["k_factor"],
                 "thickness": p["thickness"], "hole_diameter": p["hole_diameter"],
                 "cut_length": 2 * (L + W) + len(holes) * 2 * math.pi * r,
-                "note": f"Bend {p['bend_angle']:g}° up, inside radius {p['bend_radius']:g} mm, K = {p['k_factor']:g}"}
+                "note": (f"Two bends of {p['bend_angle']:g}°, " + ("both up" if p["form"] == "u" else "up, then down")
+                         if two else f"Bend {p['bend_angle']:g}° up") + f", inside radius {p['bend_radius']:g} mm, K = {p['k_factor']:g}"}
 
     def feature_tree(self, p):
         m = self._m(p)
+        if self._two(p):
+            kind = "U-channel" if p["form"] == "u" else "Z"
+            return [
+                FeatureNode("Sheet", "bend", f"{kind}: {p['thickness']:g} mm sheet, {p['flange_a']:g} + {p['flange_b']:g} + "
+                            f"{p['flange_c']:g} mm flanges, two {p['bend_angle']:g}° bends at R{p['bend_radius']:g}",
+                            ["thickness", "width", "flange_a", "flange_b", "flange_c", "bend_angle", "bend_radius", "form"]),
+                FeatureNode("Base holes", "pattern", f"{p['holes_a']} × Ø{p['hole_diameter']:g}", ["holes_a", "hole_diameter", "hole_edge"],
+                            p["holes_a"] > 0),
+                FeatureNode("Middle holes", "pattern", f"{p['holes_b']} × Ø{p['hole_diameter']:g}, centred between the bends",
+                            ["holes_b", "hole_diameter"], p["holes_b"] > 0),
+                FeatureNode("End holes", "pattern", f"{p['holes_c']} × Ø{p['hole_diameter']:g}", ["holes_c", "hole_diameter", "hole_edge"],
+                            p["holes_c"] > 0),
+                FeatureNode("Flat pattern", "constraint", f"blank {m['L']:.2f} × {p['width']:g} mm, 2 × bend deduction {m['BD']:.2f} mm",
+                            ["k_factor", "bend_radius", "thickness", "bend_angle"]),
+            ]
         return [
             FeatureNode("Sheet", "bend", f"{p['thickness']:g} mm sheet, {p['flange_a']:g} + {p['flange_b']:g} mm flanges, "
                         f"{p['bend_angle']:g}° at R{p['bend_radius']:g}",
@@ -214,22 +367,27 @@ class SheetMetalBracketTemplate(Template):
     def checks(self, p):
         m = self._m(p)
         T, R, d = p["thickness"], p["bend_radius"], p["hole_diameter"]
+        two = self._two(p)
         out = [
             Check("flat_length", "Flat length", "info",
-                  f"L = {p['flange_a']:g} + {p['flange_b']:g} − {m['BD']:.3f} = {m['L']:.3f} mm "
-                  f"(bend allowance {m['BA']:.3f} mm, outside setback {m['OSSB']:.3f} mm).",
-                  "L = A + B − BD;  BD = 2(R+T)·tan(θ/2) − θ(R + K·T)", "geometric"),
+                  (f"2 bends: L = {p['flange_a']:g} + {p['flange_b']:g} + {p['flange_c']:g} − 2 × {m['BD']:.3f} = {m['L']:.3f} mm "
+                   if two else f"L = {p['flange_a']:g} + {p['flange_b']:g} − {m['BD']:.3f} = {m['L']:.3f} mm ")
+                  + f"(bend allowance {m['BA']:.3f} mm per bend, outside setback {m['OSSB']:.3f} mm).",
+                  ("L = A + B + C − 2·BD" if two else "L = A + B − BD") + ";  BD = 2(R+T)·tan(θ/2) − θ(R + K·T)", "geometric"),
             Check("bend_radius", "Inside bend radius", "pass" if R >= T else "warn",
                   f"R = {R:g} mm = {R / T:.2f} × thickness. A radius of at least the thickness is the usual minimum for "
                   "mild steel and soft aluminium; hard tempers such as 6061-T6 crack unless R is 2 to 3 × T.",
                   "R ≥ T", "rule"),
         ]
-        for name, flat, n in (("base", m["flat_a"], p["holes_a"]), ("upright", m["flat_b"], p["holes_b"])):
+        flanges = ((("base", m["flat_a"], p["holes_a"]), ("middle", m["flat_b"], p["holes_b"]), ("end", m["flat_c"], p["holes_c"]))
+                   if two else (("base", m["flat_a"], p["holes_a"]), ("upright", m["flat_b"], p["holes_b"])))
+        for name, flat, n in flanges:
             out.append(Check(f"flange_{name}", f"{name.capitalize()} flange length", "pass" if flat >= 4 * T else "warn",
                              f"{flat:.1f} mm stays flat = {flat / T:.1f} × thickness; press-brake tooling usually needs "
                              "at least 4 × thickness to grip.", "flat part ≥ 4·T", "rule"))
             if n:
-                gap = flat - p["hole_edge"] - d / 2  # hole edge to the start of the bend
+                # hole edge to the start of the (nearest) bend; middle-flange holes are centred
+                gap = flat / 2 - d / 2 if name == "middle" else flat - p["hole_edge"] - d / 2
                 out.append(Check(f"hole_bend_{name}", f"{name.capitalize()} holes to the bend",
                                  "pass" if gap >= 2.5 * T else "warn",
                                  f"{gap:.1f} mm from the hole edge to where the bend starts; holes closer than about "
@@ -239,6 +397,10 @@ class SheetMetalBracketTemplate(Template):
 
     def derived(self, p):
         m = self._m(p)
-        return {"Flat blank": f"{m['L']:.2f} × {p['width']:g} mm", "Bend allowance": f"{m['BA']:.3f} mm",
-                "Bend deduction": f"{m['BD']:.3f} mm", "Outside setback": f"{m['OSSB']:.3f} mm",
-                "Bend line at": f"{m['flat_a'] + m['BA'] / 2:.2f} mm from the base flange's end"}
+        out = {"Flat blank": f"{m['L']:.2f} × {p['width']:g} mm", "Bend allowance": f"{m['BA']:.3f} mm",
+               "Bend deduction": f"{m['BD']:.3f} mm", "Outside setback": f"{m['OSSB']:.3f} mm",
+               "Bend line at": f"{m['flat_a'] + m['BA'] / 2:.2f} mm from the base flange's end"}
+        if self._two(p):
+            out["Bend lines at"] = ", ".join(f"{x:.2f}" for x in self.flat_pattern(p)["bend_xs"]) + " mm from the base flange's end"
+            del out["Bend line at"]
+        return out

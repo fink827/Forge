@@ -49,11 +49,11 @@ cancelled.
 
 | Idea | Value | Cost | Verdict |
 |---|---|---|---|
-| **(proposed)** Lead the guided demo and start screen into generative design | High: it's the strongest proof, now three clicks deep | Small (UI) | Do before the video |
+| **(proposed)** Lead the guided demo into generative design | High: it's the strongest proof, three clicks deep | Small (UI) | **Done** 2026-11-12: the tour's last step is a real draft run, verified (2 min in all) |
 | Design agent loop with Claude (ROADMAP #1) | Very high for judging | Large + a key | Only with a key, and only after the eval |
 | Photo/sketch → CAD (ROADMAP #2) | High | Medium + a key | After the agent |
 | Multi-bend sheet metal (brief 03 stretch) | Medium | Medium | Nice; after tasks with demo value |
-| Separate pool for long jobs (audit A4) | Medium for a public demo | Small | Before hosting |
+| Separate pool for long jobs (audit A4) | Medium for a public demo | Small | **Done** 2026-11-12 |
 | AR view, more templates | Low for judging | Medium | Not before Dec 7 |
 
 ## Quality bar (measurable)

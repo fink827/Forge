@@ -67,8 +67,9 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
   orientation is only considered when a print direction is set. No physical test has been done yet.
 - **Limits of the newer features:** one assembly template (the motor mount), with mates the
-  template declares; threads in assemblies are plain cylinders at their major diameter; one
-  bend per sheet-metal part and the K-factor is an input; the snap-fit formulas ignore the
+  template declares; threads in assemblies are plain cylinders at their major diameter; at most
+  two bends per sheet-metal part (an L, a U-channel or a Z, the same angle and radius for both)
+  and the K-factor is an input; the snap-fit formulas ignore the
   stress concentration at the root; natural frequencies are undamped and for a solid part
   (a printed part with infill is less stiff); load cases are analysed separately, not combined
   with factors; ISO 286 fits cover hole-basis H holes from 1 to 180 mm; real helical threads are

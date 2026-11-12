@@ -22,7 +22,7 @@ measured in this session on the Mac (8 cores, other work running: times are roug
 - **Task 4 (big helical gear pairs time out): partly done.** Branch `matthew/gear-timeouts`.
   Same answers, faster: 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over
   the 45 s timeout. Sweep: 1 failure instead of 2. REVIEW decision 14 has the options.
-- Stretch (two-bend sheet metal): not started.
+- **Stretch (two-bend sheet metal): done** on `matthew/genesis`: U-channel and Z, closed-form checks for every number.
 
 ## Needs Matthew
 
@@ -403,3 +403,28 @@ box 4 s. The finish line ("both under 30 s timed alone, sweep 0 failures") is **
 choice between leaving it, a measured refusal and a longer timeout is REVIEW decision 14.
 
 Tests on the branch: full backend suite **721 passed** (20 min, machine shared). No frontend change.
+
+## Stretch · Sheet metal with two bends
+
+On `matthew/genesis` (the overnight branch). `form` = "l" (unchanged: the one-bend code path is
+untouched and its tests and evidence numbers are the same), "u" (U-channel, both bends the same
+way) or "z" (second bend the other way); both bends share the angle and radius.
+
+- Flanges dimensioned to the outside mould lines of the bends they touch: flat parts
+  A − OSSB, B − 2·OSSB, C − OSSB; blank L = A + B + C − 2·BD; a bend line per bend at the middle
+  of each allowance.
+- The bent profile is built by walking the base's underside as lines and arcs (left turn: centre
+  R + T away; right turn: R away) and offsetting by T; holes go along each flange's normal.
+- `tests/test_sheet_metal_two_bends.py` (22 tests, 5 s): the L unchanged; **bent volume = L × W × T
+  at K = 0.5 to 1e-9** for U and Z at 45° and 90° with two T/R pairs; outside dimensions of a 90°
+  U (B tall, A across) and Z (A + C − T across, B tall); hole positions on the blank and removed
+  volume; DXF read back with **two bend lines** at the computed positions; refusals that say what
+  to change (U past 90°, flanges too short for their bends, middle-flange holes that don't fit);
+  checks, derived values and feature tree; every face traced to its node; the offline parser
+  reads "u-channel" / "z bracket" and three flange lengths; the FEA preset fixes the base and
+  loads the other flanges.
+- Random sweep, seed 20261112, 60 sets: 21 built (5 U, 9 Z, 7 L), 39 refused with actionable
+  messages, **0 failed**. Existing sheet-metal, parser-corpus, feature-face and evidence tests:
+  236 passed with the new file.
+- Not done: different angles or radii per bend, more than two bends, hems, flanges along the
+  other edges.

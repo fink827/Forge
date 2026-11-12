@@ -1,0 +1,110 @@
+# Next-chat handoff: FORGE (written 2026-11-12, end of the overnight autonomous session)
+
+Conversation title: **PROJECT GENESIS | Complete Audit, Architecture & Autonomous Development**
+
+Read this first, then `CLAUDE.md`. Everything below was checked in the session that wrote it;
+anything not checked says so.
+
+## 1. What FORGE is, and where it is going
+
+FORGE turns plain-language part requests into real parametric OpenCascade B-rep CAD, measures
+it, checks its strength with validated FEA, can carve it by topology optimisation (re-checked by
+an independent FEA), and exports verified STEP/STL/3MF/PDF/DXF. Hackathon entry for SLAY HACKS
+2026: **deadline Mon Dec 7, feature freeze Thu Dec 3, submit Sun Dec 6.** One developer,
+Matthew, plus Claude Code sessions. **No API key exists on this machine and none may be added.**
+Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROADMAP.md`.
+
+## 2. How Matthew works (must follow)
+
+- **He merges and pushes himself.** You commit on `matthew/<topic>` branches; when work is done,
+  give him the steps **one at a time**, waiting for "next", and with **every** commit, merge or
+  push step include a summary of what is in it (files, what changed, test results). His merge:
+  `git fetch . <branch>:main`, then `git push origin main`, then check Actions. Before step 1
+  check `git merge-base --is-ancestor main <branch>`.
+- Plain, short language; results not process. When something is his decision, ask one question
+  with a recommendation.
+- Never fake results; every engineering number gets a closed-form or independent check; docs
+  quote only numbers a script regenerates (`docs/evidence/`); never call deterministic code AI;
+  never loosen a tolerance or delete an assertion to pass a test.
+- Commits end with the Co-Authored-By line from the session's attribution instructions.
+
+## 3. History in brief
+
+- 2026-11-07 → 11-10: templates, FEA, sizing optimiser, generative design, assemblies, sheet
+  metal, STEP import, share links, evidence scripts, sweeps (see `docs/streams/a.md`,
+  `docs/streams/b-*.md`).
+- 2026-11-11: everything merged to `main`; CI made green on Linux.
+- 2026-11-11/12 (brief 03, `docs/briefs/matthew-03-hard-problems.md`, log
+  `docs/streams/c-hard-problems-log.md`): Task 1 "Limit stress" and Task 2 convergence evidence
+  merged and pushed (`main` = `1dd6c02`). Then, autonomously overnight: Task 3, Task 4 (partial),
+  the audit, fixes, the tour, and the stretch, all on unmerged branches below.
+
+## 4. Git state (end of session)
+
+`main` = `origin/main` = `1dd6c02` (CI green on `9198e5b`; `1dd6c02` not yet confirmed by Matthew).
+Three unmerged branches, **stacked** so each merge is a fast-forward in this order:
+
+| Order | Branch | Contents | Tests on its tip |
+|---|---|---|---|
+| 1 | `matthew/gt2-volume` | Task 3: exact GT2 pulley volume (adaptive Gauss–Kronrod, flagged components only). REVIEW decision 13 resolved. | backend 715 passed |
+| 2 | `matthew/gear-timeouts` | Task 4 (partial): same-answer speedups for big gear pairs (face integration once, bounding box refined only where it can grow, overlap clipped + exact distance certificate). 130:392 now 27.5 s (was 50); 150:365 helical 48 s (was 64), still over 45 s. | backend 721 passed |
+| 3 | `matthew/genesis` | `docs/genesis/*`, this file; audit fixes (generative runs in their own worker pool; whole-backend pyflakes clean and in CI); guided demo ends with a verified generative run; two-bend sheet metal (U and Z). | see section 7 |
+
+## 5. Decisions waiting for Matthew
+
+1. **Merge** the three branches (order above). Steps are in the final chat message.
+2. **REVIEW decision 14:** the 150:365 × 180 mm helical gear pair still exceeds the 45 s
+   timeout. Options (a) leave it, (b) refuse past a measured limit, (c) raise the timeout for gear
+   pairs. Recommendation (a) until hosting exists.
+3. **The three blocked P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): a key for the eval, hosting
+   (x86-64), a licence + making the repo public.
+
+## 6. Bugs and findings
+
+Fixed this session: GT2 volume up to 0.4 % high (Task 3); a timeout in the shared worker pool
+killed other users' generative runs (audit A4, reproduced by a test, then fixed); stale
+`docs/NEXT_SESSION.md`; dead code and lint gaps. Still open: the one gear pair (A5); timings
+depend on the machine (A7, re-time on the host); generative download links are in-memory (A8).
+Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
+`docs/genesis/FUTURE_RISKS.md`.
+
+## 7. Tests actually run (see `docs/genesis/AUTONOMOUS_WORK_LOG.md` for the latest)
+
+(filled in at the end of the session)
+
+## 8. Warnings for the next session
+
+- **The machine is shared** (an iOS simulator app ran all night; load 5–23). Time things alone,
+  repeat, and say how loaded the machine was.
+- Backend has **no auto-reload**: `pkill -f "uvicorn forge.api"` then `cd backend && nohup bash run.sh &`.
+- Full backend suite 16–22 min; run in the background; don't edit source while it runs (worker
+  processes import from disk).
+- `gh` isn't installed. Don't open `.pdf` URLs in the browser pane.
+- A script fed on stdin can't start the CAD worker pool; use a file.
+
+## 9. Remaining roadmap (priority order)
+
+See `docs/genesis/MASTER_ROADMAP.md`. Short version: merge → hosting decision → deploy and
+re-time → eval with a key → physical test and user testing (need Matthew) → new video →
+screenshots → Devpost → submit.
+
+---
+
+## NEXT SESSION STARTER PROMPT
+
+```
+Continue work on FORGE (SLAY HACKS 2026; deadline Dec 7, feature freeze Dec 3). I'm Matthew.
+Working directory: /Users/mfinkelstein/Desktop/Slay Hacks/forge
+
+1. Read, in order: NEXT_CHAT_HANDOFF.md, CLAUDE.md, docs/genesis/PROJECT_STATE.md,
+   docs/genesis/NEXT_ACTIONS.md, docs/REVIEW.md (rows 21–25 and "Decisions that are yours").
+   Follow "How Matthew works" in the handoff exactly: I merge and push myself; give me merge
+   steps one at a time with a summary of each; no API keys ever; never fake numbers.
+2. Verify the state without changing anything: git status, git log --oneline -3 on main and on
+   matthew/gt2-volume, matthew/gear-timeouts, matthew/genesis; check whether I have merged them
+   (git merge-base --is-ancestor). Tell me in two lines what you found.
+3. If the branches are not merged yet, give me merge step 1 (with its summary) and wait.
+4. Otherwise resume the highest-priority unblocked item in docs/genesis/NEXT_ACTIONS.md without
+   repeating completed work and without asking me routine questions. Ask me only for decisions
+   listed as mine.
+```

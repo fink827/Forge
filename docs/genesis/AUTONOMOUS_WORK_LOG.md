@@ -38,3 +38,20 @@ simulator app; load average 5–23), so wall times are upper bounds.
   with evidence.
 
 (continued below as work proceeds)
+
+## 03:00–03:07 · Fixes on `matthew/genesis`
+
+- **Audit A4, fixed:** `tests/test_worker_isolation.py` first reproduced the defect (a build
+  timing out in the shared pool ended a running generative job with "CAD worker crashed"), then
+  generative runs moved to their own pool (`worker.POOL_LONG`, `FORGE_LONG_WORKERS`, default 1).
+  Isolation + generative API tests: 28 passed. `DEPLOY.md` documents the extra worker (idle,
+  warmed worker measured at ~125 MB; a working one not measured).
+- **Audit A6/A11, fixed:** availability probes via `importlib`, dead `pocket_r`, unused imports.
+  `pyflakes forge scripts tests` clean; CI now lints the whole backend.
+- **Guided demo:** reordered (belt drive before the bracket) and a 7th step runs real draft
+  generative design on the bracket and load the FEA step just used; the result is verified by
+  the separate FEA as always. Browser test updated and passing (2.0 min). Button and docs say
+  "2-minute guided demo".
+- Commits `0b45edf`, `9eb5887`. Full backend and browser suites started at 03:07.
+- 03:28: full backend suite on `matthew/genesis` (`9eb5887`): **723 passed** (20.7 min, load ~6).
+  Browser suite started right after.

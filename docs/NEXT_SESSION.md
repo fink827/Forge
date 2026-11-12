@@ -1,5 +1,11 @@
 # Brief for Matthew's next Claude Code session
 
+> **Out of date (written 2026-11-08).** The current starting point is
+> [`../NEXT_CHAT_HANDOFF.md`](../NEXT_CHAT_HANDOFF.md) (2026-11-12), which ends with a ready-to-paste
+> starter prompt. What follows is kept for its history only: the refactor it asks you to merge
+> was merged on 2026-11-11, and every task in its queue except A7 is done.
+
+
 Open a new session on `Slay Hacks/forge/` and paste everything below the line.
 
 ---

@@ -997,10 +997,12 @@ def suggest(spec: dict) -> dict:
         direction = [-1.0, 0.0, 0.0]
         text = "held by its base; the hook is pushed sideways, as it is while the parts are pushed together"
     elif t == "sheet_metal_bracket":
-        fix = [f for f in holes if abs(f["axis"][2]) > 0.99]                           # holes in the base flange
-        load = [f for f in holes if abs(f["axis"][2]) <= 0.99 and f.get("span", 0) > 6.2]  # full holes in the upright, not the inside of the bend
+        # holes in the base flange (it lies flat, from z = 0 to T); the load hangs on every other full
+        # hole: the upright of an L, the middle and end flanges of a U or Z (not the inside of a bend)
+        fix = [f for f in holes if abs(f["axis"][2]) > 0.99 and f["center"][2] < p["thickness"] + 1e-6]
+        load = [f for f in holes if f not in fix and f.get("span", 0) > 6.2]
         text = (f"bolted down through the {len(fix)} holes of its base flange; the load hangs on the "
-                f"{len(load)} holes of the upright")
+                f"{len(load)} holes of the " + ("upright" if p.get("form", "l") == "l" else "other flanges"))
     if not fix or not load:
         fix = facing(2, -1, "min")
         top = largest(facing(2, 1, "max"))

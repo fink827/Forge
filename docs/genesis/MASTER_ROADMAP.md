@@ -30,7 +30,7 @@ video → Devpost → submit (Sun Dec 6).**
 | Brief 03 tasks 1–2 (stress limit, convergence evidence) | ✅ | merged, CI green |
 | Task 3 exact GT2 volume | 🔶 | `tests/test_volume.py` |
 | Task 4 big gear pairs | 🔶 partial | 1 sweep failure left (decision 14) |
-| Separate worker pool for long streamed jobs (audit A4) | see work log | A test where a build timeout leaves a streamed job running |
+| Separate worker pool for generative runs (audit A4) | 🔶 | `tests/test_worker_isolation.py` |
 | Multi-bend sheet metal (stretch) | 🔲 | Bend allowance per bend, DXF read back, K = 0.5 volume check |
 
 ## Phase 3 · Integration and reliability (needs the host)
@@ -45,7 +45,7 @@ video → Devpost → submit (Sun Dec 6).**
 
 | Task | State | Acceptance |
 |---|---|---|
-| Guided demo and start screen lead to generative design | 🔲 | One-click path from the start screen to a verified generative result |
+| Guided demo ends in a verified generative result | 🔶 | `e2e/core.spec.ts` "guided demo" (2.0 min) |
 | User testing with 3–5 people (`docs/evidence/user-testing/`) | ⛔ | Protocol exists; needs people |
 
 ## Phase 5 · Proof

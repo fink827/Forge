@@ -94,7 +94,7 @@ notes, numbers and limits are in `docs/streams/a.md`.
 | `backend/forge/assembly.py` | Overlap between parts (exact boolean) and measured mates | `tests/test_assembly.py`, `tests/test_hinge.py` |
 | `backend/forge/fasteners.py` | ISO 4762 / 273 / 888 tables, screw-length selection | `tests/test_assembly.py` |
 | `backend/forge/templates/motor_mount.py` | NEMA 17 motor-mount assembly (the assembly example) | `tests/test_assembly.py` |
-| `backend/forge/templates/sheet_metal.py` | One-bend sheet-metal bracket with a flat pattern | `tests/test_sheet_metal.py` |
+| `backend/forge/templates/sheet_metal.py` | Sheet-metal bracket with a flat pattern: one bend (L), or two (`form` U or Z, added 2026-11-12) | `tests/test_sheet_metal.py`, `tests/test_sheet_metal_two_bends.py` |
 | `backend/forge/dxf.py` | R12 DXF writer and independent reader (flat-pattern export and its check) | `tests/test_sheet_metal.py` |
 | `backend/forge/templates/snap_fit.py` | Cantilever snap-fit clip, beam formulas | `tests/test_snap_fit.py` |
 | `backend/forge/templates/hinge.py` | Butt hinge assembly | `tests/test_hinge.py` |

@@ -152,7 +152,7 @@ still to do before submitting is in [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSI
 | Belt Drive (assembly) | two real timing pulleys and a closed-loop belt with a whole number of teeth; exact centre distance from the open-belt length; wrap angle, teeth in mesh, ratio, tension note; belt in the BOM; optional base plate; motion preview |
 | Threaded Fastener | **real helical threads** (ISO 68-1 basic profile; M2–M24 coarse, eight ISO 261 fine pitches such as M8×1, and eight Unified inch sizes such as 1/4-20 UNC and 3/8-24 UNF): hex bolt (ISO 4017 head, full or partial thread, 45° lead-in), threaded rod, hex nut (ISO 4032, countersunk). Radial print clearance capped at h/4 so a printed bolt and nut mate (tested: zero interference in phase, collision half a pitch out) |
 | Motor Mount (assembly) | L-bracket, NEMA 17 motor envelope, rigid coupler and output shaft; FORGE picks the four ISO 4762 screws for the motor's tapped holes, measures all 17 mates on the built solids and intersects every pair of parts; exploded view; a hand-set screw length that runs into the motor shows as red overlaps |
-| Sheet-Metal Bracket | one bend; flat length from the bend-allowance formulas (K-factor as an input); DXF flat pattern (outline, holes, bend line) verified by reading it back; shop-rule checks for radius, flange and hole-to-bend distances |
+| Sheet-Metal Bracket | one bend (an L), or two (a U-channel or a Z, same angle and radius for both); flat length from the bend-allowance formulas (K-factor as an input); DXF flat pattern (outline, holes, a line per bend) verified by reading it back; shop-rule checks for radius, flange and hole-to-bend distances |
 | Snap-Fit Clip | cantilever hook on a base; assembly strain, deflection and mating force from beam theory, judged against the material's strength ÷ modulus, and cross-checked against FORGE's own FEA in the tests |
 | Butt Hinge (assembly) | two leaves with interleaved knuckles and a steel pin; opening angle 0° to 270° (no overlap at the six angles tested, 0° to 270°); pin clearance and knuckle gap measured on the solids; pin-joint shear and bearing estimates |
 | Standoff / Spacer | hex or round, M2 to M8; spacer, female-female or male-female; tap-drill pilot holes or real helical threads (a printed M5 rod screws in with zero overlap) |
@@ -459,7 +459,7 @@ The suite covers:
 - Multi-start, tapered (NPT), left-hand and machine-screw (#4 to #10) threads; real threads
   longer than 52 turns in one part (the kernel's helical sweep fails past about 64 turns, and
   meshing slows steeply before that); freeform/organic surfaces; sheet metal with more than
-  one bend.
+  two bends, or two bends of different angles or radii.
 - Standard timing-belt groove data: GT2 uses a community-measured profile, HTD an
   approximation (ISO 13050 / manufacturer groove data couldn't be obtained); pitch and OD are
   exact.

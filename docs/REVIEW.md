@@ -17,9 +17,11 @@ git merge --ff-only matthew/<branch>     # the last branch you have reviewed
 ```
 
 Merging a later branch brings every earlier one with it. Pushing `main` starts CI on GitHub
-(Linux, Python 3.12). Rows 1 to 18 are merged and pushed (2026-11-11). CI's first run failed
+(Linux, Python 3.12). Rows 1 to 19 are merged and pushed (2026-11-11). CI's first run failed
 before any test, on the runner's package mirrors (fixed in row 18); the next run reached the
 tests: 675 passed, 2 failed on Linux/3.12, both fixed in row 19 (`streams/b-2026-11-11-log.md`).
+**CI is green** on `main` at 7e2db0d (row 19): backend and frontend jobs pass; the e2e job is
+started by hand and has not been run on GitHub.
 
 ## The branches
 

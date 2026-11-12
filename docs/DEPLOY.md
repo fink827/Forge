@@ -19,7 +19,21 @@ FORGE has two services:
   paste your key into the hosted app's Settings without ticking "remember".
 - Set a monthly spend limit on your key in the Anthropic Console anyway, as a backstop.
 
+**Recommended: Option B (one x86-64 VM, ≥ 2 vCPU and 4 GB).** Vercel caps a request it
+proxies to an external backend (a `rewrites` destination, which is how the frontend reaches the
+API) at **120 s** ([vercel.com/docs/limits](https://vercel.com/docs/limits), "Proxied request
+timeout", checked 2026-11-12). A "Fast" generative run takes about 1½ min and a "High" one
+3–5 min, streamed over one response; whether Vercel cuts a response that is already streaming
+at 120 s is not stated and was not tested. On one VM the only proxy is Next.js itself
+(`proxyTimeout` 600 s in `next.config.ts`) plus Caddy/nginx, which you configure.
+
+CI builds both images and starts them on x86-64 Linux on every push to `main` (the "Docker
+images build and start" job): the health check through the frontend proxy must report CAD, FEA
+and generative design available and no server key, and a bracket must build.
+
 ## Option A — Render (backend) + Vercel (frontend)
+
+Not recommended: Vercel's 120 s proxy limit (above) is shorter than a "High" generative run.
 
 1. Push `forge/` to a GitHub repo. `.gitignore` already excludes `.env`, `.venv`,
    `node_modules` and `data/`.
@@ -52,7 +66,8 @@ docker compose up -d --build       # serves on :3000 (Docker Compose ≥ 2.24)
 `backend/.env` is optional and should stay absent or empty for a key-less public deployment.
 The backend image runs a smoke test during `docker build` (import the API, then build and mesh
 a wheel), so a missing system library shows up as a build error. The images were never built
-on the development machine, so watch the first build's output.
+on the development machine (no Docker there); the CI "Docker images build and start" job builds
+them on x86-64 Linux. Still watch the first build's output on the host.
 
 FEA needs gmsh and pyamg, which ship no Linux-arm64 wheels: on an arm64 host the install skips
 them and the FEA tab says it isn't available (everything else works). Use an x86-64 host, or
@@ -91,8 +106,8 @@ Checked against the code of the branches in `docs/REVIEW.md`, merged into `main`
 
 - **One new Python dependency:** `scikit-image==0.26.0` in `backend/requirements.txt` (marching
   cubes for generative-design meshes). The Docker image installs `requirements.txt`, so it is
-  picked up, but **the Docker image has still never been built** (this Mac has no Docker), so
-  that is unverified.
+  picked up. It is verified once the CI "Docker images build and start" job has passed (it
+  checks `generative: true` in the image's health report).
 - **One new page route:** `/s/[token]` (read-only share links), served by the frontend like any
   other page; the API it calls is `/api/share/<token>`, under the existing `/api` proxy.
 - **Share links live in the SQLite database** (`db.shares`). On a host without a persistent

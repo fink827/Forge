@@ -26,13 +26,17 @@ Plus the SLAY HACKS submission itself (Devpost page), which needs all of it desc
 
 ## How Matthew works (must follow exactly)
 
-- **He merges and pushes himself.** You commit on `matthew/<topic>` branches. When something is
-  ready, give him the steps **one at a time**, wait for "next", and with **every** commit, merge
-  or push step include a summary: files, what changed, test results. His merge:
-  `cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge" && git fetch . <branch>:main`, then
-  `git push origin main`. Check `git merge-base --is-ancestor main <branch>` first. Stack your
-  branches so each merge is a fast-forward. After he says "next", check `git rev-parse main`: he
-  has clicked "next" without running the step before.
+- **Claude merges and pushes (Matthew's decision, 2026-11-27).** Commit on `matthew/<topic>`
+  branches. When a change is ready and the tests for what it touches pass, merge and push it
+  yourself, **fast-forward only**:
+  `cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge" && git merge-base --is-ancestor main <branch>`
+  (must succeed), then `git fetch . <branch>:main`, then `git push origin main`. Stack branches so
+  each merge is a fast-forward. **Never** force-push, rewrite history, delete branches, or push
+  anything but `main` this way. These exact commands are allowed in
+  `.claude/settings.local.json` (git-ignored) so they run without a prompt.
+  **After every push, tell Matthew** in a few lines: what went to GitHub (commits, files, what
+  changed), the test results, and then the CI result (read it yourself through the GitHub API
+  once the repo is public; until then ask him). If CI goes red, fix it on a new branch at once.
 - **Plain, short language.** Results, not process. When something is his decision, ask **one**
   question with your recommendation first.
 - **He doesn't want to pay for anything he doesn't have to.** Lead with free options and state
@@ -45,8 +49,8 @@ Plus the SLAY HACKS submission itself (Devpost page), which needs all of it desc
   kernel, measurements, FEA, generative design). Claude only reads requests, and only when a
   user adds their own key; it has never run for real.
 - **Never loosen a tolerance or delete an assertion** to pass a test.
-- **Never push, never merge into `main`, never force-push, never rewrite history.** Run
-  `git status` before every commit. Commits end with the Co-Authored-By line from the session's
+- **Never force-push, never rewrite history, never merge anything that isn't a fast-forward.**
+  Run `git status` before every commit. Commits end with the Co-Authored-By line from the session's
   attribution instructions.
 - **Publishing is his call:** making the repo public, a GitHub Release, uploading anything. Prepare
   it; he presses the button.
@@ -179,4 +183,5 @@ in CI, plus run-from-source in the README), and spend the time on 2 and 4 instea
 
 Say what you found in plain words, propose the next best option, and keep going on whatever
 doesn't depend on the answer. Don't stop to ask routine questions; ask Matthew only for the
-decisions that are his (spending, publishing, the two decisions above, merges and pushes).
+decisions that are his (spending, publishing, the two decisions above). Merges and pushes are
+yours (fast-forward only), with a summary to him after each.

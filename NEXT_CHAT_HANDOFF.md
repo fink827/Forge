@@ -18,11 +18,17 @@ Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROAD
 
 ## 2. How Matthew works (must follow)
 
-- **He merges and pushes himself.** You commit on `matthew/<topic>` branches; when work is done,
-  give him the steps **one at a time**, waiting for "next", and with **every** commit, merge or
-  push step include a summary of what is in it (files, what changed, test results). His merge:
-  `git fetch . <branch>:main`, then `git push origin main`, then check Actions. Before step 1
-  check `git merge-base --is-ancestor main <branch>`.
+- **Claude merges and pushes (Matthew's decision, 2026-11-27).** Commit on `matthew/<topic>`
+  branches. When a change is ready and the tests for what it touches pass, merge and push it
+  yourself, **fast-forward only**:
+  `cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge" && git merge-base --is-ancestor main <branch>`
+  (must succeed), then `git fetch . <branch>:main`, then `git push origin main`. Stack branches so
+  each merge is a fast-forward. **Never** force-push, rewrite history, delete branches, or push
+  anything but `main` this way. These exact commands are allowed in
+  `.claude/settings.local.json` (git-ignored) so they run without a prompt.
+  **After every push, tell Matthew** in a few lines: what went to GitHub (commits, files, what
+  changed), the test results, and then the CI result (read it yourself through the GitHub API
+  once the repo is public; until then ask him). If CI goes red, fix it on a new branch at once.
 - Plain, short language; results not process. When something is his decision, ask one question
   with a recommendation.
 - Never fake results; every engineering number gets a closed-form or independent check; docs
@@ -123,6 +129,7 @@ NEXT_CHAT_HANDOFF.md, docs/SUBMISSION_CHECKLIST.md and docs/DEPLOY_VM.md.
 
 Start by checking the state (including the iCloud ref check in the brief) and tell me in two
 lines what you found. Then ask me the brief's first decision, with your recommendation, and keep
-working on whatever doesn't depend on my answer. I merge and push myself: give me steps one at a
-time with a summary. No API keys, no spending without my yes, never fake anything.
+working on whatever doesn't depend on my answer. You merge and push yourself (fast-forward only,
+never force) and tell me after each push what went up and the test and CI results. No API keys,
+no spending without my yes, never fake anything.
 ```

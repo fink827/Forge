@@ -23,8 +23,10 @@ workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges 
 - **Never call deterministic code "AI".** Claude interprets requests and (soon) drives tools;
   the CAD kernel, measurements, FEA and optimisers are engineering code.
 - **One area per task, one session per checkout** (`docs/TEAM.md`). Shared files get small, separate commits.
-- Work on a branch, never directly on `main`. Don't push or open PRs unless the person you're
-  working with asks.
+- Work on a branch, never directly on `main`. For Matthew's sessions: merge into `main` and push
+  yourself, **fast-forward only** (`git fetch . <branch>:main`, `git push origin main`), after the
+  tests for what changed pass, and tell him afterwards what went up (decided 2026-11-27; the
+  current brief has the details). Never force-push or rewrite history; no PRs unless asked.
 
 ## Running things
 

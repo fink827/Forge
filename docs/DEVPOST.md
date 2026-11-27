@@ -270,7 +270,7 @@ python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · s
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
 
 ## Credits and licences
-Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
+FORGE's own code is MIT-licensed (`LICENSE`). Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
 OCP / OpenCascade (Apache-2.0 bindings; OCCT LGPL-2.1 with exception), gmsh (GPL-2.0+),
 scikit-fem (BSD-3), pyamg (MIT), scikit-image (BSD-3), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
 React, three.js, React Three Fiber, Zustand, Tailwind CSS (all MIT). The GT2 groove profile uses

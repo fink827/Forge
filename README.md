@@ -470,3 +470,11 @@ The suite covers:
 - Very large helical gear pairs (around 400 teeth on the gear, wide faces) can take longer than
   the 45 s CAD timeout and are stopped there.
 - FEA or any safety certification.
+
+## Licence
+
+FORGE's own code is under the [MIT licence](LICENSE). It is installed alongside, not bundled
+with, third-party libraries under their own licences: notably **gmsh (GPL-2.0+)**, used for FEA
+meshing, and OpenCascade (LGPL-2.1 with an exception). A distributed build that includes gmsh
+(for example the backend Docker image) is subject to the GPL for that part. Full list:
+[`docs/DEVPOST.md`](docs/DEVPOST.md), "Credits and licences".

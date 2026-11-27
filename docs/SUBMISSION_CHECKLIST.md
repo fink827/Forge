@@ -17,7 +17,7 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 | 3 | AI implementation (models, APIs, how they contribute) | ⚠️ | `DEVPOST.md` §3. The Claude path is implemented and unit-tested against a mocked API, but **has never run with a real key**. Run `scripts/eval_claude.py` and paste the result. |
 | 4 | Working demo link + access instructions | 🔲 | No hosted instance yet (`DEPLOY.md`; use an x86-64 host so FEA works). The video is the accepted fallback. |
 | 5 | Screenshots | ✅ | `docs/screenshots/` (31 images, counted), upload order in `DEVPOST.md`. Images 18 to 31 show the 2026-11-10 features, now on `main`; their caption numbers were checked against `docs/evidence/` on 2026-11-11. 23, 24, 25, 29 and 30 were retaken on 2026-11-10 after the UI fixes (tab labels, grouped mates, screw select). |
-| 6 | Source code link + setup docs | 🔲 | Setup docs are in `README.md`. The repo is on GitHub (`fink827/Forge`, private as of 2026-11-08): make it public or give judges access, and add a LICENSE. Every feature branch is merged into `main` and pushed (2026-11-11, `docs/REVIEW.md`), and CI is green on it. No LICENSE file (checked). |
+| 6 | Source code link + setup docs | 🔲 | Setup docs are in `README.md`. LICENSE added 2026-11-27 (MIT; README "Licence" explains gmsh's GPL). Left for Matthew: GitHub → `fink827/Forge` → Settings → Change visibility → Public, then put the link on Devpost. |
 | 7 | Demo video, ~2–4 min | ⚠️ | `docs/demo/forge-demo.mp4`, 3:20, recorded 2026-11-07, so it shows none of the 2026-11-10 features (generative design, assemblies, sheet metal, STEP import, share links); `docs/demo/video-outline.md` plans a new one. Watch it once: the take was recorded while the backend was restarted, so the opening minute may be rough. It shows the **offline parser, not Claude**. Consider re-recording the first scene with Claude once you have a key. Upload to YouTube/Vimeo. |
 | — | Accurate team information | 🔲 | Fill in the Team section of `DEVPOST.md`; credit every member. |
 
@@ -35,8 +35,7 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
   threads). Keep it current.
 - **Third-party licences (rules 5 and 6).** Listed in `DEVPOST.md` → Credits and licences. gmsh is
   GPL-2.0+, so a public repo should carry a GPL-compatible licence, or you should state that
-  the gmsh-based FEA module is GPL. **The repo has no LICENSE file yet. Choosing one is your
-  decision.**
+  the gmsh-based FEA module is GPL. **MIT chosen 2026-11-27** (`LICENSE`); MIT is GPL-compatible, and the README says gmsh itself stays GPL.
 - **No credentials or personal data (rule 13).** Checked on 2026-11-10 with `git grep sk-ant-`: no
   keys are tracked (`backend/.env` is ignored). The matches are a fake key in
   `tests/test_public.py`, `sk-ant-...` placeholders in the README, the eval script and the

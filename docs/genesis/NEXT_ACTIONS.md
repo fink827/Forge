@@ -13,7 +13,7 @@ Hosting is decided (2026-11-12): one x86-64 VM, runbook `docs/DEPLOY_VM.md`.
 
 1. **Rent the VM and follow `docs/DEPLOY_VM.md`** (account, payment, deploy key: only Matthew),
    then run `backend/scripts/host_timing.py` against it (step 7) and hand over the report.
-2. **A key and a licence:** the other P1 items in `TECHNICAL_AUDIT.md`. Each blocks a required
+2. **A key** (the licence is decided: MIT, 2026-11-27; Matthew makes the repo public): the other P1 items in `TECHNICAL_AUDIT.md`. Each blocks a required
    submission item.
 
 ## For the next Claude session (no decisions needed)

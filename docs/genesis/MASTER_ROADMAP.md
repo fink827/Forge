@@ -18,7 +18,7 @@ video → Devpost → submit (Sun Dec 6).**
 | Task | State | Notes |
 |---|---|---|
 | Hosting: x86-64 VM, one API process + Next.js (`DEPLOY.md`) | ✅ | Decided 2026-11-12: one VM, Docker Compose + Caddy (`DEPLOY_VM.md`) |
-| Licence (GPL-compatible because of gmsh) and making the repo public | ⛔ | Submission requirement 6 |
+| Licence (GPL-compatible because of gmsh) and making the repo public | ✅ licence / ⛔ public | MIT chosen 2026-11-27; Matthew flips the repo to public |
 | A key for the eval (even a small prepaid one) | ⛔ | Submission requirement 3; judging 15 % |
 | REVIEW decision 14: the one gear pair over the timeout | ✅ | Decided 2026-11-12: leave it; re-time on the host |
 

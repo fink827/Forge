@@ -70,7 +70,7 @@ Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "H
 - Sheet metal: two bends done (U, Z); different angles per bend and more than two bends are not.
 - Physical load test of a printed bracket; user testing; a new demo video (the current one
   predates the 2026-11-10 features).
-- Repository licence (gmsh is GPL-2.0+) and making the repo public: Matthew's decision.
+- Repository licence: MIT (chosen 2026-11-27, `LICENSE`); gmsh stays GPL-2.0+ as a separate dependency. Making the repo public: Matthew, in GitHub's settings.
 
 ## Known limits (stated in the app and docs)
 

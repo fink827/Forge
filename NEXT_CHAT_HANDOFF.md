@@ -60,7 +60,7 @@ Hosting was decided 2026-11-12: **one x86-64 VM** (≥ 2 vCPU, 4 GB) with Docker
 Caddy; runbook `docs/DEPLOY_VM.md`. Matthew rents it; nobody has run the runbook on a real VM yet.
 
 1. **The remaining P1s** (`docs/genesis/TECHNICAL_AUDIT.md`): renting the VM and following
-   `docs/DEPLOY_VM.md`; a key for the eval; a licence + making the repo public.
+   `docs/DEPLOY_VM.md`; a key for the eval; making the repo public (licence decided 2026-11-27: MIT).
 
 ## 6. Bugs and findings
 

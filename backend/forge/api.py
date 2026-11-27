@@ -109,3 +109,10 @@ for _r in (meta.router, parts.router, fea.router, export.router, chat.router, pr
     app.include_router(_r)
 app.include_router(generative.router)
 app.include_router(share.router)
+
+# The downloadable app (desktop/) serves the exported frontend from this same port. Last, so
+# every API route above is matched first.
+if os.environ.get("FORGE_STATIC_DIR"):
+    from . import static_site  # noqa: E402
+
+    static_site.mount(app, os.environ["FORGE_STATIC_DIR"])

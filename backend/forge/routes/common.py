@@ -22,12 +22,15 @@ log = logging.getLogger("forge.api")
 # ----------------------------------------------------------------------------- public-hosting guards
 _CLIENT_RE = re.compile(r"^[A-Za-z0-9-]{16,64}$")
 MAX_PROJECTS = int(os.environ.get("FORGE_MAX_PROJECTS", "200"))
+# The desktop app has one user: every browser on that computer sees the same projects.
+SINGLE_WORKSPACE = os.environ.get("FORGE_SINGLE_WORKSPACE") == "1"
 
 
 def client_id(x_forge_client: str | None = Header(default=None)) -> str:
     """Anonymous per-browser workspace id. Not authentication — it keeps visitors of a public
-    demo from seeing each other's projects. Requests without it use the shared 'local' space."""
-    if not x_forge_client:
+    demo from seeing each other's projects. Requests without it use the shared 'local' space,
+    and so does every request in the desktop app (FORGE_SINGLE_WORKSPACE=1)."""
+    if not x_forge_client or SINGLE_WORKSPACE:
         return "local"
     if not _CLIENT_RE.match(x_forge_client):
         raise HTTPException(400, "Malformed workspace id.")

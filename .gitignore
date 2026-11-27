@@ -6,6 +6,9 @@ backend/.env
 frontend/node_modules/
 frontend/.next/
 frontend/.next-build/
+frontend/.next-desktop/
+desktop/build/
+desktop/dist/
 test-results/
 playwright-report/
 .DS_Store

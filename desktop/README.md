@@ -1,0 +1,64 @@
+# FORGE as a desktop app
+
+The same FORGE as the website, running entirely on your own computer: nothing to install first
+(no Python, no Node), no account, no API key. Your projects stay on your computer.
+
+## Install and open
+
+The apps are **not signed** (signing is a paid developer service), so each system asks once
+before the first launch.
+
+| System | Download | First launch |
+|---|---|---|
+| macOS, Apple Silicon (M1 or newer) | `FORGE-1.0.0-macos-arm64.dmg` | Open the .dmg, drag **FORGE** to **Applications**. In Applications, **right-click FORGE → Open → Open**. After that it opens normally. |
+| Windows 10/11, 64-bit | `FORGE-1.0.0-windows-x64.zip` | Right-click the zip → **Extract All**. In the extracted folder, double-click **FORGE.cmd**. If Windows shows "Windows protected your PC", click **More info → Run anyway**. |
+| Linux, x86-64 | `FORGE-1.0.0-linux-x64.tar.gz` | `tar xzf FORGE-1.0.0-linux-x64.tar.gz && ./forge/forge` (a desktop with X11 or Wayland and its usual GL libraries). |
+
+A small **FORGE** window appears and FORGE opens in your web browser at
+`http://127.0.0.1:47800/`. The first start takes up to a minute; later starts take seconds.
+**Closing the small window (or Quit) stops FORGE.** Opening FORGE again while it runs just opens
+the browser.
+
+## Good to know
+
+- **Size:** the macOS download is 645 MB and takes 1.7 GB once installed (measured
+  2026-11-27). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
+  meshing (gmsh) and solvers, which are most of that.
+- **Where your projects are kept:** macOS `~/Library/Application Support/FORGE`, Windows
+  `%APPDATA%\FORGE`, Linux `~/.local/share/forge`. The log of the last run is `forge.log` there.
+  Deleting the app does not delete them.
+- **Offline:** everything works without internet. Requests are read by FORGE's offline
+  interpreter; if you have your own Anthropic API key you can paste it in **Settings**, and only
+  then do requests go to Claude.
+- **Share links** made in the desktop app point at your own computer, so they only open there.
+  Use the website to share with others.
+- Only your own computer can reach it (it listens on 127.0.0.1, not on your network).
+
+## What is tested
+
+`desktop/smoke_test.py` starts the built app the way a fresh computer would (no Python or Node
+on the PATH, a new data folder) and checks: the health report (CAD kernel, FEA, generative design,
+no server key), the pages served on the same port, a bracket built, an FEA run, a STEP export that
+re-imports to the same volume, and a Draft generative design re-checked by the second solver.
+
+| Build | Status |
+|---|---|
+| macOS, Apple Silicon | Built on an M-series Mac on 2026-11-27; smoke test passed (started in 6 s, all checks, Draft generative 30 s). The UI was used from the app in a browser (a part built, a share link opened). Not yet checked: opening the downloaded .dmg by double-click on a second user account. |
+| Windows x64, Linux x64 | The GitHub Actions workflow **Desktop app** (started by hand) builds each on its own runner and runs the same smoke test. Not run yet. |
+
+## Building it yourself
+
+Needs Python 3.9+ and Node.js 20+ (for the build only; the result needs neither).
+
+```bash
+cd frontend && npm ci && cd ..
+python3 desktop/build.py --build-dir ~/forge-desktop-build
+python3 desktop/smoke_test.py ~/forge-desktop-build/FORGE.app --generative
+```
+
+On a Mac, keep the build folder outside iCloud-synced folders (Desktop, Documents): it is
+large. How it works: `frontend` is exported as static files (`FORGE_DESKTOP=1`), a relocatable
+CPython 3.12 from [python-build-standalone](https://github.com/astral-sh/python-build-standalone)
+(pinned release, SHA-256 checked) gets the backend's runtime requirements, and
+`desktop/launcher.py` serves the API and the pages on one localhost port
+(`backend/forge/static_site.py`).

@@ -16,7 +16,11 @@ const TABS = [{ id: "analysis", label: "Analysis" }, { id: "features", label: "F
 /** A shared design: one version of someone's project, to look at, measure and download.
  *  Nothing here can change it; "Open a copy" starts an independent design in the visitor's
  *  own workspace. */
-export default function ShareView({ token }: { token: string }) {
+export default function ShareView({ token: pageToken }: { token: string }) {
+  // "_" is the desktop app's one static share page, served for every /s/<token>: take the token
+  // from the address instead
+  const [token] = useState(() => pageToken !== "_" || typeof window === "undefined" ? pageToken
+    : decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "_"));
   const build = useForge((s) => s.build);
   const [shared, setShared] = useState<SharedDesign | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -2,7 +2,8 @@
 
 You drive the app and talk; this is the shot list. Target **about 3 minutes** (the rules ask for
 2–4). Every sentence below was checked against the offline interpreter on 2026-11-27: it reads
-each one as intended.
+each one as intended. The clicks were walked once in the app on 2026-11-27 (all 7 shots work; shot 7's
+file picker is covered by the browser tests).
 
 ## Before you record
 
@@ -46,7 +47,7 @@ Enter.
 | 2 | Type in the chat: **Make it 18 mm wide and add traction grooves**. Point at the change list (width 15 → 18 mm, traction grooves 0 → 24). Click the **Analysis** tab. | 2–5 s | "I just say what to change. Only that changes, and it's saved as version 2. Everything here is measured on the geometry: mass from the material, the thinnest wall by ray casting." |
 | 3 | **New Design** → click the **L-Bracket** card. Open **Assistant** and type: **Will it hold 5 kg on the shelf?** | 5–15 s | "A shelf bracket. Will it hold five kilos? It runs a real finite-element analysis on this exact part and answers with the safety factor and how far it bends." Click **Assistant** again to show the written answer. |
 | 4 | Open the **FEA** tab → **Generative design** → **Suggest** → **Box** → **Fast** → **Generate**. When it finishes, tick **stress** and scroll to the verified box. | **about 1½–3 min** (cut or speed it up, and say so) | "Same supports and load, but now a topology optimiser decides where the material goes. This bit's sped up. Then a second, independent solver re-checks the new shape before it's shown." |
-| 5 | **New Design**, type: **Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.** Open **Analysis** (the mates table), drag the **Exploded view** slider out and back. Then **Params** → set **Motor screw length** to **12**, Enter → **Analysis** → **X-ray**. | 5–15 s each | "Assemblies too: it picks the screws and measures every mate. If I make the screws 12 mm they hit the motor, and it finds the clash and shows it in red." |
+| 5 | **New Design**, type: **Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.** Open **Analysis** (the mates table), drag the **Exploded view** slider out and back. Then **Params** → set **Motor screw length** to **12**, Enter → **Analysis** → **X-ray**. Click **X-ray** again before the next shot (it stays on). | 5–15 s each | "Assemblies too: it picks the screws and measures every mate. If I make the screws 12 mm they hit the motor, and it finds the clash and shows it in red." |
 | 6 | **New Design**, type: **Sheet metal u-channel from 2 mm aluminium, 30, 50 and 30 mm flanges, 60 mm wide.** Turn it, then **Make** tab → scroll to the flat pattern. | 2–5 s | "Sheet metal: it works out the flat pattern with the bend allowances, ready as a DXF for a laser cutter." |
 | 7 | **New Design** → **Import a STEP part and design a plate that bolts to it** → choose `forge/docs/demo/nema17-motor.step`. Show the found holes, then **Build the plate**, and turn the view. | 5–20 s | "And I can bring a part in. It finds the motor's bolt pattern and shaft, and designs a plate that bolts straight onto it." |
 | 8 | End on the app, or a title card. | | "Real CAD, real analysis, nothing faked. The engineering is done by the CAD kernel and the solvers. That's FORGE." |

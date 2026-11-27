@@ -1,5 +1,7 @@
 # Outline for the submission video (2 to 4 minutes)
 
+**Superseded on 2026-11-27 by [`recording-guide.md`](recording-guide.md):** Matthew records the final video himself, from that shot list.
+
 An outline to record from, not a description of an existing video. The current
 `forge-demo.mp4` predates generative design, assemblies, STEP import and sharing.
 

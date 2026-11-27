@@ -1,6 +1,8 @@
 # Next-chat handoff: FORGE (written 2026-11-12, end of the overnight autonomous session)
 
 Conversation title: **PROJECT GENESIS | Complete Audit, Architecture & Autonomous Development**
+(continued 2026-11-27 as **FORGE | Ship Plan: Web, Download & Demo**; current plan in
+`docs/briefs/matthew-04-ship-it.md`).
 
 Read this first, then `CLAUDE.md`. Everything below was checked in the session that wrote it;
 anything not checked says so.
@@ -107,20 +109,20 @@ screenshots → Devpost → submit.
 
 ## NEXT SESSION STARTER PROMPT
 
+The current plan is **`docs/briefs/matthew-04-ship-it.md`** (2026-11-27): put FORGE on the web,
+make it downloadable as an app, keep Matthew's demo working, and finish the submission.
+
 ```
-Continue work on FORGE (SLAY HACKS 2026; deadline Dec 7, feature freeze Dec 3). I'm Matthew.
+Continue work on FORGE (SLAY HACKS 2026). I'm Matthew. Feature freeze Thu Dec 3, I submit Sun Dec 6.
 Working directory: /Users/mfinkelstein/Desktop/Slay Hacks/forge
 
-1. Read, in order: NEXT_CHAT_HANDOFF.md, CLAUDE.md, docs/genesis/PROJECT_STATE.md,
-   docs/genesis/NEXT_ACTIONS.md, docs/REVIEW.md (rows 21–25 and "Decisions that are yours").
-   Follow "How Matthew works" in the handoff exactly: I merge and push myself; give me merge
-   steps one at a time with a summary of each; no API keys ever; never fake numbers.
-2. Verify the state without changing anything: git status, git log --oneline -3 on main and
-   origin/main, and list matthew/ branches not yet in main (git branch --no-merged main).
-   Tell me in two lines what you found.
-3. If any matthew/ branch is ahead of main and unmerged, give me its merge step (with its
-   summary) and wait.
-4. Otherwise resume the highest-priority unblocked item in docs/genesis/NEXT_ACTIONS.md without
-   repeating completed work and without asking me routine questions. Ask me only for decisions
-   listed as mine.
+Read docs/briefs/matthew-04-ship-it.md in full and follow it: it says what we're building (a
+website anyone can open, an app anyone can download, and a working demo for me), the order to do
+it in, the rules for how I work, and the two decisions to ask me first. Then CLAUDE.md,
+NEXT_CHAT_HANDOFF.md, docs/SUBMISSION_CHECKLIST.md and docs/DEPLOY_VM.md.
+
+Start by checking the state (including the iCloud ref check in the brief) and tell me in two
+lines what you found. Then ask me the brief's first decision, with your recommendation, and keep
+working on whatever doesn't depend on my answer. I merge and push myself: give me steps one at a
+time with a summary. No API keys, no spending without my yes, never fake anything.
 ```

@@ -28,7 +28,7 @@ from datetime import datetime
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 OUT = ROOT / "docs" / "evidence" / "parser"
-SETS = ("built-in", "dev", "dev2", "test")
+SETS = ("built-in", "dev", "dev2", "test", "test2")
 
 # Runs in a child process with the parser to score first on sys.path.
 CHILD = r"""
@@ -39,8 +39,11 @@ assert ai.__file__.startswith(sys.argv[1]), ai.__file__
 sys.path.insert(1, sys.argv[2])          # scripts/ (eval_claude's grading)
 import eval_claude
 out = {}
-for name in ("built-in", "dev", "dev2", "test"):
-    cases = eval_claude.CASES if name == "built-in" else json.load(open(f"{sys.argv[2]}/eval_sets/{name}.json"))["cases"]
+for name in ("built-in", "dev", "dev2", "test", "test2"):
+    try:
+        cases = eval_claude.CASES if name == "built-in" else json.load(open(f"{sys.argv[2]}/eval_sets/{name}.json"))["cases"]
+    except FileNotFoundError:
+        continue
     r = eval_claude.run(ai.RuleInterpreter(), "rules", cases, build=True, quiet=True)
     out[name] = {"passed": r["passed"], "total": r["total"],
                  "failures": [{"request": x["request"], "why": x["why"]} for x in r["rows"] if not x["pass"]]}
@@ -80,14 +83,16 @@ def main() -> int:
     after = score(BACKEND)
     head = git("rev-parse", "--short", "HEAD")
     dirty = bool(git("status", "--porcelain", "backend/forge"))
-    sizes = {n: len(json.loads((BACKEND / "scripts" / "eval_sets" / f"{n}.json").read_text())["cases"]) for n in ("dev", "dev2", "test")}
+    sizes = {n: len(json.loads((BACKEND / "scripts" / "eval_sets" / f"{n}.json").read_text())["cases"])
+             for n in ("dev", "dev2", "test", "test2")}
     result = {"when": datetime.now().isoformat(timespec="minutes"), "machine": platform.platform(),
               "earlier": earlier, "after": {"commit": head + ("+changes" if dirty else ""), **after},
               "seconds": round(time.perf_counter() - t0, 1), "test_failures_shown": a.show_test}
     OUT.mkdir(parents=True, exist_ok=True)
     if not a.show_test:  # keep the test set's individual results unseen until the final report
         for col in result["earlier"] + [result["after"]]:
-            col["test"]["failures"] = []
+            for name in ("test", "test2"):
+                col[name]["failures"] = []
     (OUT / "results.json").write_text(json.dumps(result, indent=1) + "\n")
 
     def pct(x: dict) -> str:
@@ -102,16 +107,20 @@ def main() -> int:
           "design validates and builds in the CAD kernel. Values a request doesn't state are not graded.", "",
           "| Set | What it is | " + " | ".join(f"`{c['commit']}`" for c in earlier) + f" | now (`{result['after']['commit']}`) |",
           "|---|---|" + "---|" * (len(earlier) + 1),
-          f"| test | {sizes['test']} new requests, written with the dev set before any change; only the score was looked "
-          "at while fixing | " + " | ".join(pct(c["test"]) for c in earlier) + f" | **{pct(after['test'])}** |",
+          f"| **test2** | {sizes['test2']} new requests written after round 2 and committed before round 3's fixes "
+          "(`a038f67`); only its score was looked at while fixing | " + " | ".join(pct(c["test2"]) for c in earlier)
+          + f" | **{pct(after['test2'])}** |",
+          f"| test | {sizes['test']} new requests, written with the dev set before any change; held out until `1264e64`, "
+          "then its failures were seen and round 3 fixed them | " + " | ".join(pct(c["test"]) for c in earlier)
+          + f" | {pct(after['test'])} |",
           f"| dev | {sizes['dev']} new requests whose failures were looked at and fixed (round 1) | "
           + " | ".join(pct(c["dev"]) for c in earlier) + f" | {pct(after['dev'])} |",
           f"| dev2 | {sizes['dev2']} more, other phrasing styles, written after round 1 and fixed in round 2 | "
           + " | ".join(pct(c["dev2"]) for c in earlier) + f" | {pct(after['dev2'])} |",
           "| built-in | the cases in `scripts/eval_claude.py` (written earlier, partly tuned to) | "
           + " | ".join(pct(c["built-in"]) for c in earlier) + f" | {pct(after['built-in'])} |", "",
-          "**Read the test row.** The dev set was used to find what to fix, so its \"after\" score is flattered; the "
-          "test set was not. Both sets were written by the same author (a Claude Code session) on the same day, who "
+          "**Read the held-out rows:** test in the `1264e64` column (before its failures were seen) and test2 in the "
+          "last column. The dev sets were used to find what to fix, so their scores are flattered. All sets were written by the same author (a Claude Code session) on the same day, who "
           "therefore knew the test requests; the fixes are general rules (phrasings, word orders, synonyms), not "
           "special cases, but that is a limit of this measurement. A request that states no value beyond the part "
           "type passes on the part type alone.", "",
@@ -121,9 +130,10 @@ def main() -> int:
         fails = result["after"][name]["failures"]
         md += [f"## {name} failures (after)", ""] + ([f"- {f['request']} — {'; '.join(f['why'])}" for f in fails] or ["None."]) + [""]
     if a.show_test:
-        md += ["## Test set failures (after; listed for the final report)", ""]
-        md += [f"- {f['request']} — {'; '.join(f['why'])}" for f in after["test"]["failures"]] or ["None."]
-        md += [""]
+        for name in ("test2", "test"):
+            md += [f"## {name} failures (now; listed for the final report)", ""]
+            md += [f"- {f['request']} — {'; '.join(f['why'])}" for f in after[name]["failures"]] or ["None."]
+            md += [""]
     (OUT / "README.md").write_text("\n".join(md))
     print("\n".join(md))
     return 0

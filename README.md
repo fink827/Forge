@@ -75,8 +75,9 @@ FORGE picks an interpreter for each request:
 3. **Neither:** the offline rule-based parser, which is free and handles all templates, the
    demo phrases and a 60+ prompt regression corpus of everyday phrasing (inch fractions,
    "80 mm across", "double the width", "3 more teeth", "remove the vents", tapped holes, ducts,
-   bent tubes, bolts and nuts). On a held-out set of 59 everyday requests it reads 48 completely
-   right (81 %); numbers it can't place are reported ("Not used: 3 mm"), not dropped. How that is
+   bent tubes, bolts and nuts). On two held-out sets of everyday requests it reads 48 of 59 and
+   48 of 61 completely right (about 80 %, up from 41 on each); numbers it can't place are reported ("Not used: 3 mm"),
+   not dropped. How that is
    measured, and what it still misses: [docs/evidence/parser/](docs/evidence/parser/README.md)
    (`backend/scripts/parser_evidence.py`).
 

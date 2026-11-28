@@ -72,6 +72,10 @@ The test set's failures are now known, so a new held-out number needs a new set.
 reports numbers it can't place ("Not used: …"). Found by the test set: every thread at 8.17 turns
 came out of the kernel inside out, so the M12 nut didn't build; fixed in `d513afa` with
 closed-form volume tests. Backend 765 passed.
+Round 3 (`ff9ed46`): the test set's 8 parsing misses fixed (test now 57/59: the 2 left are
+wrong expectations, 16-tooth pinions undercut). A second held-out set, test2 (61 requests,
+committed in `a038f67` before the fixes): 46 → 48/61. Its failures are now published too, so a
+further round needs a new held-out set (test3).
 
 The state on 2026-11-12, for history:
 

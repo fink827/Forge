@@ -1,5 +1,5 @@
 {
- "when": "2026-11-28T15:23",
+ "when": "2026-11-28T16:21",
  "machine": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
  "earlier": [
   {
@@ -260,6 +260,136 @@
       ]
      }
     ]
+   },
+   "test2": {
+    "passed": 41,
+    "total": 61,
+    "failures": [
+     {
+      "request": "Could you design a 70mm wheel with a 6mm hex hole?",
+      "why": [
+       "bore_diameter = 4.0 \u2260 6"
+      ]
+     },
+     {
+      "request": "wheel 120 dia, 30 thick, round 10mm axle",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "angle bracket, legs 35mm, 15mm wide",
+      "why": [
+       "base_length = 40.0 \u2260 35",
+       "upright_height = 40.0 \u2260 35"
+      ]
+     },
+     {
+      "request": "enclosure 150 by 100 by 60 with 2.5mm walls and a lid",
+      "why": [
+       "length = 90.0 \u2260 150",
+       "width = 60.0 \u2260 100",
+       "height = 35.0 \u2260 60"
+      ]
+     },
+     {
+      "request": "electronics housing 60x60x30 with 12 vent slots",
+      "why": [
+       "invalid spec: Too many vent slots for the lid length."
+      ]
+     },
+     {
+      "request": "left hand helical gear 30T module 1.5 with 20 degree helix",
+      "why": [
+       "teeth = 24 \u2260 30"
+      ]
+     },
+     {
+      "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
+      "why": [
+       "template spur_gear \u2260 gear_pair"
+      ]
+     },
+     {
+      "request": "rigid coupler for 10mm shafts, 30mm diameter, 40mm long",
+      "why": [
+       "bore_a_diameter = 5.0 \u2260 10",
+       "bore_b_diameter = 8.0 \u2260 10"
+      ]
+     },
+     {
+      "request": "adapter plate with 4 holes on a 45 mm bolt circle and a 15mm centre hole",
+      "why": [
+       "circle_pcd = 40.0 \u2260 45"
+      ]
+     },
+     {
+      "request": "HTD 3M pulley, 18 teeth, round 6mm bore",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "flange housing for a 6002 bearing with 4 bolt holes",
+      "why": [
+       "template enclosure \u2260 bearing_housing"
+      ]
+     },
+     {
+      "request": "nema17 bracket assembly with a 4mm plate and M3 screws 10mm long",
+      "why": [
+       "template bracket \u2260 motor_mount"
+      ]
+     },
+     {
+      "request": "laser cut steel bracket 2mm, flanges 60 and 40, 45 wide",
+      "why": [
+       "template bracket \u2260 sheet_metal_bracket"
+      ]
+     },
+     {
+      "request": "stainless z bracket 1.5mm thick, 25/35/25",
+      "why": [
+       "template bracket \u2260 sheet_metal_bracket"
+      ]
+     },
+     {
+      "request": "cantilever snap 2mm thick 6mm wide",
+      "why": [
+       "action clarify \u2260 create"
+      ]
+     },
+     {
+      "request": "sleeve 16mm outside 12mm inside 20mm long",
+      "why": [
+       "invalid spec: Bore depths add up to more than the coupler length."
+      ]
+     },
+     {
+      "request": "make it 75mm",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "make it 12mm wide",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "no set screws",
+      "why": [
+       "set_screws = 2 \u2260 0"
+      ]
+     },
+     {
+      "request": "test it with 15 kg",
+      "why": [
+       "action clarify \u2260 simulate"
+      ]
+     }
+    ]
    }
   },
   {
@@ -350,11 +480,289 @@
       ]
      }
     ]
+   },
+   "test2": {
+    "passed": 46,
+    "total": 61,
+    "failures": [
+     {
+      "request": "Could you design a 70mm wheel with a 6mm hex hole?",
+      "why": [
+       "bore_diameter = 4.0 \u2260 6"
+      ]
+     },
+     {
+      "request": "wheel 120 dia, 30 thick, round 10mm axle",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "electronics housing 60x60x30 with 12 vent slots",
+      "why": [
+       "invalid spec: Too many vent slots for the lid length."
+      ]
+     },
+     {
+      "request": "left hand helical gear 30T module 1.5 with 20 degree helix",
+      "why": [
+       "teeth = 24 \u2260 30"
+      ]
+     },
+     {
+      "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
+      "why": [
+       "template spur_gear \u2260 gear_pair"
+      ]
+     },
+     {
+      "request": "rigid coupler for 10mm shafts, 30mm diameter, 40mm long",
+      "why": [
+       "bore_a_diameter = 5.0 \u2260 10",
+       "bore_b_diameter = 8.0 \u2260 10"
+      ]
+     },
+     {
+      "request": "adapter plate with 4 holes on a 45 mm bolt circle and a 15mm centre hole",
+      "why": [
+       "circle_pcd = 40.0 \u2260 45"
+      ]
+     },
+     {
+      "request": "HTD 3M pulley, 18 teeth, round 6mm bore",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "nema17 bracket assembly with a 4mm plate and M3 screws 10mm long",
+      "why": [
+       "template bracket \u2260 motor_mount"
+      ]
+     },
+     {
+      "request": "laser cut steel bracket 2mm, flanges 60 and 40, 45 wide",
+      "why": [
+       "template bracket \u2260 sheet_metal_bracket"
+      ]
+     },
+     {
+      "request": "sleeve 16mm outside 12mm inside 20mm long",
+      "why": [
+       "invalid spec: Bore depths add up to more than the coupler length."
+      ]
+     },
+     {
+      "request": "make it 75mm",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "make it 12mm wide",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "no set screws",
+      "why": [
+       "set_screws = 2 \u2260 0"
+      ]
+     },
+     {
+      "request": "test it with 15 kg",
+      "why": [
+       "action clarify \u2260 simulate"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "commit": "98a39a1",
+   "built-in": {
+    "passed": 27,
+    "total": 27,
+    "failures": []
+   },
+   "dev": {
+    "passed": 54,
+    "total": 54,
+    "failures": []
+   },
+   "dev2": {
+    "passed": 46,
+    "total": 46,
+    "failures": []
+   },
+   "test": {
+    "passed": 49,
+    "total": 59,
+    "failures": [
+     {
+      "request": "junction box 80x80x50 with a 10 mm cable gland hole",
+      "why": [
+       "cable_hole_diameter = 8.0 \u2260 10"
+      ]
+     },
+     {
+      "request": "spur gear 40 teeth module 0.8, 6mm face",
+      "why": [
+       "face_width = 8.0 \u2260 6"
+      ]
+     },
+     {
+      "request": "a 16 tooth pinion, module 2, 5mm hex bore",
+      "why": [
+       "invalid spec: 16 teeth will undercut at 20\u00b0 pressure angle (minimum \u2248 18) \u2014 not supported without profile shift."
+      ]
+     },
+     {
+      "request": "gear pair 1:4, module 1.25, 16 tooth pinion",
+      "why": [
+       "invalid spec: Pinion with 16 teeth undercuts at 20\u00b0 (minimum \u2248 18)."
+      ]
+     },
+     {
+      "request": "two meshing gears 20 and 50 teeth, module 1.5, no base plate",
+      "why": [
+       "template mounting_plate \u2260 gear_pair"
+      ]
+     },
+     {
+      "request": "clamping coupler for two 5mm shafts",
+      "why": [
+       "bore_b_diameter = 8.0 \u2260 5"
+      ]
+     },
+     {
+      "request": "plate with 6 holes on a 50mm circle",
+      "why": [
+       "circle_pcd = 40.0 \u2260 50"
+      ]
+     },
+     {
+      "request": "M3 x 12 screw",
+      "why": [
+       "action clarify \u2260 create"
+      ]
+     },
+     {
+      "request": "M8 fine thread bolt 40mm",
+      "why": [
+       "size = 'm8' \u2260 'm8x1'"
+      ]
+     },
+     {
+      "request": "door hinge 60mm with 4mm thick leaves",
+      "why": [
+       "length = 40.0 \u2260 60"
+      ]
+     }
+    ]
+   },
+   "test2": {
+    "passed": 46,
+    "total": 61,
+    "failures": [
+     {
+      "request": "Could you design a 70mm wheel with a 6mm hex hole?",
+      "why": [
+       "bore_diameter = 4.0 \u2260 6"
+      ]
+     },
+     {
+      "request": "wheel 120 dia, 30 thick, round 10mm axle",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "electronics housing 60x60x30 with 12 vent slots",
+      "why": [
+       "invalid spec: Too many vent slots for the lid length."
+      ]
+     },
+     {
+      "request": "left hand helical gear 30T module 1.5 with 20 degree helix",
+      "why": [
+       "teeth = 24 \u2260 30"
+      ]
+     },
+     {
+      "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
+      "why": [
+       "template spur_gear \u2260 gear_pair"
+      ]
+     },
+     {
+      "request": "rigid coupler for 10mm shafts, 30mm diameter, 40mm long",
+      "why": [
+       "bore_a_diameter = 5.0 \u2260 10",
+       "bore_b_diameter = 8.0 \u2260 10"
+      ]
+     },
+     {
+      "request": "adapter plate with 4 holes on a 45 mm bolt circle and a 15mm centre hole",
+      "why": [
+       "circle_pcd = 40.0 \u2260 45"
+      ]
+     },
+     {
+      "request": "HTD 3M pulley, 18 teeth, round 6mm bore",
+      "why": [
+       "bore_type = 'd_shaft' \u2260 'round'"
+      ]
+     },
+     {
+      "request": "nema17 bracket assembly with a 4mm plate and M3 screws 10mm long",
+      "why": [
+       "template bracket \u2260 motor_mount"
+      ]
+     },
+     {
+      "request": "laser cut steel bracket 2mm, flanges 60 and 40, 45 wide",
+      "why": [
+       "template bracket \u2260 sheet_metal_bracket"
+      ]
+     },
+     {
+      "request": "sleeve 16mm outside 12mm inside 20mm long",
+      "why": [
+       "invalid spec: Bore depths add up to more than the coupler length."
+      ]
+     },
+     {
+      "request": "make it 75mm",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "make it 12mm wide",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "no set screws",
+      "why": [
+       "set_screws = 2 \u2260 0"
+      ]
+     },
+     {
+      "request": "test it with 15 kg",
+      "why": [
+       "action clarify \u2260 simulate"
+      ]
+     }
+    ]
    }
   }
  ],
  "after": {
-  "commit": "d513afa",
+  "commit": "ff9ed46",
   "built-in": {
    "passed": 27,
    "total": 27,
@@ -371,21 +779,9 @@
    "failures": []
   },
   "test": {
-   "passed": 49,
+   "passed": 57,
    "total": 59,
    "failures": [
-    {
-     "request": "junction box 80x80x50 with a 10 mm cable gland hole",
-     "why": [
-      "cable_hole_diameter = 8.0 \u2260 10"
-     ]
-    },
-    {
-     "request": "spur gear 40 teeth module 0.8, 6mm face",
-     "why": [
-      "face_width = 8.0 \u2260 6"
-     ]
-    },
     {
      "request": "a 16 tooth pinion, module 2, 5mm hex bore",
      "why": [
@@ -397,46 +793,94 @@
      "why": [
       "invalid spec: Pinion with 16 teeth undercuts at 20\u00b0 (minimum \u2248 18)."
      ]
-    },
+    }
+   ]
+  },
+  "test2": {
+   "passed": 48,
+   "total": 61,
+   "failures": [
     {
-     "request": "two meshing gears 20 and 50 teeth, module 1.5, no base plate",
+     "request": "Could you design a 70mm wheel with a 6mm hex hole?",
      "why": [
-      "template mounting_plate \u2260 gear_pair"
+      "bore_diameter = 4.0 \u2260 6"
      ]
     },
     {
-     "request": "clamping coupler for two 5mm shafts",
+     "request": "wheel 120 dia, 30 thick, round 10mm axle",
      "why": [
-      "bore_b_diameter = 8.0 \u2260 5"
+      "bore_type = 'd_shaft' \u2260 'round'"
      ]
     },
     {
-     "request": "plate with 6 holes on a 50mm circle",
+     "request": "electronics housing 60x60x30 with 12 vent slots",
      "why": [
-      "circle_pcd = 40.0 \u2260 50"
+      "invalid spec: Too many vent slots for the lid length."
      ]
     },
     {
-     "request": "M3 x 12 screw",
+     "request": "left hand helical gear 30T module 1.5 with 20 degree helix",
      "why": [
-      "action clarify \u2260 create"
+      "teeth = 24 \u2260 30"
      ]
     },
     {
-     "request": "M8 fine thread bolt 40mm",
+     "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
      "why": [
-      "size = 'm8' \u2260 'm8x1'"
+      "template spur_gear \u2260 gear_pair"
      ]
     },
     {
-     "request": "door hinge 60mm with 4mm thick leaves",
+     "request": "HTD 3M pulley, 18 teeth, round 6mm bore",
      "why": [
-      "length = 40.0 \u2260 60"
+      "bore_type = 'd_shaft' \u2260 'round'"
+     ]
+    },
+    {
+     "request": "nema17 bracket assembly with a 4mm plate and M3 screws 10mm long",
+     "why": [
+      "template bracket \u2260 motor_mount"
+     ]
+    },
+    {
+     "request": "laser cut steel bracket 2mm, flanges 60 and 40, 45 wide",
+     "why": [
+      "template bracket \u2260 sheet_metal_bracket"
+     ]
+    },
+    {
+     "request": "sleeve 16mm outside 12mm inside 20mm long",
+     "why": [
+      "invalid spec: Bore depths add up to more than the coupler length."
+     ]
+    },
+    {
+     "request": "make it 75mm",
+     "why": [
+      "action clarify \u2260 modify"
+     ]
+    },
+    {
+     "request": "make it 12mm wide",
+     "why": [
+      "action clarify \u2260 modify"
+     ]
+    },
+    {
+     "request": "no set screws",
+     "why": [
+      "set_screws = 2 \u2260 0"
+     ]
+    },
+    {
+     "request": "test it with 15 kg",
+     "why": [
+      "action clarify \u2260 simulate"
      ]
     }
    ]
   }
  },
- "seconds": 799.6,
+ "seconds": 1545.8,
  "test_failures_shown": true
 }

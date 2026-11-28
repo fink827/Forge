@@ -1,13 +1,14 @@
 """How well the offline parser reads everyday requests, before and after a change.
 
-    cd forge/backend && .venv/bin/python scripts/parser_evidence.py [--before 204af6c] [--show-test]
+    cd forge/backend && .venv/bin/python scripts/parser_evidence.py [--before 204af6c --before …] [--show-test] [--note TEXT]
 
 Scores the rule-based parser (no key, the one every keyless visitor gets) with the grading of
 scripts/eval_claude.py on three sets: the built-in cases, scripts/eval_sets/dev.json and dev2.json
 (whose failures are looked at and fixed) and scripts/eval_sets/test.json (only its score is looked at
 while fixing, so the number isn't tuned to it). "Before" runs the parser as it was at the given
 commit (`git archive` of backend/forge into a temporary folder), "after" the working tree; both
-are graded by the same script, and every accepted spec is built with the kernel. Writes
+are graded by the same script, and every accepted spec is built with the kernel. Several
+--before commits give one column each, oldest first. Writes
 docs/evidence/parser/README.md and results.json. --show-test also lists the test set's
 remaining failures: use it only for the final report, after the last fix.
 """
@@ -63,25 +64,30 @@ def git(*args: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--before", default="204af6c", help="commit whose parser is the baseline")
+    ap.add_argument("--before", action="append", help="commit(s) to score as earlier columns (default 204af6c)")
+    ap.add_argument("--note", default="", help="a paragraph for the page (e.g. when the test failures were first looked at)")
     ap.add_argument("--show-test", action="store_true", help="also list the test set's failures (final report only)")
     a = ap.parse_args()
     t0 = time.perf_counter()
-    with tempfile.TemporaryDirectory() as td:
-        archive = subprocess.run(["git", "archive", a.before, "backend/forge"], cwd=ROOT, capture_output=True, check=True).stdout
-        subprocess.run(["tar", "-x", "-C", td], input=archive, check=True)
-        before = score(pathlib.Path(td) / "backend")
+    commits = a.before or ["204af6c"]
+    earlier = []
+    for commit in commits:
+        with tempfile.TemporaryDirectory() as td:
+            archive = subprocess.run(["git", "archive", commit, "backend/forge"], cwd=ROOT, capture_output=True,
+                                     check=True).stdout
+            subprocess.run(["tar", "-x", "-C", td], input=archive, check=True)
+            earlier.append({"commit": commit, **score(pathlib.Path(td) / "backend")})
     after = score(BACKEND)
     head = git("rev-parse", "--short", "HEAD")
     dirty = bool(git("status", "--porcelain", "backend/forge"))
     sizes = {n: len(json.loads((BACKEND / "scripts" / "eval_sets" / f"{n}.json").read_text())["cases"]) for n in ("dev", "dev2", "test")}
     result = {"when": datetime.now().isoformat(timespec="minutes"), "machine": platform.platform(),
-              "before": {"commit": a.before, **before}, "after": {"commit": head + ("+changes" if dirty else ""), **after},
+              "earlier": earlier, "after": {"commit": head + ("+changes" if dirty else ""), **after},
               "seconds": round(time.perf_counter() - t0, 1), "test_failures_shown": a.show_test}
     OUT.mkdir(parents=True, exist_ok=True)
     if not a.show_test:  # keep the test set's individual results unseen until the final report
-        for side in ("before", "after"):
-            result[side]["test"]["failures"] = []
+        for col in result["earlier"] + [result["after"]]:
+            col["test"]["failures"] = []
     (OUT / "results.json").write_text(json.dumps(result, indent=1) + "\n")
 
     def pct(x: dict) -> str:
@@ -94,22 +100,23 @@ def main() -> int:
           "it on requests written as a user might type them. A request passes when the parser picks the right part "
           "type (or rightly refuses), sets every value the request states (numbers within 1 %), and the resulting "
           "design validates and builds in the CAD kernel. Values a request doesn't state are not graded.", "",
-          "| Set | What it is | Before (`" + a.before + "`) | After (`" + result["after"]["commit"] + "`) |",
-          "|---|---|---|---|",
+          "| Set | What it is | " + " | ".join(f"`{c['commit']}`" for c in earlier) + f" | now (`{result['after']['commit']}`) |",
+          "|---|---|" + "---|" * (len(earlier) + 1),
           f"| test | {sizes['test']} new requests, written with the dev set before any change; only the score was looked "
-          f"at while fixing | {pct(before['test'])} | **{pct(after['test'])}** |",
-          f"| dev | {sizes['dev']} new requests whose failures were looked at and fixed (round 1) | {pct(before['dev'])} | {pct(after['dev'])} |",
+          "at while fixing | " + " | ".join(pct(c["test"]) for c in earlier) + f" | **{pct(after['test'])}** |",
+          f"| dev | {sizes['dev']} new requests whose failures were looked at and fixed (round 1) | "
+          + " | ".join(pct(c["dev"]) for c in earlier) + f" | {pct(after['dev'])} |",
           f"| dev2 | {sizes['dev2']} more, other phrasing styles, written after round 1 and fixed in round 2 | "
-          f"{pct(before['dev2'])} | {pct(after['dev2'])} |",
-          f"| built-in | the cases in `scripts/eval_claude.py` (written earlier, partly tuned to) | "
-          f"{pct(before['built-in'])} | {pct(after['built-in'])} |", "",
+          + " | ".join(pct(c["dev2"]) for c in earlier) + f" | {pct(after['dev2'])} |",
+          "| built-in | the cases in `scripts/eval_claude.py` (written earlier, partly tuned to) | "
+          + " | ".join(pct(c["built-in"]) for c in earlier) + f" | {pct(after['built-in'])} |", "",
           "**Read the test row.** The dev set was used to find what to fix, so its \"after\" score is flattered; the "
           "test set was not. Both sets were written by the same author (a Claude Code session) on the same day, who "
           "therefore knew the test requests; the fixes are general rules (phrasings, word orders, synonyms), not "
           "special cases, but that is a limit of this measurement. A request that states no value beyond the part "
           "type passes on the part type alone.", "",
           "Since this change the parser also says which numbers it could not place (\"Not used: 3 mm — …\") instead "
-          "of dropping them silently.", ""]
+          "of dropping them silently.", ""] + ([a.note, ""] if a.note else [])
     for name in ("dev", "dev2"):
         fails = result["after"][name]["failures"]
         md += [f"## {name} failures (after)", ""] + ([f"- {f['request']} — {'; '.join(f['why'])}" for f in fails] or ["None."]) + [""]

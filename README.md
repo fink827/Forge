@@ -75,7 +75,10 @@ FORGE picks an interpreter for each request:
 3. **Neither:** the offline rule-based parser, which is free and handles all templates, the
    demo phrases and a 60+ prompt regression corpus of everyday phrasing (inch fractions,
    "80 mm across", "double the width", "3 more teeth", "remove the vents", tapped holes, ducts,
-   bent tubes, bolts and nuts).
+   bent tubes, bolts and nuts). On a held-out set of 59 everyday requests it reads 48 completely
+   right (81 %); numbers it can't place are reported ("Not used: 3 mm"), not dropped. How that is
+   measured, and what it still misses: [docs/evidence/parser/](docs/evidence/parser/README.md)
+   (`backend/scripts/parser_evidence.py`).
 
 Claude runs as `claude-opus-5-5` by default (`FORGE_LLM_MODEL`) with strict JSON-schema
 structured output. If Claude fails (bad key, outage), FORGE falls back to the rule-based parser
@@ -336,7 +339,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 749 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 765 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```

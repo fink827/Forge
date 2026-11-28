@@ -48,7 +48,10 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   asked ("make it 20 % wider" leaves the shaft bore alone), and FORGE shows the exact diff.
 - **Offline fallback:** a rule-based natural-language parser implements the same interface, so
   the app works without a key (this is what a keyless public deployment and the recorded video
-  use). It is labelled in the UI as the offline parser, never presented as the AI.
+  use). It is labelled in the UI as the offline parser, never presented as the AI. On 59
+  everyday requests it was not tuned to, it reads 48 completely right (81 %, up from 41 before
+  two rounds of fixes; `docs/evidence/parser/`), and when it can't place a number it says so
+  ("Not used: 3 mm") instead of dropping it.
 - **Not AI:** the CAD kernel, measurements, FEA and the sizing optimiser are deterministic
   engineering code. The AI decides *what* to build; physics-based code decides whether it works.
 - **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
@@ -243,7 +246,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 749 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 765 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
@@ -285,6 +288,12 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   12 % on deflection across the demos, and the result shows both numbers.
 - The mesher (gmsh) never returned on a plate with nine holes and can't be interrupted, so it
   now runs in a child process with a time limit, with a second route to a verification mesh.
+- Measuring the offline parser honestly: we wrote everyday requests, kept a test set apart
+  from the ones we fixed against, and scored it only before and after. It went from 41 to 48 of
+  59. The same test set found a CAD bug no other test had: an M12 nut wouldn't build because the
+  kernel returned the thread-cutting tool inside out (negative volume) at exactly 8.17 turns, for
+  every thread size. Threads are now checked against the closed-form volume, area × length, at
+  any number of turns.
 - Shipping it as a download: the backend starts worker processes and runs the mesher as a
   separate Python program, so "freezing" it into one executable would break both. The app
   carries a real, relocatable Python instead, and never writes into itself, so it can be signed.

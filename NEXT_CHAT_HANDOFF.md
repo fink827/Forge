@@ -64,6 +64,15 @@ Mac first, then Windows/Linux via CI. Publishing (repo public, Release, Devpost)
 about Dec 5–6, his call. CI on the latest `main` not yet confirmed (repo private). The plan is
 still `docs/briefs/matthew-04-ship-it.md`.
 
+**Update 2026-11-28 (parser accuracy).** Offline parser measured on fresh everyday requests
+(`backend/scripts/eval_sets/`: dev, dev2 fixed against; test held out): test set 41/59 → 48/59
+held out (`1264e64`) → 49/59 after a CAD fix; `docs/evidence/parser/` (regenerate with
+`backend/scripts/parser_evidence.py --before 204af6c --before 1264e64 --show-test --note …`).
+The test set's failures are now known, so a new held-out number needs a new set. The parser
+reports numbers it can't place ("Not used: …"). Found by the test set: every thread at 8.17 turns
+came out of the kernel inside out, so the M12 nut didn't build; fixed in `d513afa` with
+closed-form volume tests. Backend 765 passed.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

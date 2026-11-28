@@ -349,8 +349,8 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 10. `10-iso-thread-bolt.png`: an M8 × 30 bolt with real ISO threads, and its thread checks.
 11. `11-helical-gear-pair.png`: an opposite-hand helical pair with transverse and overlap contact ratios.
 12. `12-loft-duct.png`: a hollow rectangle-to-circle duct, with the loft's faces highlighted.
-13. `13-fea-stress-bracket.png`: FEA stress map on a bracket under a 5 kg shelf load.
-14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor and capacity.
+13. `13-fea-stress-bracket.png`: FEA stress map on a bracket under a 5 kg shelf load (fine mesh).
+14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor, capacity and how much the normal mesh differs from the fine one.
 15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
 16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
 17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.4 mm, −38 % mass), with every FEA run listed.

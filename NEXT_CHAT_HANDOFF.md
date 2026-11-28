@@ -74,8 +74,10 @@ came out of the kernel inside out, so the M12 nut didn't build; fixed in `d513af
 closed-form volume tests. Backend 765 passed.
 Round 3 (`ff9ed46`): the test set's 8 parsing misses fixed (test now 57/59: the 2 left are
 wrong expectations, 16-tooth pinions undercut). A second held-out set, test2 (61 requests,
-committed in `a038f67` before the fixes): 46 → 48/61. Its failures are now published too, so a
-further round needs a new held-out set (test3).
+committed in `a038f67` before the fixes): 46 → 48/61. Round 4 (`e04b865`) fixed test2's misses
+(60/61; the 1 left is a correct refusal); held-out test3 (62, committed `73ca414` first) stayed at
+53/62. Each round closes the gaps its set exposes; fresh sets land at a steady 80–85 %, so further
+parser rounds have diminishing returns.
 
 The state on 2026-11-12, for history:
 

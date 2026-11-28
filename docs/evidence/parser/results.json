@@ -1,5 +1,5 @@
 {
- "when": "2026-11-28T16:21",
+ "when": "2026-11-28T17:46",
  "machine": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
  "earlier": [
   {
@@ -390,6 +390,109 @@
       ]
      }
     ]
+   },
+   "test3": {
+    "passed": 46,
+    "total": 62,
+    "failures": [
+     {
+      "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
+      "why": [
+       "include_tire = False \u2260 True"
+      ]
+     },
+     {
+      "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
+      "why": [
+       "vent_slots = 8 \u2260 6"
+      ]
+     },
+     {
+      "request": "helical gear 40 teeth module 2, 30\u00b0 helix angle, 12mm face",
+      "why": [
+       "face_width = 8.0 \u2260 12"
+      ]
+     },
+     {
+      "request": "base plate with 8 holes on a 70mm pitch circle, 100x100",
+      "why": [
+       "circle_pcd = 40.0 \u2260 70"
+      ]
+     },
+     {
+      "request": "belt drive 1:2 GT2, 25 tooth driver, 90mm centre distance",
+      "why": [
+       "driven_teeth = 40 \u2260 50"
+      ]
+     },
+     {
+      "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
+      "why": [
+       "template timing_pulley \u2260 belt_drive"
+      ]
+     },
+     {
+      "request": "square flange housing for a 6200",
+      "why": [
+       "template enclosure \u2260 bearing_housing"
+      ]
+     },
+     {
+      "request": "M16 threaded rod 60mm",
+      "why": [
+       "length = 30.0 \u2260 60"
+      ]
+     },
+     {
+      "request": "aluminium u-channel 2.5mm thick, 30/60/30, 80 wide",
+      "why": [
+       "action clarify \u2260 create"
+      ]
+     },
+     {
+      "request": "hinge with 30mm wide leaves and a 2.5mm pin",
+      "why": [
+       "leaf_width = 25.0 \u2260 30"
+      ]
+     },
+     {
+      "request": "M4 female female standoff, 30mm, round",
+      "why": [
+       "length = 10.0 \u2260 30"
+      ]
+     },
+     {
+      "request": "a plain cylinder 50mm diameter 15mm high",
+      "why": [
+       "diameter = 15.0 \u2260 50",
+       "height = 20.0 \u2260 15"
+      ]
+     },
+     {
+      "request": "tube 32mm OD, 2mm wall, 150mm long",
+      "why": [
+       "inner_diameter = 20.0 \u2260 28"
+      ]
+     },
+     {
+      "request": "make it 20mm",
+      "why": [
+       "action clarify \u2260 modify"
+      ]
+     },
+     {
+      "request": "M5 instead",
+      "why": [
+       "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
+      ]
+     },
+     {
+      "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
+      "why": [
+       "action clarify \u2260 optimize"
+      ]
+     }
+    ]
    }
   },
   {
@@ -577,10 +680,82 @@
       ]
      }
     ]
+   },
+   "test3": {
+    "passed": 51,
+    "total": 62,
+    "failures": [
+     {
+      "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
+      "why": [
+       "include_tire = False \u2260 True"
+      ]
+     },
+     {
+      "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
+      "why": [
+       "vent_slots = 8 \u2260 6"
+      ]
+     },
+     {
+      "request": "helical gear 40 teeth module 2, 30\u00b0 helix angle, 12mm face",
+      "why": [
+       "face_width = 8.0 \u2260 12"
+      ]
+     },
+     {
+      "request": "base plate with 8 holes on a 70mm pitch circle, 100x100",
+      "why": [
+       "circle_pcd = 40.0 \u2260 70"
+      ]
+     },
+     {
+      "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
+      "why": [
+       "template timing_pulley \u2260 belt_drive"
+      ]
+     },
+     {
+      "request": "square flange housing for a 6200",
+      "why": [
+       "template enclosure \u2260 bearing_housing"
+      ]
+     },
+     {
+      "request": "hinge with 30mm wide leaves and a 2.5mm pin",
+      "why": [
+       "leaf_width = 25.0 \u2260 30"
+      ]
+     },
+     {
+      "request": "a plain cylinder 50mm diameter 15mm high",
+      "why": [
+       "height = 20.0 \u2260 15"
+      ]
+     },
+     {
+      "request": "tube 32mm OD, 2mm wall, 150mm long",
+      "why": [
+       "inner_diameter = 20.0 \u2260 28"
+      ]
+     },
+     {
+      "request": "M5 instead",
+      "why": [
+       "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
+      ]
+     },
+     {
+      "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
+      "why": [
+       "action clarify \u2260 optimize"
+      ]
+     }
+    ]
    }
   },
   {
-   "commit": "98a39a1",
+   "commit": "f55dc3d",
    "built-in": {
     "passed": 27,
     "total": 27,
@@ -597,21 +772,9 @@
     "failures": []
    },
    "test": {
-    "passed": 49,
+    "passed": 57,
     "total": 59,
     "failures": [
-     {
-      "request": "junction box 80x80x50 with a 10 mm cable gland hole",
-      "why": [
-       "cable_hole_diameter = 8.0 \u2260 10"
-      ]
-     },
-     {
-      "request": "spur gear 40 teeth module 0.8, 6mm face",
-      "why": [
-       "face_width = 8.0 \u2260 6"
-      ]
-     },
      {
       "request": "a 16 tooth pinion, module 2, 5mm hex bore",
       "why": [
@@ -623,47 +786,11 @@
       "why": [
        "invalid spec: Pinion with 16 teeth undercuts at 20\u00b0 (minimum \u2248 18)."
       ]
-     },
-     {
-      "request": "two meshing gears 20 and 50 teeth, module 1.5, no base plate",
-      "why": [
-       "template mounting_plate \u2260 gear_pair"
-      ]
-     },
-     {
-      "request": "clamping coupler for two 5mm shafts",
-      "why": [
-       "bore_b_diameter = 8.0 \u2260 5"
-      ]
-     },
-     {
-      "request": "plate with 6 holes on a 50mm circle",
-      "why": [
-       "circle_pcd = 40.0 \u2260 50"
-      ]
-     },
-     {
-      "request": "M3 x 12 screw",
-      "why": [
-       "action clarify \u2260 create"
-      ]
-     },
-     {
-      "request": "M8 fine thread bolt 40mm",
-      "why": [
-       "size = 'm8' \u2260 'm8x1'"
-      ]
-     },
-     {
-      "request": "door hinge 60mm with 4mm thick leaves",
-      "why": [
-       "length = 40.0 \u2260 60"
-      ]
      }
     ]
    },
    "test2": {
-    "passed": 46,
+    "passed": 48,
     "total": 61,
     "failures": [
      {
@@ -694,19 +821,6 @@
       "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
       "why": [
        "template spur_gear \u2260 gear_pair"
-      ]
-     },
-     {
-      "request": "rigid coupler for 10mm shafts, 30mm diameter, 40mm long",
-      "why": [
-       "bore_a_diameter = 5.0 \u2260 10",
-       "bore_b_diameter = 8.0 \u2260 10"
-      ]
-     },
-     {
-      "request": "adapter plate with 4 holes on a 45 mm bolt circle and a 15mm centre hole",
-      "why": [
-       "circle_pcd = 40.0 \u2260 45"
       ]
      },
      {
@@ -758,11 +872,71 @@
       ]
      }
     ]
+   },
+   "test3": {
+    "passed": 53,
+    "total": 62,
+    "failures": [
+     {
+      "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
+      "why": [
+       "include_tire = False \u2260 True"
+      ]
+     },
+     {
+      "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
+      "why": [
+       "vent_slots = 8 \u2260 6"
+      ]
+     },
+     {
+      "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
+      "why": [
+       "template timing_pulley \u2260 belt_drive"
+      ]
+     },
+     {
+      "request": "square flange housing for a 6200",
+      "why": [
+       "template enclosure \u2260 bearing_housing"
+      ]
+     },
+     {
+      "request": "hinge with 30mm wide leaves and a 2.5mm pin",
+      "why": [
+       "leaf_width = 25.0 \u2260 30"
+      ]
+     },
+     {
+      "request": "a plain cylinder 50mm diameter 15mm high",
+      "why": [
+       "height = 20.0 \u2260 15"
+      ]
+     },
+     {
+      "request": "tube 32mm OD, 2mm wall, 150mm long",
+      "why": [
+       "inner_diameter = 20.0 \u2260 28"
+      ]
+     },
+     {
+      "request": "M5 instead",
+      "why": [
+       "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
+      ]
+     },
+     {
+      "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
+      "why": [
+       "action clarify \u2260 optimize"
+      ]
+     }
+    ]
    }
   }
  ],
  "after": {
-  "commit": "ff9ed46",
+  "commit": "e04b865",
   "built-in": {
    "passed": 27,
    "total": 27,
@@ -797,90 +971,78 @@
    ]
   },
   "test2": {
-   "passed": 48,
+   "passed": 60,
    "total": 61,
    "failures": [
-    {
-     "request": "Could you design a 70mm wheel with a 6mm hex hole?",
-     "why": [
-      "bore_diameter = 4.0 \u2260 6"
-     ]
-    },
-    {
-     "request": "wheel 120 dia, 30 thick, round 10mm axle",
-     "why": [
-      "bore_type = 'd_shaft' \u2260 'round'"
-     ]
-    },
     {
      "request": "electronics housing 60x60x30 with 12 vent slots",
      "why": [
       "invalid spec: Too many vent slots for the lid length."
      ]
-    },
+    }
+   ]
+  },
+  "test3": {
+   "passed": 53,
+   "total": 62,
+   "failures": [
     {
-     "request": "left hand helical gear 30T module 1.5 with 20 degree helix",
+     "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
      "why": [
-      "teeth = 24 \u2260 30"
+      "include_tire = False \u2260 True"
      ]
     },
     {
-     "request": "pair of helical gears 24:48, module 1.25, 15 degree helix",
+     "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
      "why": [
-      "template spur_gear \u2260 gear_pair"
+      "vent_slots = 8 \u2260 6"
      ]
     },
     {
-     "request": "HTD 3M pulley, 18 teeth, round 6mm bore",
+     "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
      "why": [
-      "bore_type = 'd_shaft' \u2260 'round'"
+      "template timing_pulley \u2260 belt_drive"
      ]
     },
     {
-     "request": "nema17 bracket assembly with a 4mm plate and M3 screws 10mm long",
+     "request": "square flange housing for a 6200",
      "why": [
-      "template bracket \u2260 motor_mount"
+      "template enclosure \u2260 bearing_housing"
      ]
     },
     {
-     "request": "laser cut steel bracket 2mm, flanges 60 and 40, 45 wide",
+     "request": "hinge with 30mm wide leaves and a 2.5mm pin",
      "why": [
-      "template bracket \u2260 sheet_metal_bracket"
+      "leaf_width = 25.0 \u2260 30"
      ]
     },
     {
-     "request": "sleeve 16mm outside 12mm inside 20mm long",
+     "request": "a plain cylinder 50mm diameter 15mm high",
      "why": [
-      "invalid spec: Bore depths add up to more than the coupler length."
+      "height = 20.0 \u2260 15"
      ]
     },
     {
-     "request": "make it 75mm",
+     "request": "tube 32mm OD, 2mm wall, 150mm long",
      "why": [
-      "action clarify \u2260 modify"
+      "inner_diameter = 20.0 \u2260 28"
      ]
     },
     {
-     "request": "make it 12mm wide",
+     "request": "M5 instead",
      "why": [
-      "action clarify \u2260 modify"
+      "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
      ]
     },
     {
-     "request": "no set screws",
+     "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
      "why": [
-      "set_screws = 2 \u2260 0"
-     ]
-    },
-    {
-     "request": "test it with 15 kg",
-     "why": [
-      "action clarify \u2260 simulate"
+      "action clarify \u2260 optimize"
      ]
     }
    ]
   }
  },
- "seconds": 1545.8,
+ "seconds": 2285.1,
  "test_failures_shown": true
 }

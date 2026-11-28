@@ -399,7 +399,8 @@ class CustomPartTemplate(Template):
     keywords = ("block", "cube", "cylinder", "tube", "spacer", "standoff", "puck", "disc", "disk",
                 "revolved", "lathe", "turned part", "hollow box", "tray", "washer", "bar", "strip",
                 "rod", "bushing", "shim", "slab", "pipe", "dowel", "peg", "duct", "cone",
-                "elbow", "bent tube", "bent pipe", "bent rod", "loft", "transition piece", "nozzle")
+                "elbow", "bent tube", "bent pipe", "bent rod", "loft", "transition piece", "nozzle",
+                "ring", "collar", "sleeve")
     default_material = "pla"
     supports_features = True
     example_prompt = "A 50 mm cube with a 10 mm through hole in the middle and 3 mm fillets on the vertical edges."
@@ -416,9 +417,9 @@ class CustomPartTemplate(Template):
               aliases=("height", "tall", "thick", "thickness")),
         Param("diameter", "Diameter", "float", 40.0, 1, 1000, "mm", "Base",
               "Outer diameter for cylinder/tube",
-              aliases=("diameter", "od", "outer diameter", "outside diameter", "across")),
+              aliases=("diameter", "od", "outer diameter", "outside diameter", "across", "outer", "outside")),
         Param("inner_diameter", "Inner diameter", "float", 20.0, 0.5, 999, "mm", "Base",
-              "Inner diameter for tube", aliases=("id", "inner diameter", "inside diameter")),
+              "Inner diameter for tube", aliases=("id", "inner diameter", "inside diameter", "inner", "inside")),
     )
 
     # ------------------------------------------------------------------ parsing / validation

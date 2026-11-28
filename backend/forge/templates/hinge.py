@@ -80,6 +80,18 @@ class HingeTemplate(Template):
         return {"seg": seg, "spans": spans, "a": spans[0::2], "b": spans[1::2], "R": p["thickness"],
                 "bore": p["pin_diameter"] + p["pin_clearance"]}
 
+    def fit_unstated(self, p, stated):
+        if "pin_diameter" in stated:
+            return []
+        # knuckle wall = thickness − (pin + clearance)/2 must stay ≥ 0.8 mm (validate)
+        most = 2 * (p["thickness"] - 0.8) - p["pin_clearance"]
+        if p["pin_diameter"] <= most:
+            return []
+        pin = int(most * 2) / 2  # 0.5 mm steps, rounded down
+        if pin < 1.0:
+            return []
+        return [("pin_diameter", pin, f"Pin Ø{pin:g} mm, so {p['thickness']:g} mm leaves keep a 0.8 mm wall around it.")]
+
     def validate(self, p):
         e = []
         g = self._g(p)

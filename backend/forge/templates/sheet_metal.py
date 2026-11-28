@@ -121,12 +121,25 @@ class SheetMetalBracketTemplate(Template):
             ctx.set("flange_b", float(m.group(2)))
             ctx.set("flange_c", float(m.group(3)))
             ctx.consume(m)
+        # "flanges 50 and 50", "flanges of 40, 60 and 40 mm"
+        m = ctx.find(rf"flanges?\s*(?:of\s+|are\s+)?{num}\s*(?:mm)?\s*(?:,|and|x|by)\s*{num}(?![\d.])"
+                     rf"(?:\s*(?:mm)?\s*,?\s*(?:and\s+)?{num}(?![\d.])(?!\s*(?:mm)?\s*(?:wide|width|long|length|thick|tall|high|deg|°)))?"
+                     rf"\s*(?:mm)?")
+        if m and "flange_a" not in ctx.updates:
+            ctx.set("flange_a", float(m.group(1)))
+            ctx.set("flange_b", float(m.group(2)))
+            if m.group(3):
+                ctx.set("flange_c", float(m.group(3)))
+                if "form" not in ctx.updates:
+                    ctx.set("form", "u_channel", "Three flange lengths mean two bends: made a U-channel (say “Z bracket” "
+                                                 "for opposite bends).")
+            ctx.consume(m)
         m = ctx.find(rf"{num}\s*(?:mm)?\s*(?:and|x|by|,)\s*{num}\s*mm\s+flanges?")
         if m:
             ctx.set("flange_a", float(m.group(1)))
             ctx.set("flange_b", float(m.group(2)))
             ctx.consume(m)
-        m = ctx.find(rf"{num}\s*mm\s+(?:inside\s+)?(?:bend\s+)?radius|(?:bend\s+)?radius\s+(?:of\s+)?{num}\s*mm")
+        m = ctx.find(rf"{num}\s*mm\s+(?:inside\s+)?(?:bend\s+)?radius|(?:bend\s+)?radius\s+(?:of\s+|to\s+|=\s*|:\s*)?{num}\s*mm")
         if m:
             ctx.set("bend_radius", float(m.group(1) or m.group(2)))
             ctx.consume(m)
@@ -161,6 +174,20 @@ class SheetMetalBracketTemplate(Template):
                 ctx.set("thickness", float(m.group(1)), f"Read {float(m.group(1)):g} mm as the sheet thickness.")
                 ctx.consume(m)
         return ctx.text
+
+    def fit_unstated(self, p, stated):
+        """Flanges stated too short for the default holes: leave those flanges without holes."""
+        names = {"base": "holes_a", "upright": "holes_b", "middle": "holes_b", "end": "holes_c"}
+        out = []
+        q = dict(p)
+        for name, key in names.items():
+            if key in stated or not q.get(key):
+                continue
+            if any(f"in the {name} flange" in e for e in self.validate(q)):
+                q[key] = 0
+                out.append((key, 0, f"The {name} flange is too short for the default holes, so it has none "
+                                     "(ask for holes, or make the flange longer)."))
+        return out
 
     def _m(self, p) -> dict[str, float]:
         m = bend_math(p["thickness"], p["bend_radius"], p["k_factor"], p["bend_angle"], p["flange_a"], p["flange_b"])

@@ -221,6 +221,12 @@ class Template:
         return out, errors
 
     # ---- to implement --------------------------------------------------------
+    def fit_unstated(self, p: dict[str, Any], stated: set[str]) -> list[tuple[str, Any, str]]:
+        """Offline parser, new parts only: when a stated size makes a default that wasn't stated
+        impossible (thin hinge leaves and the default pin, short flanges and the default holes),
+        return (parameter, value that fits, note for the user). The default changes nothing."""
+        return []
+
     def validate(self, p: dict[str, Any]) -> list[str]:
         return []
 

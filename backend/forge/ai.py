@@ -505,6 +505,27 @@ def _fractions(t: str) -> str:
     return re.sub(r"(?<![\d.])(?:(\d+)[\s-]+)?(\d+)/(\d+)(?=\s*(?:in\b|inch|\"|mm\b))", frac, t)
 
 
+_UNITS_1 = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                       "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+_TENS = {w: 10 * i for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()) if i >= 2}
+_AFTER_NUMBER = (r"(?=[\s-]+(?:tooth|teeth|t\b|holes?|knuckles?|slots?|screws?|bolts?|grooves?|spokes?|vents?|bosses|"
+                 r"mm\b|millimet|cm\b|inch|inches|degrees?|°|percent|%|kg\b|kilo|newtons?|n\b|lbs?\b|pounds?))")
+
+
+def _spelled_numbers(t: str) -> str:
+    """'thirty tooth' → '30 tooth', 'twenty-four holes' → '24 holes', 'five mm' → '5 mm' (only before a
+    count or a unit, so 'make it one piece' stays as it is)."""
+    def one(m: re.Match) -> str:
+        tens, units = m.group(1), m.group(2)
+        if tens:
+            return str(_TENS[tens] + (_UNITS_1[units] if units else 0))
+        return str(_UNITS_1[units])
+    units = "|".join(sorted(_UNITS_1, key=len, reverse=True))
+    tens = "|".join(_TENS)
+    return re.sub(rf"\b(?:({tens})(?:[\s-]+({units}))?|({units}))\b{_AFTER_NUMBER}",
+                  lambda m: one(m) if m.group(1) else str(_UNITS_1[m.group(3)]), t)
+
+
 def _ratio(t: str) -> re.Match | None:
     """'3:1', '3 to 1', '1:3', 'ratio of 3': a reduction ratio (one side must be 1)."""
     return (re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1(?![\d.])", t)
@@ -663,6 +684,10 @@ class RuleInterpreter:
                 best, score = tpl.id, sc
         if re.search(r"\bnema\s*\d+\b", t) and not best:
             best = "mounting_plate"
+        if best == "enclosure" and re.search(r"\bbox\b", t) and re.search(r"\bholes?\b", t) and not re.search(
+                r"enclosure|\bcase\b|housing|\blid\b|hollow|walls?\b|electronics|project|vent|\bbox\s+for\b|"
+                r"cable|usb|\bport|wire|boss", t):
+            best = "custom"  # "box 30 x 30 x 30 with a 5 mm hole": a solid block
         # "a housing for a 6202 bearing": the bearing is what the part is for, not a detail
         if re.search(r"\b(?:housing|holder|mount|seat|carrier|support|block)\s+for\s+(?:an?\s+|the\s+|my\s+|two\s+)?"
                      r"(?:[\w-]+\s+){0,2}bearings?\b", t):
@@ -713,6 +738,7 @@ class RuleInterpreter:
         t = " " + message.lower().replace("×", "x").replace("–", "-") + " "
         t = re.sub(r"(\d),(\d)", r"\1.\2", t)
         t = _fractions(t)
+        t = _spelled_numbers(t)
         # "remove the vents", "get rid of all the holes", "without any fillets" → "no vents" …
         t = re.sub(r"\b(?:remove|delete|drop|eliminate|get rid of|take (?:off|away|out)|without)\s+"
                    r"(?:all\s+)?(?:the\s+|any\s+|its\s+)?", "no ", t)
@@ -984,9 +1010,15 @@ class RuleInterpreter:
                 setp("module", float(m.group(1)))
             mp = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+pinion", t)
             mg = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+(?:driven\s+|output\s+)?gear\b", t)
+            both = re.search(r"(?<![\d.])(\d+)\s*(?:and|&|/|,)\s*(\d+)[\s-]*(?:tooth|teeth|t)\b", t)
+            if both and not (mp or mg):  # "18 and 45 teeth": the smaller one is the pinion
+                z = sorted((int(both.group(1)), int(both.group(2))))
+                setp("pinion_teeth", z[0]), setp("gear_teeth", z[1])
+                t = t.replace(both.group(0), " ")
+                mg = both
             if mp:
                 setp("pinion_teeth", int(mp.group(1)))
-            if mg:
+            if mg and mg is not both:
                 setp("gear_teeth", int(mg.group(1)))
             mr = _ratio(t)
             if mr:
@@ -1300,7 +1332,7 @@ class RuleInterpreter:
                         t = t.replace(mm_.group(0), " ")
             if lofted or swept:
                 pass
-            elif re.search(r"\btube\b|pipe|spacer|bushing|\bid\b|inner diameter|inside diameter", t):
+            elif re.search(r"\btube\b|pipe|spacer|bushing|\bid\b|inner|inside diameter|\bring\b|collar|sleeve", t):
                 setp("base_shape", "tube")
             elif re.search(r"cylinder|\bdis[ck]\b|puck|standoff|washer|\brod\b|dowel|\bpeg\b|round bar", t):
                 setp("base_shape", "cylinder")
@@ -1396,6 +1428,14 @@ class RuleInterpreter:
                 m = after or before
                 if after and before and re.match(rf"\s*,?\s*(?:{size_words})\b", t[after.end():]):
                     m = before  # "15mm long 1.5mm thick": the 1.5 belongs to "thick", so "long" is 15
+                if not m:
+                    near = re.search(rf"\b{a}\b((?:\s+[a-z][a-z-]*,?){{1,4}}?)\s*,?\s*(?:to|of|=|:|is)?\s*{NUM}"
+                                     rf"\s*(mm|cm|millimet\w*|in(?:ch(?:es)?)?\b|\")", t)
+                    if near and not re.search(rf"\b(?:{size_words}|and|with|plus)\b", near.group(1)) \
+                            and not re.match(rf"\s*(?:[a-z0-9.-]+\s+){{0,2}}{_COUNT_NOUNS}", t[near.end():]):
+                        setp(p.name, _to_mm(float(near.group(2)), near.group(3)))
+                        t = t.replace(near.group(0), " ")
+                        break
                 if m and m.group(2) is None and m.group(0).rstrip().endswith(alias) and alias.endswith("s") \
                         and m.group(0).lstrip()[0].isdigit():
                     continue  # "3 holes on each leg" — a count, not a 3 mm dimension
@@ -1557,6 +1597,9 @@ class RuleInterpreter:
         ignored = unknown_words(message)
         if ignored:
             assumptions.append("Not understood, so ignored: " + ", ".join(ignored[:8]) + ("…" if len(ignored) > 8 else "") + ".")
+        if action == "create":
+            for name, value, note in tpl.fit_unstated({**base, **updates}, set(updates)):
+                setp(name, value, note)
         unused = _unused_numbers(t, updates, feats)
         if unused:
             assumptions.append("Not used: " + ", ".join(unused) + " — I couldn't tell which size "

@@ -205,8 +205,20 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
     const keep = sim.fixtures.length > 0 && sim.load.faces.length > 0;
     set({ sim: { ...sim, load: { ...sim.load, force_n: loadN } } });
     if (!keep) await get().autoSim();
-    set({ sim: { ...get().sim, kind: "static", load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate", gen: { ...get().gen, open: false } });
+    // The answer comes from the fine mesh (shown and stored in the FEA tab). A normal-mesh solve
+    // runs alongside only to say how much the answer depends on the mesh: on the default bracket
+    // the normal mesh reads the safety factor about 5 % higher than the fine one.
+    set({ sim: { ...get().sim, kind: "static", quality: "fine", load: { ...get().sim.load, force_n: loadN } }, rightTab: "simulate",
+          gen: { ...get().gen, open: false } });
+    const b = get().build;
+    const normalRun = b ? api.fea(feaBody(b.spec, { ...get().sim, quality: "normal" })).catch(() => null) : Promise.resolve(null);
     await get().runSim();
+    const normal = await normalRun;
+    let fellBack = "";
+    if (!get().sim.result && normal && b) {  // the fine mesh didn't finish: answer from the normal one, and say so
+      fellBack = get().sim.error || "unknown error";
+      set({ sim: { ...get().sim, quality: "normal", result: normal, resultHash: b.spec_hash, show: true, error: null, caseView: null } });
+    }
     const s2 = get().sim;
     let text: string;
     if (s2.result) {
@@ -214,8 +226,15 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
       const sf = r.safety_factor_p99;
       const verdict = sf >= 2 ? "Holds with margin" : sf >= 1.2 ? "Holds, but the margin is thin" : "Likely to fail";
       const cap = loadN * sf;
+      const nsf = normal?.results.safety_factor_p99;
+      const mesh = fellBack
+        ? ` This is the normal mesh: the fine-mesh check didn't finish (${fellBack}).`
+        : nsf ? ` From the fine mesh; the normal mesh gives ${nsf.toFixed(2)}` +
+                (Math.abs(nsf / sf - 1) < 0.005 ? ", the same to within 0.5 %." :
+                 ` (${Math.abs(100 * (nsf / sf - 1)).toFixed(0)} % ${nsf > sf ? "higher" : "lower"}), so the mesh moves the answer by about that much.`)
+        : " From the fine mesh.";
       text = `${verdict}: safety factor ${sf.toFixed(2)} against ${s2.result.material.name}'s ${s2.result.material.strength_kind} strength ` +
-        `(${s2.result.material.strength_mpa} MPa) under ${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg). ` +
+        `(${s2.result.material.strength_mpa} MPa) under ${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg).${mesh} ` +
         `99th-percentile von Mises ${r.p99_von_mises_mpa.toPrecision(3)} MPa, peak ${r.max_von_mises_mpa.toPrecision(3)} MPa, ` +
         `max deflection ${r.max_displacement_mm.toPrecision(3)} mm. The analysis is linear, so the stress reaches that strength at ≈ ` +
         `${cap.toFixed(0)} N (≈ ${(cap / 9.81).toFixed(1)} kg) with ${keep ? "your" : "the suggested"} supports` +

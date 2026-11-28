@@ -56,6 +56,8 @@ test("plain-language load check runs FEA and answers in the chat", async ({ page
   await page.getByRole("button", { name: "Assistant", exact: true }).click();
   await expect(page.getByText(/safety factor \d+\.\d\d against PETG's tensile strength/)).toBeVisible();
   await expect(page.getByText(/under 49 N \(≈ 5\.0 kg\)/)).toBeVisible();
+  // the answer is the fine mesh's, and says how much the normal mesh differs
+  await expect(page.getByText(/From the fine mesh; the normal mesh gives \d+\.\d\d/)).toBeVisible();
   await expect(page.getByText("FEA · gmsh + scikit-fem")).toBeVisible();
 });
 

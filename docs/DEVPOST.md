@@ -96,7 +96,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
   keep this line only if the website is live]; heavy requests from several visitors at once
   queue. Generative-design download links don't survive a server restart (projects do). The
-  desktop download is large (645 MB for macOS) because it carries its own Python, CAD kernel,
+  desktop download is large (526 MB for macOS) because it carries its own Python, CAD kernel,
   mesher and solvers.
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
   OpenCascade, gmsh, scikit-fem, pyamg, FastAPI, Next.js and React Three Fiber (licences below).
@@ -107,7 +107,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - **Website:** [TODO Matthew: https://…sslip.io once the VM is up]. No sign-up: open it and type a
   request, or press "Run the 2-minute guided demo". It runs keyless with the offline parser;
   paste your own Anthropic key under Settings in the sidebar to use Claude.
-- **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (645 MB;
+- **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (526 MB;
   install notes in `desktop/README.md`) [TODO Matthew: say "signed and notarized" only once it is;
   add Windows and Linux only if their CI builds pass]. Nothing to install first, no account, no
   key; projects stay on your computer.
@@ -163,7 +163,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   exact CAD geometry, solves a linear-static FEA with quadratic tetrahedra, colours the part by
   stress, and answers with a safety factor, deflection and the load at which it would reach the
   material's strength. It's validated against beam theory and hole stress-concentration
-  factors, and it checks its own equilibrium. It can add the part's own weight (or a 3 g
+  factors, and it checks its own equilibrium. The chat's answer comes from the fine mesh and
+  says how much the normal mesh differs, so the mesh's share of the uncertainty is visible. It can add the part's own weight (or a 3 g
   acceleration), and a one-click convergence check re-solves on three meshes to show the answer
   doesn't depend on the mesh.
 - **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety

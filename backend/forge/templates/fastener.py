@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import cadquery as cq
 
-from ..threads import (SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, find_size, iso, simplified_rod, tap_cutter,
+from ..threads import (ISO_FINE, SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, find_size, iso, simplified_rod, tap_cutter,
                        max_thread_mm, thread_dims, turns_error)
 from .base import Check, Component, FeatureNode, History, Param, Template
 
@@ -54,6 +54,16 @@ class ThreadedFastenerTemplate(Template):
         """Fine-pitch and inch sizes: 'M8x1 bolt', 'M10 x 1.25 nut', '1/4-20 bolt', '3/8-24 UNF'.
         Coarse metric sizes ('M8 x 30') are read by the generic fastener rule afterwards."""
         hit = find_size(ctx.text)
+        fine = re.search(r"\bm(\d+)\b(?:(?!\bm\d).){0,30}?\bfine(?:\s+(?:thread|pitch))?\b"
+                         r"|\bfine(?:\s+(?:thread|pitch))?\s+m(\d+)\b", ctx.text)
+        if not hit and fine:  # "M8 fine thread bolt": the size's usual ISO fine pitch (the first in ISO_FINE)
+            n = fine.group(1) or fine.group(2)
+            label = next((k for k in ISO_FINE if k.lower().startswith(f"m{n}x")), None)
+            if label:
+                ctx.set("size", label.lower(), f"“Fine” M{n}: used M{n}×{ISO_FINE[label]:g}, its usual ISO fine pitch.")
+                ctx.text = re.sub(rf"\bm{n}\b", " ", ctx.text, count=1).replace("fine", " ", 1)
+        if re.search(r"\bscrews?\b", ctx.text) and ctx.action == "create" and "kind" not in ctx.updates:
+            ctx.assumptions.append("FORGE makes hex-head bolts; a socket or pan head isn't available, so this has a hex head.")
         if hit:
             key, m = hit
             ctx.set("size", key)

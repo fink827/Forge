@@ -675,6 +675,8 @@ class RuleInterpreter:
             sc = 0.0
             for k in tpl.keywords:
                 m = re.search(rf"\b{re.escape(k)}s?\b", t)
+                if m and re.search(r"\bno\s+(?:[\w-]+\s+)?$", t[:m.start()]):
+                    m = None  # "two gears, no base plate": a part said not to be there isn't the subject
                 if m:
                     # "a gear pair ON A BASE PLATE": a noun after on/onto/with/for is a modifier
                     mod = re.search(r"\b(?:on|onto|with|for|to|into|in)\s+(?:a|an|the|my)?\s*(?:[\w.-]+\s+){0,2}$",
@@ -684,6 +686,8 @@ class RuleInterpreter:
                 best, score = tpl.id, sc
         if re.search(r"\bnema\s*\d+\b", t) and not best:
             best = "mounting_plate"
+        if not best and re.search(r"\bm\d+(?:\.\d+)?\b[^.,]{0,25}\bscrews?\b|\bscrews?\b[^.,]{0,10}\bm\d", t):
+            best = "threaded_fastener"
         if best == "enclosure" and re.search(r"\bbox\b", t) and re.search(r"\bholes?\b", t) and not re.search(
                 r"enclosure|\bcase\b|housing|\blid\b|hollow|walls?\b|electronics|project|vent|\bbox\s+for\b|"
                 r"cable|usb|\bport|wire|boss", t):
@@ -1162,6 +1166,12 @@ class RuleInterpreter:
                 if od > base["outer_diameter"]:
                     setp("outer_diameter", round(od, 1), f"Outer diameter set to {od:.1f} mm for ≥ 5 mm walls.")
                 t = t.replace(m.group(0), " ")
+            m = re.search(rf"(?:\b(?:two|both|2)\s+){NUM}{UNIT}\s*shafts\b|\bfor\s+{NUM}{UNIT}\s*shafts\b", t)
+            if m and "bore_a_diameter" not in updates:
+                g = [x for x in m.groups() if x]
+                v = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                setp("bore_a_diameter", v), setp("bore_b_diameter", v)
+                t = t.replace(m.group(0), " ")
             if re.search(r"set\s*screws?|grub", t):
                 n = _count(t, r"set\s*screws?")
                 setp("set_screws", min(n or max(int(base.get("set_screws") or 0), 1), 4))
@@ -1210,7 +1220,7 @@ class RuleInterpreter:
                 setp("vent_slots", n or 8, None if n else "Used 8 vent slots.")
             m = re.search(rf"(?:cable|usb|wire)\s*(?:hole|port|opening|grommet)?\s*(?:of)?\s*{NUM}?{UNIT}", t)
             if not (m and m.group(1)):
-                m = re.search(rf"{NUM}{UNIT}\s*(?:cable|usb|wire)\s*(?:hole|port|opening|grommet)", t)
+                m = re.search(rf"{NUM}{UNIT}\s*(?:cable|usb|wire)(?:\s+[a-z]+)?\s*(?:hole|port|opening|grommet|gland)", t)
             if re.search(r"cable|usb|wire (hole|port)", t):
                 d = _to_mm(float(m.group(1)), m.group(2)) if m and m.group(1) else 8.0
                 if "usb" in t and not (m and m.group(1)):
@@ -1236,6 +1246,12 @@ class RuleInterpreter:
             n = _count(t, r"(?:\w+\s+){0,2}holes")
             if re.search(r"(circle|circular|bolt circle|evenly spaced|around)", t) and n:
                 setp("pattern", "circular"), setp("circle_count", n)
+            m = re.search(rf"(?:on|around)\s+an?\s+{NUM}{UNIT}\s*(?:bolt\s+|pitch\s+)?(?:circle|pcd)\b"
+                          rf"|{NUM}{UNIT}\s*(?:bolt|pitch)\s+circle|\b(?:pcd|bolt\s+circle)\s*(?:of)?\s*{NUM}{UNIT}", t)
+            if m and n:
+                g = [x for x in m.groups() if x]
+                setp("circle_pcd", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
+                t = t.replace(m.group(0), " circle ")
             if mkey:
                 setp("corner_hole_diameter", METRIC_CLEARANCE[mkey])
                 if "pattern" in updates and not nema:

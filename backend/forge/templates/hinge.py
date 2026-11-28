@@ -37,6 +37,7 @@ class HingeTemplate(Template):
         "opening angle you set, and the pin's shear capacity is reported."
     )
     keywords = ("hinge", "butt hinge", "door hinge", "lid hinge", "pin hinge", "hinges")
+    primary_length = "length"
     default_material = "petg"
     check_interference = True
     example_prompt = "Make a hinge 40 mm long with 25 mm leaves, 3 mm thick, 5 knuckles and a 3 mm pin."

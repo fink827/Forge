@@ -42,7 +42,7 @@ class GearPairTemplate(Template):
               "0 = spur; helical gears mesh with opposite hands (pinion right, gear left)",
               aliases=("helix angle", "helix")),
         Param("face_width", "Face width", "float", 8.0, 1, 200, "mm", "Body", "Face width of both gears",
-              aliases=("face width", "width", "thick", "thickness")),
+              aliases=("face width", "width", "thick", "thickness", "face")),
         Param("pinion_bore_type", "Pinion bore", "enum", "d_shaft", group="Shafts",
               description="Pinion bore profile", options=("round", "d_shaft", "double_d", "hex")),
         Param("pinion_bore", "Pinion bore Ø", "float", 5.0, 1, 150, "mm", "Shafts", "Pinion shaft diameter"),

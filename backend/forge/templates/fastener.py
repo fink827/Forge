@@ -29,6 +29,7 @@ class ThreadedFastenerTemplate(Template):
     )
     keywords = ("bolt", "hex bolt", "threaded rod", "all-thread", "all thread", "stud", "nut", "hex nut",
                 "machine screw", "fastener")
+    primary_length = "length"  # bolts and rods; ignored for nuts
     default_material = "petg"
     example_prompt = "Make an M8 x 30 hex bolt with a matching nut-friendly 0.15 mm print clearance."
     params = (

@@ -32,6 +32,7 @@ class StandoffTemplate(Template):
         "holes (for self-tapping screws, a tap or heat-set inserts) or real helical threads."
     )
     keywords = ("standoff", "stand-off", "stand off", "spacer", "hex spacer", "pcb standoff", "pillar", "distance piece")
+    primary_length = "length"
     default_material = "petg"
     example_prompt = "Make an M3 hex standoff 10 mm long."
     params = (

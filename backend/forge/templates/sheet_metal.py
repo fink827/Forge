@@ -54,7 +54,8 @@ class SheetMetalBracketTemplate(Template):
         "(cut outline, holes and the bend line) for laser or waterjet cutting."
     )
     keywords = ("sheet metal", "sheet-metal", "sheetmetal", "bent bracket", "folded bracket", "bent sheet",
-                "flat pattern", "laser cut bracket", "press brake")
+                "flat pattern", "laser cut bracket", "press brake", "u channel", "u-channel", "z bracket", "z-bracket",
+                "bent steel", "bent stainless", "bent aluminium", "bent aluminum", "bent brass", "bent metal")
     default_material = "al6061"
     has_flat_pattern = True
     example_prompt = "Make a sheet metal bracket from 2 mm aluminium, 40 mm and 30 mm flanges, 50 mm wide, with two M4 holes in each flange."
@@ -103,6 +104,17 @@ class SheetMetalBracketTemplate(Template):
         if m:
             ctx.set("form", "z_bracket")
             ctx.consume(m)
+        # "20/40/20 flanges", "30/40/30": flange lengths in order (three of them mean two bends)
+        m = ctx.find(rf"(?<![\d.]){num}\s*/\s*{num}(?:\s*/\s*{num})?\s*(?:mm)?(?:\s+flanges?)?")
+        if m:
+            ctx.set("flange_a", float(m.group(1)))
+            ctx.set("flange_b", float(m.group(2)))
+            if m.group(3):
+                ctx.set("flange_c", float(m.group(3)))
+                if "form" not in ctx.updates:
+                    ctx.set("form", "u_channel", "Three flange lengths mean two bends: made a U-channel (say “Z bracket” "
+                                                 "for opposite bends).")
+            ctx.consume(m)
         m = ctx.find(rf"{num}\s*(?:mm)?\s*,\s*{num}\s*(?:mm)?\s*,?\s*and\s*{num}\s*mm\s+flanges?")
         if m:
             ctx.set("flange_a", float(m.group(1)))
@@ -142,6 +154,12 @@ class SheetMetalBracketTemplate(Template):
             ctx.consume(m)
         if ctx.fastener and ctx.fastener in METRIC_CLEARANCE:
             ctx.set("hole_diameter", METRIC_CLEARANCE[ctx.fastener])
+        # "u channel 2mm, …": a lone thin size with no other word is the sheet thickness
+        if "thickness" not in ctx.updates:
+            m = ctx.find(rf"(?<![\d.x]){num}\s*mm\b(?!\s*(?:x|wide|width|long|length|flange|radius|bend|hole|tall|high|deep|,?\s*\d))")
+            if m and float(m.group(1)) <= 6:
+                ctx.set("thickness", float(m.group(1)), f"Read {float(m.group(1)):g} mm as the sheet thickness.")
+                ctx.consume(m)
         return ctx.text
 
     def _m(self, p) -> dict[str, float]:

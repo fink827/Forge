@@ -505,6 +505,52 @@ def _fractions(t: str) -> str:
     return re.sub(r"(?<![\d.])(?:(\d+)[\s-]+)?(\d+)/(\d+)(?=\s*(?:in\b|inch|\"|mm\b))", frac, t)
 
 
+def _ratio(t: str) -> re.Match | None:
+    """'3:1', '3 to 1', '1:3', 'ratio of 3': a reduction ratio (one side must be 1)."""
+    return (re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1(?![\d.])", t)
+            or re.search(r"(?<![\d.])1\s*(?::|to)\s*(\d+(?:\.\d+)?)(?![\d.])", t)
+            or re.search(r"ratio\s*(?:of)?\s*(\d+(?:\.\d+)?)", t))
+
+
+def _ratio_value(m: re.Match) -> float:
+    return float(m.group(1))
+
+
+_COUNT_NOUNS = r"(?:holes?|screws?|bolts?|slots?|teeth|tooth|t\b|knuckles?|grooves?|bosses|ribs?|vents?|spokes?|pieces?|parts?)"
+
+
+def _unused_numbers(t: str, updates: dict, feats) -> list[str]:
+    """Numbers still in the request text after parsing that match no value that was set:
+    sizes the offline parser could not place. Counts ("4 holes"), relative changes ("3 mm
+    thicker", "20%") and ratios are not sizes, so they are left out."""
+    vals: list[float] = []
+    words: list[str] = []
+    for v in list(updates.values()) + [x for f in (feats or []) if isinstance(f, dict) for x in f.values()]:
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, (int, float)):
+            vals.append(float(v))
+        elif isinstance(v, str):
+            words.append(v.lower())
+    out = []
+    for m in re.finditer(rf"{NUM}\s*(mm|cm|millimet\w*|in(?:ch(?:es)?)?\b|\"|°|deg\w*)?", t):
+        v, unit = float(m.group(1)), m.group(2)
+        rest, before = t[m.end():m.end() + 14], t[max(0, m.start() - 6):m.start()]
+        rest = t[m.end():m.end() + 30]
+        if re.match(rf"\s*(?:%|percent|:|to\s+1\b|(?:[a-z0-9.-]+\s+){{0,2}}{_COUNT_NOUNS}|(?:more|fewer|less|extra)\b)", rest) \
+                or re.search(r"[:/]\s*$|nema\s*$", before):
+            continue
+        if re.match(r"\s*(?:mm|cm|in(?:ch(?:es)?)?)?\s*(?:wider|narrower|thicker|thinner|taller|shorter|longer|larger|bigger|smaller|deeper|shallower)\b", rest):
+            continue
+        mm = _to_mm(v, unit) if unit and not unit.startswith(("°", "deg")) else v
+        if any(abs(x - mm) <= 0.005 * max(abs(mm), 1e-9) or abs(x - v) <= 0.005 * max(abs(v), 1e-9) for x in vals):
+            continue
+        if any(m.group(1) in w for w in words):
+            continue
+        out.append(f"{m.group(1)}{' ' + unit.strip() if unit else ''}".replace(" deg", "°").replace("degrees", "°"))
+    return out
+
+
 def _count(text: str, noun: str) -> int | None:
     words = "|".join(map(re.escape, sorted(NUM_WORDS, key=len, reverse=True)))
     filler = r"(?:(?!and\b|with\b|or\b|plus\b)[a-z][a-z0-9.-]*\s+){0,3}?"  # allows "m3"
@@ -617,6 +663,10 @@ class RuleInterpreter:
                 best, score = tpl.id, sc
         if re.search(r"\bnema\s*\d+\b", t) and not best:
             best = "mounting_plate"
+        # "a housing for a 6202 bearing": the bearing is what the part is for, not a detail
+        if re.search(r"\b(?:housing|holder|mount|seat|carrier|support|block)\s+for\s+(?:an?\s+|the\s+|my\s+|two\s+)?"
+                     r"(?:[\w-]+\s+){0,2}bearings?\b", t):
+            best = "bearing_housing"
         return best
 
     @staticmethod
@@ -745,10 +795,21 @@ class RuleInterpreter:
             m = None  # "M12x1.5x40" is diameter × pitch × length, read by the fastener's own parser
         if m and re.match(r"\s*(?:\w+\s+)?(?:pocket|slot|cutout|recess|window|rect\w*|square|section|opening)", t[m.end():]):
             m = None  # "10 x 10 mm pocket" is a feature, not the part size
+        dims = None
         if m:
             unit = m.group(4)
-            a, b = _to_mm(float(m.group(1)), unit), _to_mm(float(m.group(2)), unit)
-            c = _to_mm(float(m.group(3)), unit) if m.group(3) else None
+            dims = (_to_mm(float(m.group(1)), unit), _to_mm(float(m.group(2)), unit),
+                    _to_mm(float(m.group(3)), unit) if m.group(3) else None)
+            t = t.replace(m.group(0), " ")
+        else:  # "120 by 80", "60mm by 40mm by 20mm": the same sizes in words
+            m = re.search(rf"{NUM}{UNIT}\s*by\s*{NUM}{UNIT}(?:\s*by\s*{NUM}{UNIT})?", t)
+            if m and tid in ("enclosure", "custom", "mounting_plate", "bracket"):
+                last = m.group(6) or m.group(4)
+                dims = (_to_mm(float(m.group(1)), m.group(2) or last), _to_mm(float(m.group(3)), m.group(4) or last),
+                        _to_mm(float(m.group(5)), m.group(6) or last) if m.group(5) else None)
+                t = t.replace(m.group(0), " ")
+        if dims:
+            a, b, c = dims
             if tid in ("enclosure", "custom"):
                 setp("length", a), setp("width", b)
                 if c:
@@ -761,12 +822,6 @@ class RuleInterpreter:
                 setp("base_length", a), setp("upright_height", b)
                 if c:
                     setp("width", c)
-            t = t.replace(m.group(0), " ")
-        m = re.search(rf"{NUM}{UNIT}\s*by\s*{NUM}{UNIT}", t)
-        if m and tid == "bracket":
-            setp("base_length", _to_mm(float(m.group(1)), m.group(2)))
-            setp("upright_height", _to_mm(float(m.group(3)), m.group(4)))
-            t = t.replace(m.group(0), " ")
 
         # --- fasteners
         msize = re.search(r"\bm(2\.5|2|3|4|5|6|8)\b", t)
@@ -933,9 +988,11 @@ class RuleInterpreter:
                 setp("pinion_teeth", int(mp.group(1)))
             if mg:
                 setp("gear_teeth", int(mg.group(1)))
-            mr = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1\b|ratio\s*(?:of)?\s*(\d+(?:\.\d+)?)", t)
+            mr = _ratio(t)
+            if mr:
+                t = t.replace(mr.group(0), " ratio ")
             if mr and not mg:
-                ratio = float(mr.group(1) or mr.group(2))
+                ratio = _ratio_value(mr)
                 z1 = updates.get("pinion_teeth", base["pinion_teeth"])
                 setp("gear_teeth", int(round(z1 * ratio)),
                      f"Gear teeth = round({z1} × {ratio:g}) = {int(round(z1 * ratio))} for a {ratio:g}:1 ratio.")
@@ -1016,13 +1073,13 @@ class RuleInterpreter:
                     setp("driver_teeth", int(md.group(1)))
                 if mn:
                     setp("driven_teeth", int(mn.group(1)))
-            mr = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?::|to)\s*1\b", t)
+            mr = _ratio(t)
             if mr:
                 t = t.replace(mr.group(0), " ratio ")
             if mr and "driven_teeth" not in updates:
-                z1 = updates.get("driver_teeth", base["driver_teeth"])
-                setp("driven_teeth", int(round(z1 * float(mr.group(1)))),
-                     f"Driven teeth = round({z1} × {float(mr.group(1)):g}) for a {float(mr.group(1)):g}:1 ratio.")
+                z1, ratio = updates.get("driver_teeth", base["driver_teeth"]), _ratio_value(mr)
+                setp("driven_teeth", int(round(z1 * ratio)),
+                     f"Driven teeth = round({z1} × {ratio:g}) for a {ratio:g}:1 ratio.")
             m = re.search(rf"{NUM}{UNIT}\s*(?:apart|centres|centers|between (?:the )?shafts)|(?:centre|center)[\s-]*(?:to[\s-]*(?:centre|center)\s*)?distance\s*(?:of)?\s*{NUM}{UNIT}", t)
             if m:
                 g = [x for x in m.groups() if x]
@@ -1084,6 +1141,13 @@ class RuleInterpreter:
                 setp("bore_b_diameter", 8.0, "Assumed an 8 mm (T8) lead screw.")
 
         if tid == "bracket":
+            m = re.search(rf"{NUM}\s*(mm|cm|in(?:ch(?:es)?)?\b|\")\s*(?:long\s+)?(?:arms?|legs?|sides?)\b"
+                          rf"|\b(?:arms?|legs?|sides?)\s*(?:of|are|=)?\s*{NUM}{UNIT}", t)
+            if m and "base_length" not in updates:
+                g = [x for x in m.groups() if x]
+                v = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                setp("base_length", v), setp("upright_height", v)
+                t = t.replace(m.group(0), " ")
             n = _count(t, r"holes?\s+(?:on|in|per)\s+each\s+(?:leg|side)")
             if n is not None:
                 setp("base_holes", n), setp("upright_holes", n)
@@ -1144,7 +1208,9 @@ class RuleInterpreter:
                 setp("corner_hole_diameter", METRIC_CLEARANCE[mkey])
                 if "pattern" in updates and not nema:
                     setp("pattern_hole_diameter", METRIC_CLEARANCE[mkey])
-            m = re.search(rf"{NUM}{UNIT}\s*(?:center|centre|central)\s*hole|(?:center|centre|central)\s*hole\s*(?:of)?\s*{NUM}{UNIT}", t)
+            m = re.search(rf"{NUM}{UNIT}\s*(?:center|centre|central|middle)\s*hole"
+                          rf"|{NUM}{UNIT}\s*hole\s+(?:in|at|through)\s+the\s+(?:middle|centre|center)\b"
+                          rf"|(?:center|centre|central|middle)\s*hole\s*(?:of)?\s*{NUM}{UNIT}", t)
             if m:
                 g = [x for x in m.groups() if x]
                 setp("center_hole_diameter", _to_mm(float(g[0]), g[1] if len(g) > 1 else None))
@@ -1315,6 +1381,9 @@ class RuleInterpreter:
             updates["__features__"] = feats
 
         # --- explicit diameter / width / height / thickness / length values
+        size_words = "|".join(sorted({re.escape(al) for q in tpl.params if q.kind == "float" for al in q.aliases}
+                                     | {"thick", "wide", "long", "tall", "high", "deep", "od", "id", "diameter", "dia"},
+                                     key=len, reverse=True))
         for p in tpl.params:
             if p.kind not in ("float",) or p.name in updates:
                 continue
@@ -1322,8 +1391,11 @@ class RuleInterpreter:
                 if alias in ("thicker", "thinner", "rounded", "round", "fillet", "chamfer"):
                     continue
                 a = re.escape(alias)
-                m = (re.search(rf"\b{a}\b\s*(?:of|to|=|:|is|at)?\s*{NUM}{UNIT}", t)
-                     or re.search(rf"{NUM}{UNIT}\s*(?:in\s+)?\b{a}\b", t))
+                after = re.search(rf"\b{a}\b\s*(?:of|to|=|:|is|at)?\s*{NUM}{UNIT}", t)
+                before = re.search(rf"{NUM}{UNIT}\s*(?:in\s+)?\b{a}\b", t)
+                m = after or before
+                if after and before and re.match(rf"\s*,?\s*(?:{size_words})\b", t[after.end():]):
+                    m = before  # "15mm long 1.5mm thick": the 1.5 belongs to "thick", so "long" is 15
                 if m and m.group(2) is None and m.group(0).rstrip().endswith(alias) and alias.endswith("s") \
                         and m.group(0).lstrip()[0].isdigit():
                     continue  # "3 holes on each leg" — a count, not a 3 mm dimension
@@ -1465,6 +1537,15 @@ class RuleInterpreter:
                 break
 
         feats = updates.pop("__features__", None)
+        # "M3 spacer, 15 mm", "make it 20 mm": one bare size left is the size this part is known by
+        prim = tpl.primary_length
+        if prim and prim not in updates and updates.get("kind", base.get("kind")) != "hex_nut":
+            sizes = list(re.finditer(rf"{NUM}\s*(mm|cm|millimet\w*|in(?:ch(?:es)?)?\b|\")(?!\s*(?:%|x\b|of\s+thread|thread|pitch))", t))
+            if len(sizes) == 1:
+                v = _to_mm(float(sizes[0].group(1)), sizes[0].group(2))
+                setp(prim, v, None if re.search(r"\blong\b|\blength\b", t) else
+                     f"Read {v:g} mm as the {tpl.param(prim).label.lower()}.")
+                t = t.replace(sizes[0].group(0), " ")
         if action == "modify" and not updates and not material and feats in (None, (current or {}).get("features")):
             return Interpretation(DesignAction(
                 action="clarify",
@@ -1476,6 +1557,11 @@ class RuleInterpreter:
         ignored = unknown_words(message)
         if ignored:
             assumptions.append("Not understood, so ignored: " + ", ".join(ignored[:8]) + ("…" if len(ignored) > 8 else "") + ".")
+        unused = _unused_numbers(t, updates, feats)
+        if unused:
+            assumptions.append("Not used: " + ", ".join(unused) + " — I couldn't tell which size "
+                               + ("that is" if len(unused) == 1 else "those are") + ". Say it with its name "
+                               "(e.g. “3 mm thick”) or set it in Params.")
         act = DesignAction(
             action=action, template=tid,
             name=(tpl.name if action == "create" else ""),

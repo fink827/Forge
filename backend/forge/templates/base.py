@@ -179,6 +179,9 @@ class Template:
     default_material: str = "pla"
     params: tuple[Param, ...] = ()
     example_prompt: str = ""
+    # The one size a part is known by, for a request that gives a single bare size ("M3 spacer,
+    # 15 mm", "make it 20 mm"). None where a lone number would be ambiguous.
+    primary_length: str | None = None
 
     # ---- offline request parsing ---------------------------------------------
     def parse_text(self, ctx: ParseContext) -> str:

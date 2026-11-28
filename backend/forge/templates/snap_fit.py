@@ -52,7 +52,7 @@ class SnapFitTemplate(Template):
         "whether it will survive assembly in the chosen plastic before printing it."
     )
     keywords = ("snap fit", "snap-fit", "snapfit", "snap hook", "snap clip", "cantilever clip", "snap latch",
-                "clip hook", "snap joint")
+                "clip hook", "snap joint", "clip", "latch", "snap")
     default_material = "petg"
     example_prompt = "Make a snap-fit clip 20 mm long, 2 mm thick and 8 mm wide with a 1.5 mm hook in PETG."
     params = (

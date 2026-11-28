@@ -5,6 +5,12 @@ realistic requests, then build every resulting spec with the CAD kernel.
     ANTHROPIC_API_KEY=sk-ant-... .venv/bin/python scripts/eval_claude.py            # asks first
     .venv/bin/python scripts/eval_claude.py --rules-only                            # free baseline
     ... --model claude-sonnet-5-5 --effort low --limit 10 --yes
+    .venv/bin/python scripts/eval_claude.py --rules-only --cases scripts/eval_sets/test.json
+
+--cases FILE grades a JSON set (scripts/eval_sets/: "dev" is used to find and fix parser
+failures; "test" is only scored, so its number isn't tuned to). A case may also state the
+material, features the spec must include, the load and safety factor of a load check, and
+equally good alternative readings (any one passes).
 
 Grading is deterministic: the action, the template and every parameter the request states
 (numbers within 1 %); the spec must also validate and build. Writes docs/eval/<stamp>.md and
@@ -78,48 +84,89 @@ CASES: list[tuple[str | None, str, str, str | None, dict]] = [
 ]
 
 
-def grade(case, res) -> tuple[bool, list[str]]:
-    cur, _, act, tid, exp = case
-    a = res.action
+def as_case(c) -> dict:
+    """A built-in tuple case or a JSON case, as one dict."""
+    if isinstance(c, dict):
+        return {"current": None, "action": "create", **c}
+    cur, req, act, tid, exp = c
+    return {"current": cur, "request": req, "action": act, "template": tid, "params": exp}
+
+
+def close(got, want) -> bool:
+    num = (int, float)
+    if isinstance(want, num) and not isinstance(want, bool) and isinstance(got, num) and not isinstance(got, bool):
+        return abs(float(got) - want) <= 0.01 * max(abs(want), 1e-9)
+    return got == want
+
+
+def check_spec(spec: dict, exp: dict) -> list[str]:
+    """What in `spec` differs from one reading `exp` (template, params, material, features)."""
     why = []
-    if a.action != act:
-        why.append(f"action {a.action} ≠ {act}")
-    if act in ("create", "modify"):
+    tids = exp.get("template")
+    if tids and spec["template"] not in (tids if isinstance(tids, list) else [tids]):
+        why.append(f"template {spec['template']} ≠ {tids}")
+        return why
+    for k, v in (exp.get("params") or {}).items():
+        got = spec["params"].get(k)
+        if not close(got, v):
+            why.append(f"{k} = {got!r} ≠ {v!r}")
+    if exp.get("material") and spec.get("material") != exp["material"]:
+        why.append(f"material {spec.get('material')!r} ≠ {exp['material']!r}")
+    for want in exp.get("features_include") or []:
+        if not any(all(close(f.get(k), v) for k, v in want.items()) for f in spec.get("features") or []):
+            why.append(f"no feature like {want}")
+    return why
+
+
+def grade(case, res, build: bool = True) -> tuple[bool, list[str]]:
+    c = as_case(case)
+    a = res.action
+    acts = c["action"] if isinstance(c["action"], list) else [c["action"]]
+    why = []
+    if a.action not in acts:
+        why.append(f"action {a.action} ≠ {c['action']}")
+    elif a.action in ("create", "modify"):
         if res.errors or res.spec is None:
             why.append("invalid spec: " + "; ".join(res.errors))
         else:
-            if tid and res.spec["template"] != tid:
-                why.append(f"template {res.spec['template']} ≠ {tid}")
-            for k, v in exp.items():
-                got = res.spec["params"].get(k)
-                ok = (abs(float(got) - v) <= 0.01 * max(abs(v), 1e-9)) if isinstance(v, (int, float)) and not isinstance(v, bool) \
-                    and isinstance(got, (int, float)) and not isinstance(got, bool) else got == v
-                if not ok:
-                    why.append(f"{k} = {got!r} ≠ {v!r}")
-            if not why:
+            readings = [{**{k: c.get(k) for k in ("template", "params", "material", "features_include")}, **alt}
+                        for alt in c.get("alternatives") or [{}]]
+            tried = [check_spec(res.spec, r) for r in readings]
+            why += [] if any(not t for t in tried) else min(tried, key=len)
+            if not why and build:
                 try:
                     build_design(res.spec)
                 except DesignError as e:
                     why.append("kernel: " + "; ".join(e.errors))
-    if act == "simulate" and a.action == "simulate" and not a.load_n > 0:
-        why.append("no load")
+    elif a.action in ("simulate", "optimize"):
+        if not a.load_n > 0:
+            why.append("no load")
+        if c.get("load_n") and not close(a.load_n, c["load_n"]):
+            why.append(f"load {a.load_n} N ≠ {c['load_n']} N")
+        if c.get("target_sf") and not close(a.target_sf, c["target_sf"]):
+            why.append(f"safety factor {a.target_sf} ≠ {c['target_sf']}")
     return not why, why
 
 
-def run(interp, name: str, cases) -> dict:
+def run(interp, name: str, cases, build: bool = True, quiet: bool = False) -> dict:
+    """`quiet` prints only the score: for a held-out set whose individual failures stay unseen."""
     rows = []
     for case in cases:
-        cur = default_spec(case[0]) if case[0] else None
+        c = as_case(case)
+        cur = default_spec(c["current"]) if c["current"] else None
         t = time.perf_counter()
         try:
-            res = interp.interpret(case[1], cur, []) if name != "rules" else interp.interpret(case[1], cur)
-            ok, why = grade(case, res)
+            res = interp.interpret(c["request"], cur, []) if name != "rules" else interp.interpret(c["request"], cur)
+            ok, why = grade(c, res, build)
             attempts = res.attempts
         except Exception as e:  # noqa: BLE001 - an eval records failures, it doesn't stop on them
             ok, why, attempts = False, [f"{type(e).__name__}: {e}"], 0
-        rows.append({"request": case[1], "pass": ok, "why": why, "seconds": round(time.perf_counter() - t, 2),
+        rows.append({"request": c["request"], "pass": ok, "why": why, "seconds": round(time.perf_counter() - t, 2),
                      "attempts": attempts})
-        print(f"[{name}] {'PASS' if ok else 'FAIL'} {rows[-1]['seconds']:>6.2f}s  {case[1][:70]}" + ("" if ok else f"  ← {why}"))
+        if not quiet:
+            print(f"[{name}] {'PASS' if ok else 'FAIL'} {rows[-1]['seconds']:>6.2f}s  {c['request'][:70]}"
+                  + ("" if ok else f"  ← {why}"))
+    print(f"[{name}] {sum(r['pass'] for r in rows)}/{len(rows)} passed")
     return {"engine": name, "rows": rows, "passed": sum(r["pass"] for r in rows), "total": len(rows)}
 
 
@@ -139,13 +186,23 @@ def main(argv=None) -> int:
     ap.add_argument("--rules-only", action="store_true", help="only the free offline parser")
     ap.add_argument("--yes", action="store_true", help="don't ask before spending tokens")
     ap.add_argument("--out", default=str(pathlib.Path(__file__).resolve().parents[2] / "docs" / "eval"))
+    ap.add_argument("--cases", help="a JSON set from scripts/eval_sets/ instead of the built-in cases")
+    ap.add_argument("--no-build", action="store_true", help="skip building each spec with the kernel (quick runs)")
+    ap.add_argument("--score-only", action="store_true",
+                    help="print and write only the score, not the individual results (for the held-out test set)")
     args = ap.parse_args(argv)
     if args.model:
         os.environ["FORGE_LLM_MODEL"] = args.model
     if args.effort:
         os.environ["FORGE_LLM_EFFORT"] = args.effort
-    cases = CASES[: args.limit] if args.limit else CASES
-    results = [run(ai.RuleInterpreter(), "rules", cases)]
+    set_name = "built-in"
+    cases = CASES
+    if args.cases:
+        data = json.loads(pathlib.Path(args.cases).read_text())
+        set_name, cases = data.get("name", pathlib.Path(args.cases).stem), data["cases"]
+    cases = cases[: args.limit] if args.limit else cases
+    build, quiet = not args.no_build, args.score_only
+    results = [run(ai.RuleInterpreter(), "rules", cases, build, quiet)]
     usage, model = None, ai.llm_config()["model"]
     if not args.rules_only:
         if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
@@ -159,21 +216,25 @@ def main(argv=None) -> int:
                 print("Cancelled.")
                 return 1
             llm = ai.LLMInterpreter()
-            results.append(run(llm, "claude", cases))
+            results.append(run(llm, "claude", cases, build, quiet))
             usage = llm.usage
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     spent = cost(usage, model) if usage else None
-    report = {"stamp": stamp, "model": model, "effort": ai.llm_config()["effort"], "results": results,
-              "usage": usage, "cost_usd": spent}
-    (out / f"{stamp}.json").write_text(json.dumps(report, indent=2))
-    lines = [f"# FORGE interpreter eval — {stamp}", "",
+    if quiet:  # keep the held-out set's individual results unseen: scores only
+        results = [{k: v for k, v in r.items() if k != "rows"} | {"rows": []} for r in results]
+    report = {"stamp": stamp, "set": set_name, "built": build, "model": model, "effort": ai.llm_config()["effort"],
+              "results": results, "usage": usage, "cost_usd": spent}
+    (out / f"{stamp}-{set_name}.json").write_text(json.dumps(report, indent=2))
+    lines = [f"# FORGE interpreter eval — {stamp}, set “{set_name}”"
+             + ("" if build else " (specs not built)"), "",
              "| Engine | Passed | Mean latency | Repair attempts > 1 |", "|---|---|---|---|"]
     for r in results:
         rows = r["rows"]
+        lat = f"{sum(x['seconds'] for x in rows) / len(rows):.2f} s" if rows else "–"
         lines.append(f"| {r['engine']}{' (' + model + ')' if r['engine'] == 'claude' else ''} | {r['passed']}/{r['total']} | "
-                     f"{sum(x['seconds'] for x in rows) / len(rows):.2f} s | {sum(x['attempts'] > 1 for x in rows)} |")
+                     f"{lat} | {sum(x['attempts'] > 1 for x in rows) if rows else '–'} |")
     if usage:
         lines += ["", f"Tokens: {usage['input_tokens']:,} in, {usage['output_tokens']:,} out, "
                   f"{usage['cache_read_input_tokens']:,} cache-read, {usage['cache_creation_input_tokens']:,} cache-write "
@@ -183,8 +244,8 @@ def main(argv=None) -> int:
         for row in r["rows"]:
             if not row["pass"]:
                 lines.append(f"- **{r['engine']}** — {row['request']} — {'; '.join(row['why'])}")
-    (out / f"{stamp}.md").write_text("\n".join(lines) + "\n")
-    print(f"\nReport: {out / (stamp + '.md')}")
+    (out / f"{stamp}-{set_name}.md").write_text("\n".join(lines) + "\n")
+    print(f"\nReport: {out / (stamp + '-' + set_name + '.md')}")
     return 0
 
 

@@ -49,6 +49,14 @@ TARGETS = {  # (sys.platform, machine) -> (python-build-standalone triple, archi
 }
 # in backend/requirements.txt for the tests only; the app doesn't need them
 DEV_ONLY = {"pytest", "pypdfium2", "httpx"}
+# Installed as dependencies but never loaded by FORGE: numba/llvmlite and the Jupyter viewer
+# (trame and its web server) come with CadQuery, matplotlib and networkx/imageio/tifffile with
+# scikit-image, pip only builds the bundle. Removing them is checked by running the whole backend
+# test suite on the trimmed interpreter (2026-11-29). fontTools stays: ezdxf loads it.
+UNUSED = ("llvmlite", "numba", "matplotlib", "mpl_toolkits", "contourpy", "kiwisolver", "cycler",
+          "trame", "trame_client", "trame_common", "trame_components", "trame_server", "trame_vtk", "trame_vuetify",
+          "wslink", "aiohttp", "aiohappyeyeballs", "aiosignal", "yarl", "multidict", "frozenlist", "propcache",
+          "msgpack", "networkx", "imageio", "tifffile", "pip")
 
 
 def log(msg: str) -> None:
@@ -145,6 +153,30 @@ def runtime_requirements(dest: str) -> str:
     return dest
 
 
+def trim(pydir: str) -> int:
+    """Remove the UNUSED packages (code and metadata) from the bundled interpreter; returns bytes freed."""
+    import glob
+    sp = (glob.glob(os.path.join(pydir, "lib", "python3*", "site-packages")) + glob.glob(os.path.join(pydir, "Lib", "site-packages")))[0]
+    norm = {n.lower().replace("-", "_") for n in UNUSED}
+    freed = 0
+    for entry in os.listdir(sp):
+        base = entry.split("-")[0] if entry.endswith(".dist-info") else entry
+        if base.lower().replace("-", "_") in norm:
+            path = os.path.join(sp, entry)
+            freed += du(path)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+    for script in ("pip", "pip3", "pip3.12", "numba", "pycc"):  # their command-line launchers
+        for d in ("bin", "Scripts"):
+            for ext in ("", ".exe"):
+                f = os.path.join(pydir, d, script + ext)
+                if os.path.isfile(f):
+                    os.remove(f)
+    left = [n for n in norm if os.path.exists(os.path.join(sp, n))]
+    if left:
+        sys.exit(f"trim left {left} in place")
+    return freed
+
+
 def python_exe(pydir: str) -> str:
     return os.path.join(pydir, "python.exe") if sys.platform == "win32" else os.path.join(pydir, "bin", "python3")
 
@@ -160,6 +192,7 @@ def stage(res: str, triple: str, web: str, build_dir: str, reuse_python: bool = 
             t.extractall(res, **safe)
         reqs = runtime_requirements(os.path.join(build_dir, "requirements-app.txt"))
         run([py, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location", "-r", reqs])
+        log(f"removed packages FORGE never loads: {mb(trim(os.path.join(res, 'python')))}")
     app = os.path.join(res, "app")
     shutil.rmtree(app, ignore_errors=True)
     shutil.copytree(os.path.join(ROOT, "backend", "forge"), os.path.join(app, "forge"),

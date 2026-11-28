@@ -21,9 +21,10 @@ the browser.
 
 ## Good to know
 
-- **Size:** the macOS download is 645 MB and takes 1.7 GB once installed (measured
-  2026-11-27). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
-  meshing (gmsh) and solvers, which are most of that.
+- **Size:** the macOS download is 526 MB and takes 1.5 GB once installed (measured
+  2026-11-28). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
+  meshing (gmsh) and solvers, which are most of that. Packages that come with those but that FORGE
+  never loads (numba, matplotlib, CadQuery's Jupyter viewer, pip) are left out.
 - **Where your projects are kept:** macOS `~/Library/Application Support/FORGE`, Windows
   `%APPDATA%\FORGE`, Linux `~/.local/share/forge`. The log of the last run is `forge.log` there.
   Deleting the app does not delete them.
@@ -43,7 +44,7 @@ re-imports to the same volume, and a Draft generative design re-checked by the s
 
 | Build | Status |
 |---|---|
-| macOS, Apple Silicon | Built on an M-series Mac on 2026-11-27; smoke test passed (started in 6 s, all checks, Draft generative 30 s). The UI was used from the app in a browser (a part built, a share link opened). Not yet checked: opening the downloaded .dmg by double-click on a second user account. |
+| macOS, Apple Silicon | Built on an M-series Mac; smoke test passed (2026-11-28: started in 6 s, all checks, Draft generative 30 s). The whole backend test suite (765 tests) passed on the app's own trimmed Python 3.12, and none of the removed packages was loaded by any process. The UI was used from the app in a browser (a part built, a share link opened). Not yet checked: opening the downloaded .dmg by double-click on a second user account. |
 | Windows x64, Linux x64 | The GitHub Actions workflow **Desktop app** (started by hand) builds each on its own runner and runs the same smoke test. Not run yet. |
 
 ## Building it yourself

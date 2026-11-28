@@ -56,7 +56,8 @@ test, Mac signing/notarizing, manual "Desktop app" Actions workflow; `backend/fo
 `FORGE_DESKTOP=1` static export); the submission docs refreshed (`docs/DEVPOST.md` with
 **[TODO Matthew: …]** markers only for links and his own words, README "Try it",
 `docs/SUBMISSION_CHECKLIST.md`). Backend 746 passed on 945fcc9 (19 min); 749 tests now (3 desktop
-tests added, passing). Mac app: 645 MB .dmg, smoke test passes unsigned and ad-hoc signed.
+tests added, passing). Mac app: 645 MB .dmg, smoke test passes unsigned and ad-hoc signed
+(526 MB since 2026-11-28: unused packages trimmed; full backend suite passes on the trimmed Python).
 Decisions: Matthew said **yes** to the Google Cloud trial (he creates the VM and sends the IP) and
 **yes** to signing (his Developer ID certificate isn't created yet: Xcode said "only the Account
 Holder" although he is the holder of his Individual team; website route suggested). Platforms:

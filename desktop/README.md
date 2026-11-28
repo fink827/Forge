@@ -57,7 +57,25 @@ python3 desktop/smoke_test.py ~/forge-desktop-build/FORGE.app --generative
 ```
 
 On a Mac, keep the build folder outside iCloud-synced folders (Desktop, Documents): it is
-large. How it works: `frontend` is exported as static files (`FORGE_DESKTOP=1`), a relocatable
+large.
+
+**Signed and notarized Mac build** (needs an Apple Developer Program membership): create a
+"Developer ID Application" certificate (Xcode → Settings → Accounts → Manage Certificates → +)
+and store a notarization profile once with
+`xcrun notarytool store-credentials forge-notary --apple-id <Apple ID> --team-id <Team ID>`
+(it asks for an app-specific password). Then:
+
+```bash
+python3 desktop/build.py --build-dir ~/forge-desktop-build --sign "Developer ID Application: <Name> (<Team ID>)" --notary-profile forge-notary
+```
+
+It signs every binary in the app with the hardened runtime and a secure timestamp
+(`desktop/macos/entitlements.plist`), has Apple notarize the app and the .dmg, and staples both
+tickets. `--sign -` makes an ad-hoc signature, to test the signed layout without a certificate
+(the smoke test passes on it, 2026-11-27). The main executable is a small compiled program
+(`desktop/macos/launcher_stub.c`) that starts the bundled Python with `-I -B`: the app never
+writes into itself, so its signature stays valid. The CI workflow builds unsigned Mac apps; no
+certificate is stored in GitHub. How it works: `frontend` is exported as static files (`FORGE_DESKTOP=1`), a relocatable
 CPython 3.12 from [python-build-standalone](https://github.com/astral-sh/python-build-standalone)
 (pinned release, SHA-256 checked) gets the backend's runtime requirements, and
 `desktop/launcher.py` serves the API and the pages on one localhost port

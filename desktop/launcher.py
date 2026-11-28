@@ -73,6 +73,10 @@ def wait_healthy(url: str, server_thread: threading.Thread, timeout: float = 180
 
 
 def main() -> int:
+    # never write .pyc files into the app (a signed app must not change; it may also be read-only);
+    # the build precompiles everything. Covers this process and the gmsh helper it starts.
+    sys.dont_write_bytecode = True
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     wanted = int(os.environ.get("FORGE_PORT") or DEFAULT_PORT)
     if forge_running_at(f"http://127.0.0.1:{wanted}/"):  # opened twice: use the one that's running
         print(f"FORGE is already running at http://127.0.0.1:{wanted}/", flush=True)

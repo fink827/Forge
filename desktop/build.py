@@ -1,6 +1,7 @@
 """Build the FORGE desktop app for the computer this runs on.
 
     python3 desktop/build.py [--build-dir DIR] [--skip-frontend] [--no-archive]
+                             [--sign IDENTITY [--notary-profile NAME]]   (macOS)
 
 What it makes (in DIR, default desktop/build; keep it outside iCloud on a Mac):
   macOS    FORGE.app, then FORGE-<version>-macos-<arch>.dmg
@@ -12,11 +13,19 @@ python-build-standalone (pinned release, SHA-256 checked) gets the backend's run
 (not the dev tools), and desktop/launcher.py starts it all on one localhost port. A real
 interpreter, not a frozen one, because the backend starts worker processes with
 multiprocessing "spawn" and runs gmsh as `python _gmsh_worker.py`.
+
+macOS signing (optional): --sign "Developer ID Application: …" signs every binary inside with
+the hardened runtime and a secure timestamp (desktop/macos/entitlements.plist), then the app;
+--notary-profile NAME (a `xcrun notarytool store-credentials` profile in the login keychain)
+also has Apple notarize the app and the .dmg and staples the tickets, so they open with a normal
+double-click. --sign - makes an ad-hoc signature for testing the signed layout without a
+certificate. Without --sign the app is unsigned.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import platform
 import plistlib
@@ -46,9 +55,9 @@ def log(msg: str) -> None:
     print(f"[build] {msg}", flush=True)
 
 
-def run(cmd: list[str], **kw) -> None:
-    log(" ".join(cmd))
-    subprocess.run(cmd, check=True, **kw)
+def run(cmd: list[str], check: bool = True, **kw) -> subprocess.CompletedProcess:
+    log(" ".join(cmd) if len(cmd) < 12 else " ".join(cmd[:10]) + f" … ({len(cmd) - 10} more)")
+    return subprocess.run(cmd, check=check, **kw)
 
 
 def du(path: str) -> int:
@@ -158,7 +167,12 @@ def stage(res: str, triple: str, web: str, build_dir: str, reuse_python: bool = 
     shutil.copytree(web, os.path.join(app, "web"))
     shutil.copy2(os.path.join(ROOT, "desktop", "launcher.py"), os.path.join(app, "launcher.py"))
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(res, "LICENSE"))
-    run([py, "-m", "compileall", "-q", app])  # the app may run from a read-only place
+    # Precompile everything: the app runs with -B (never writes .pyc), because writing into a
+    # signed app breaks its signature and a quarantined app may run from a read-only place.
+    run([py, "-m", "compileall", "-q", app])
+    # some packages ship deliberately invalid test files, so failures here are only reported
+    run([py, "-m", "compileall", "-q", "-j", "0", os.path.join(res, "python")], check=False,
+        stdout=subprocess.DEVNULL)
 
 
 def package_macos(build_dir: str, triple: str, web: str, reuse_python: bool) -> str:
@@ -169,10 +183,9 @@ def package_macos(build_dir: str, triple: str, web: str, reuse_python: bool) -> 
     stage(os.path.join(contents, "Resources"), triple, web, build_dir, reuse_python)
     os.makedirs(os.path.join(contents, "MacOS"), exist_ok=True)
     exe = os.path.join(contents, "MacOS", "FORGE")
-    with open(exe, "w") as fh:
-        fh.write('#!/bin/sh\nR="$(cd "$(dirname "$0")/../Resources" && pwd)"\n'
-                 'exec "$R/python/bin/python3" -I "$R/app/launcher.py" "$@"\n')
-    os.chmod(exe, 0o755)
+    arch = "arm64" if triple.startswith("aarch64") else "x86_64"
+    run(["clang", "-O2", "-Wall", "-arch", arch, "-mmacosx-version-min=11.0", "-o", exe,
+         os.path.join(ROOT, "desktop", "macos", "launcher_stub.c")])
     with open(os.path.join(contents, "Info.plist"), "wb") as fh:
         plistlib.dump({
             "CFBundleName": "FORGE", "CFBundleDisplayName": "FORGE", "CFBundleExecutable": "FORGE",
@@ -183,22 +196,99 @@ def package_macos(build_dir: str, triple: str, web: str, reuse_python: bool) -> 
     return app
 
 
+MACHO_THIN = {b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"}
+MACHO_FAT = {b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"}
+MH_EXECUTE = 2
+
+
+def macho_kind(path: str) -> str | None:
+    """'exe' for a Mach-O executable, 'lib' for any other Mach-O file (dylib, Python extension),
+    None for anything else."""
+    with open(path, "rb") as fh:
+        head = fh.read(32)
+    if len(head) < 16:
+        return None
+    if head[:4] in MACHO_THIN:
+        order = "little" if head[:4] in (b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe") else "big"
+        return "exe" if int.from_bytes(head[12:16], order) == MH_EXECUTE else "lib"
+    if head[:4] in MACHO_FAT:
+        narch = int.from_bytes(head[4:8], "big")
+        if not 0 < narch < 20:  # 0xcafebabe is also a Java class file, whose next field is a version
+            return None
+        offset = int.from_bytes(head[16:20], "big")  # the first architecture's slice
+        with open(path, "rb") as fh:
+            fh.seek(offset)
+            sub = fh.read(16)
+        order = "little" if sub[:4] in (b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe") else "big"
+        return "exe" if len(sub) == 16 and int.from_bytes(sub[12:16], order) == MH_EXECUTE else "lib"
+    return None
+
+
+def sign_macos(app: str, identity: str) -> None:
+    """Sign inside out: every Mach-O file in the bundle, then the bundle (which seals all other
+    files as resources). Hardened runtime everywhere; entitlements only on executables."""
+    entitlements = os.path.join(ROOT, "desktop", "macos", "entitlements.plist")
+    base = ["codesign", "--force", "--options", "runtime", "--sign", identity,
+            "--timestamp" if identity != "-" else "--timestamp=none"]
+    libs, exes = [], []
+    for d, _, files in os.walk(os.path.join(app, "Contents", "Resources")):
+        for f in files:
+            p = os.path.join(d, f)
+            if os.path.islink(p):
+                continue
+            kind = macho_kind(p)
+            if kind == "lib":
+                libs.append(p)
+            elif kind == "exe":
+                exes.append(p)
+    log(f"signing {len(libs)} libraries and {len(exes)} executables with {identity!r}")
+    for i in range(0, len(libs), 150):
+        run(base + libs[i:i + 150], stdout=subprocess.DEVNULL)
+    for i in range(0, len(exes), 150):
+        run(base + ["--entitlements", entitlements] + exes[i:i + 150], stdout=subprocess.DEVNULL)
+    run(base + ["--entitlements", entitlements, app])
+    run(["codesign", "--verify", "--deep", "--strict", "--verbose=1", app])
+
+
+def notarize(path: str, profile: str) -> None:
+    """Upload to Apple's notary service, wait for the verdict, and staple the ticket to `path`
+    (an .app is sent as a zip; a .dmg as itself)."""
+    upload = path
+    if path.endswith(".app"):
+        upload = path[:-4] + "-notarize.zip"
+        run(["ditto", "-c", "-k", "--keepParent", path, upload])
+    r = run(["xcrun", "notarytool", "submit", upload, "--keychain-profile", profile, "--wait",
+             "--output-format", "json"], check=False, capture_output=True, text=True)
+    try:
+        result = json.loads(r.stdout)
+    except ValueError:
+        sys.exit(f"notarytool failed: {r.stderr.strip() or r.stdout.strip()}")
+    log(f"notarization of {os.path.basename(path)}: {result.get('status')} (id {result.get('id')})")
+    if result.get("status") != "Accepted":
+        run(["xcrun", "notarytool", "log", result.get("id", ""), "--keychain-profile", profile], check=False)
+        sys.exit("Apple did not accept the upload; the log above says which files and why")
+    if upload != path:
+        os.remove(upload)
+    run(["xcrun", "stapler", "staple", path])
+
+
 def package_folder(build_dir: str, triple: str, web: str, name: str, reuse_python: bool) -> str:
     top = os.path.join(build_dir, name)
     stage(top, triple, web, build_dir, reuse_python)
     if sys.platform == "win32":
         with open(os.path.join(top, "FORGE.cmd"), "w") as fh:
-            fh.write('@echo off\r\nstart "" "%~dp0python\\pythonw.exe" -I "%~dp0app\\launcher.py"\r\n')
+            fh.write('@echo off\r\nstart "" "%~dp0python\\pythonw.exe" -I -B "%~dp0app\\launcher.py"\r\n')
     else:
         exe = os.path.join(top, "forge")
         with open(exe, "w") as fh:
             fh.write('#!/bin/sh\nR="$(cd "$(dirname "$0")" && pwd)"\n'
-                     'exec "$R/python/bin/python3" -I "$R/app/launcher.py" "$@"\n')
+                     'exec "$R/python/bin/python3" -I -B "$R/app/launcher.py" "$@"\n')
         os.chmod(exe, 0o755)
     return top
 
 
-def archive(build_dir: str, built: str, suffix: str) -> str:
+def archive(build_dir: str, built: str, suffix: str, identity: str | None = None,
+            notary_profile: str | None = None) -> str:
     dist = os.path.join(build_dir, "dist")
     os.makedirs(dist, exist_ok=True)
     base = os.path.join(dist, f"FORGE-{VERSION}-{suffix}")
@@ -213,6 +303,10 @@ def archive(build_dir: str, built: str, suffix: str) -> str:
             os.remove(out)
         run(["hdiutil", "create", "-volname", "FORGE", "-srcfolder", src, "-format", "UDZO", "-ov", out])
         shutil.rmtree(src)
+        if identity and identity != "-":
+            run(["codesign", "--force", "--timestamp", "--sign", identity, out])
+        if notary_profile:
+            notarize(out, notary_profile)
     elif sys.platform == "win32":
         out = base + ".zip"
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -234,7 +328,15 @@ def main() -> None:
     ap.add_argument("--no-archive", action="store_true", help="stop before making the .dmg/.zip/.tar.gz")
     ap.add_argument("--reuse-python", action="store_true",
                     help="keep the bundled Python and packages from an earlier build; refresh only the app files")
+    ap.add_argument("--sign", metavar="IDENTITY",
+                    help='macOS: codesign identity, e.g. "Developer ID Application: Name (TEAMID)"; - for ad-hoc')
+    ap.add_argument("--notary-profile", metavar="NAME",
+                    help="macOS: notarytool keychain profile; notarizes and staples the app and the .dmg")
     a = ap.parse_args()
+    if (a.sign or a.notary_profile) and sys.platform != "darwin":
+        sys.exit("--sign and --notary-profile are for macOS builds")
+    if a.notary_profile and (not a.sign or a.sign == "-"):
+        sys.exit("notarizing needs --sign with a Developer ID Application identity")
     key = (sys.platform, platform.machine().lower())
     if key not in TARGETS:
         sys.exit(f"no desktop build for {key}; supported: {sorted(TARGETS)}")
@@ -250,9 +352,13 @@ def main() -> None:
     else:
         built = package_folder(build_dir, triple, web, "FORGE" if sys.platform == "win32" else "forge",
                                a.reuse_python)
+    if a.sign:
+        sign_macos(built, a.sign)
+        if a.notary_profile:
+            notarize(built, a.notary_profile)
     log(f"built {built} ({mb(du(built))} on disk)")
     if not a.no_archive:
-        out = archive(build_dir, built, suffix)
+        out = archive(build_dir, built, suffix, a.sign, a.notary_profile)
         log(f"download: {out} ({mb(du(out))})")
 
 

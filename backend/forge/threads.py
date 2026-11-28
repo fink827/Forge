@@ -169,6 +169,10 @@ def threaded_cylinder(d: float, P: float, length: float, z0: float = 0.0, offset
     w = section_wire(d, P, offset)
     s = cq.Solid.extrudeLinearWithRotation(w, [], cq.Vector(0, 0, 0), cq.Vector(0, 0, length),
                                            360.0 * length / P)
+    # OCC returns some twisted extrusions inside out (negative volume; every size at 8.17 turns,
+    # which is the M12 nut's tap tool): a boolean with an inside-out tool keeps its complement.
+    if s.Volume() < 0:  # BRepLib.OrientClosedSolid doesn't flip these; reversing the solid does
+        s = cq.Solid(s.Solids()[0].wrapped.Reversed())
     return s.translate(cq.Vector(center[0], center[1], z0))
 
 

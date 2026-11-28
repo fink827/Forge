@@ -11,7 +11,7 @@ from forge.ai import RuleInterpreter
 from forge.engine import build_components, build_design, drawing_views, export_bytes, thumbnail_svg
 from forge.spec import default_spec, resolve
 from forge.templates.gear import gear_geom, gear_solid, involute_gear_wire
-from forge.threads import iso, threaded_cylinder, thread_dims
+from forge.threads import iso, section_wire, threaded_cylinder, thread_dims
 
 
 def fs(**params):
@@ -40,6 +40,39 @@ def test_thread_volume_matches_iso_basic_profile(size):
     s = threaded_cylinder(d, P, L)
     assert s.isValid()
     assert s.Volume() == pytest.approx(expected, rel=1e-4)  # flanks are splines through exact points
+
+
+@pytest.mark.parametrize("size", ["m3", "m8", "m12", "1/4_20_unc"])
+@pytest.mark.parametrize("turns", [5.17, 8.17, 8.5])
+def test_thread_volume_is_section_area_times_length_for_any_turns(size, turns):
+    """A twisted extrusion keeps its section's area at every height (Cavalieri): V = A·L exactly,
+    for any number of turns. 8.17 turns came out of the kernel inside out (negative volume) for
+    every size until 2026-11-28; that is the M12 nut's tap tool, whose cut then left two bodies."""
+    t = iso(size)
+    d, P = t["d"], t["P"]
+    for offset in (0.0, 0.15):
+        L = turns * P
+        A = cq.Face.makeFromWires(section_wire(d, P, offset)).Area()
+        v = threaded_cylinder(d, P, L, 0, offset).Volume()
+        assert v == pytest.approx(A * L, rel=1e-4)
+
+
+@pytest.mark.parametrize("size", ["m8", "m12", "m16", "1/4_20_unc"])
+def test_nut_volume_is_hex_body_minus_tap_section_times_height(size):
+    """A nut without countersinks is its hex body less the tap tool's cross-section times the nut
+    height (the tool is a twisted extrusion, so its area is the same at every height). The hex
+    body comes from the drawing stand-in: hex body − a Ø(d + 2c) bore. M12 used to split in two."""
+    _, (nut,) = build_components(fs(kind="hex_nut", size=size, lead_chamfer=False))
+    assert len(nut.shape.Solids()) == 1
+    t = iso(size)
+    d, P = t["d"], t["P"]
+    from forge.templates import TEMPLATES
+    tpl = TEMPLATES["threaded_fastener"]
+    p = {**tpl.defaults(), "kind": "hex_nut", "size": size, "lead_chamfer": False}
+    c, m = tpl.clearance(p), tpl._t(p)[0]["m"]
+    hex_body = nut.display_shape.Volume() + math.pi * (d / 2 + c) ** 2 * m
+    tap_area = cq.Face.makeFromWires(section_wire(d, P, c)).Area()
+    assert nut.shape.Volume() == pytest.approx(hex_body - tap_area * m, rel=1e-4)
 
 
 def test_printed_bolt_and_nut_mate_with_positive_controls():

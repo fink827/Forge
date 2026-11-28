@@ -50,6 +50,22 @@ Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROAD
 
 ## 4. Git state
 
+**Update 2026-11-27 (brief 04 session).** `main` = `origin/main` carries: the recording guide
+walked in the app (all 7 shots work); the desktop app (`desktop/`: build script, launcher, smoke
+test, Mac signing/notarizing, manual "Desktop app" Actions workflow; `backend/forge/static_site.py`;
+`FORGE_DESKTOP=1` static export); the submission docs refreshed (`docs/DEVPOST.md` with
+**[TODO Matthew: …]** markers only for links and his own words, README "Try it",
+`docs/SUBMISSION_CHECKLIST.md`). Backend 746 passed on 945fcc9 (19 min); 749 tests now (3 desktop
+tests added, passing). Mac app: 645 MB .dmg, smoke test passes unsigned and ad-hoc signed.
+Decisions: Matthew said **yes** to the Google Cloud trial (he creates the VM and sends the IP) and
+**yes** to signing (his Developer ID certificate isn't created yet: Xcode said "only the Account
+Holder" although he is the holder of his Individual team; website route suggested). Platforms:
+Mac first, then Windows/Linux via CI. Publishing (repo public, Release, Devpost) waits until
+about Dec 5–6, his call. CI on the latest `main` not yet confirmed (repo private). The plan is
+still `docs/briefs/matthew-04-ship-it.md`.
+
+The state on 2026-11-12, for history:
+
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew
 2026-11-12.** The three overnight branches are merged (fast-forwards, in this order):
 

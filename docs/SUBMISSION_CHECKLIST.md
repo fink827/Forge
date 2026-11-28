@@ -1,10 +1,10 @@
 # SLAY HACKS 2026 — submission checklist for FORGE
 
 Every row re-checked against [`HACKATHON_RULES.md`](HACKATHON_RULES.md) and the repository on
-**2026-11-10, 20:44 EST** (brief B1 run); updated on **2026-11-11** after every feature branch was
-merged into `main` and CI went green. Deadline:
-**December 7, 2026** (the exact time is on the Devpost submission page). Text to paste is in
-[`DEVPOST.md`](DEVPOST.md).
+**2026-11-27** (brief 04). Feature freeze **Thu Dec 3**; Matthew submits **Sun Dec 6**; Devpost
+deadline **Mon Dec 7, 2026** (the exact time is on the Devpost submission page). Text to paste
+is in [`DEVPOST.md`](DEVPOST.md); every place that still needs Matthew is marked
+**[TODO Matthew: …]** there.
 
 Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 
@@ -12,35 +12,43 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 
 | # | Requirement | Status | Where / what's left |
 |---|---|---|---|
-| 1 | Project name and overview | ✅ | `DEVPOST.md` §1 |
+| 1 | Project name and overview | ✅ | `DEVPOST.md` §1 (now mentions the desktop app and generative design). |
 | 2 | Problem, who it's for, how it helps | ✅ | `DEVPOST.md` §2 |
-| 3 | AI implementation (models, APIs, how they contribute) | ⚠️ | `DEVPOST.md` §3. The Claude path is implemented and unit-tested against a mocked API, but **has never run with a real key**. Run `scripts/eval_claude.py` and paste the result. |
-| 4 | Working demo link + access instructions | 🔲 | No hosted instance yet (`DEPLOY.md`; use an x86-64 host so FEA works). The video is the accepted fallback. |
-| 5 | Screenshots | ✅ | `docs/screenshots/` (31 images, counted), upload order in `DEVPOST.md`. Images 18 to 31 show the 2026-11-10 features, now on `main`; their caption numbers were checked against `docs/evidence/` on 2026-11-11. 23, 24, 25, 29 and 30 were retaken on 2026-11-10 after the UI fixes (tab labels, grouped mates, screw select). |
-| 6 | Source code link + setup docs | 🔲 | Setup docs are in `README.md`. LICENSE added 2026-11-27 (MIT; README "Licence" explains gmsh's GPL). Left for Matthew: GitHub → `fink827/Forge` → Settings → Change visibility → Public, then put the link on Devpost. |
-| 7 | Demo video, ~2–4 min | ⚠️ | `docs/demo/forge-demo.mp4`, 3:20, recorded 2026-11-07, so it shows none of the 2026-11-10 features (generative design, assemblies, sheet metal, STEP import, share links); `docs/demo/video-outline.md` plans a new one. Watch it once: the take was recorded while the backend was restarted, so the opening minute may be rough. It shows the **offline parser, not Claude**. Consider re-recording the first scene with Claude once you have a key. Upload to YouTube/Vimeo. |
-| — | Accurate team information | 🔲 | Fill in the Team section of `DEVPOST.md`; credit every member. |
+| 3 | AI implementation (models, APIs, how they contribute) | ✅ | `DEVPOST.md` §3. Says plainly that the Claude path is built and unit-tested against a stand-in but **has never run with a real key** (there is no key; none will be added). Judges can paste their own key. |
+| 4 | Working demo link + access instructions | 🔲 | **Website:** Matthew creates the Google Cloud trial VM (`DEPLOY_VM.md` step 1) and sends the IP; Claude deploys it and times it; then the link goes into `DEVPOST.md` §5 and the README's "Try it". **Download:** the macOS (Apple Silicon) app is built and smoke-tested (645 MB, `desktop/README.md`); publishing it (a GitHub Release) is Matthew's call. Windows/Linux: run Actions → "Desktop app" once (free after the repo is public). |
+| 5 | Screenshots | ✅ | `docs/screenshots/` (31 images, counted 2026-11-27), upload order in `DEVPOST.md`. No UI they show changed on 2026-11-27. |
+| 6 | Source code link + setup docs | 🔲 | README has a "Try it" section at the top (website, download, Docker, from source); MIT `LICENSE`. Left for Matthew: GitHub → `fink827/Forge` → Settings → Change visibility → Public, then the link into `DEVPOST.md` §7 and "Try it". |
+| 7 | Demo video, ~2–4 min | 🔲 | Matthew records it with [`demo/recording-guide.md`](demo/recording-guide.md) (all 7 shots walked in the app on 2026-11-27 and working). The old `docs/demo/forge-demo.mp4` (2026-11-07) shows none of the newer features; don't submit it. Send Claude the cut to check against the guide's honesty rules, then upload to YouTube (Unlisted). |
+| — | Accurate team information | 🔲 | `DEVPOST.md` → Team: your name. Suggested wording there says FORGE was built with Claude Code as a development tool. |
+
+## Optional, before posting
+
+| Item | Status | Notes |
+|---|---|---|
+| Signed and notarized Mac app | 🔲 | `desktop/build.py --sign … --notary-profile forge-notary` is ready and tested with an ad-hoc signature. Needs your "Developer ID Application" certificate: Xcode refused ("only the Account Holder", although you are), so create it on developer.apple.com with a certificate request from Keychain Access. Without it the app is unsigned: right-click → Open on first launch. |
+| Host timing report | ⚠️ | After the website is up: `backend/scripts/host_timing.py` → `docs/evidence/host-timing.md`; adjust timeouts only if the numbers say so. |
+| CI on the latest `main` | ⚠️ | Private repo: Matthew reads Actions. Once public, Claude reads it through the GitHub API. |
 
 ## Rules that affect what we write
 
 - **Accurate representation (rules 5 and 11.3).** Don't let any text or video imply that Claude
-  produced something it didn't. The video's title card says "Offline interpreter (no AI key)".
-  Keep that. The FEA, measurements and optimiser are deterministic code, and `DEVPOST.md` says
-  so. Remove the bracketed placeholders before submitting.
-- **Meaningful AI (rule 5; judged at 15 %).** This is FORGE's weakest point until the Claude path
-  has been shown working. Highest-value fix: run the eval with a real key, add its numbers, and
-  show one real Claude request in the video or screenshots.
-- **Disclose limits and dependencies (rule 7).** Done in `DEVPOST.md` §4; the limits of the
-  2026-11-10 features are in their own paragraph (now including the 52-turn cap on real
-  threads). Keep it current.
-- **Third-party licences (rules 5 and 6).** Listed in `DEVPOST.md` → Credits and licences. gmsh is
-  GPL-2.0+, so a public repo should carry a GPL-compatible licence, or you should state that
-  the gmsh-based FEA module is GPL. **MIT chosen 2026-11-27** (`LICENSE`); MIT is GPL-compatible, and the README says gmsh itself stays GPL.
-- **No credentials or personal data (rule 13).** Checked on 2026-11-10 with `git grep sk-ant-`: no
-  keys are tracked (`backend/.env` is ignored). The matches are a fake key in
-  `tests/test_public.py`, `sk-ant-...` placeholders in the README, the eval script and the
-  Settings field, and the key-format check. The public
-  deployment must stay keyless.
+  produced something it didn't. The video says the requests are read by FORGE's offline parser.
+  The FEA, measurements and optimiser are deterministic code, and `DEVPOST.md` says so.
+  Remove every **[TODO Matthew: …]** before submitting.
+- **Meaningful AI (rule 5; judged at 15 %).** FORGE's weakest point: the Claude path has not been
+  run with a real key. `DEVPOST.md` says so in §3 and §4 rather than implying otherwise; the
+  architecture (AI decides, engineering code builds and checks, bounded repair loop, keyless
+  BYOK) is the case to make.
+- **Disclose limits and dependencies (rule 7).** `DEVPOST.md` §4: FEA scope, generative-design
+  limits, the newer features' limits, hosting limits (one small VM; download size), external
+  dependencies. Keep it current.
+- **Third-party licences (rules 5 and 6).** Listed in `DEVPOST.md` → Credits and licences. MIT for
+  FORGE's own code (GPL-compatible). gmsh is GPL-2.0+ and casadi LGPL-3.0+; the Docker image and
+  the desktop download include them, and the download carries every library's licence file.
+- **No credentials or personal data (rule 13).** Checked on 2026-11-27 with `git grep sk-ant-`:
+  no keys are tracked (`backend/.env` is ignored). The matches are a fake key in
+  `tests/test_public.py`, `sk-ant-...` placeholders in the README and the eval script, the
+  Settings field, and the key-format check. The public deployment must stay keyless.
 - **Development period (rule 2).** The first commit is 2026-11-07 02:16 −05:00, inside the
   window, which starts November 7.
 - **One submission per project (rule 4).**
@@ -49,8 +57,8 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 
 | Criterion (weight) | Evidence to point judges at |
 |---|---|
-| Innovation and originality (25 %) | AI makes decisions, a real B-rep kernel does the geometry; feature→face tracing; "will it hold 5 kg?" answered by real FEA; sizing by simulation. |
-| Technical implementation (25 %) | 746 backend + 32 browser tests on `main` (counted on 2026-11-12 with `pytest --co` and `playwright test --list`), the backend ones green on Linux CI; every quoted number of the newer features regenerated by `scripts/feature_evidence.py`; random parameter sweeps of every part type (newer types: zero failures; older types: 2 of 330 very large gear pairs over the build time limit, stated as a limit); FEA validated against closed-form solutions; verified exports; exact threads and meshing gears; generative design verified by a second solver; assemblies with measured mates and interference checks. |
-| Real-world impact (20 %) | Printable/machinable parts with verified STEP/STL, drawings and BOM, and a strength check, for people without CAD skills. |
-| AI integration and responsible use (15 %) | Structured outputs, validation + bounded repair loop, keyless BYOK design, honest limits. **Needs the real-key eval.** |
-| UX and presentation (15 %) | 2-minute guided demo (ending in a verified generative-design run), captioned video, diffs/versions/compare, plain-language answers. |
+| Innovation and originality (25 %) | AI makes decisions, a real B-rep kernel does the geometry; feature→face tracing; "will it hold 5 kg?" answered by real FEA; sizing by simulation; generative design re-checked by a second, independently validated solver. |
+| Technical implementation (25 %) | 749 backend + 32 browser tests on `main` (counted 2026-11-27 with `pytest --co` and `playwright test --list`; the full backend suite passed on 2026-11-27 before the 3 desktop tests were added, which pass on their own); every quoted number regenerated by the evidence scripts; random parameter sweeps of every part type; FEA validated against closed-form solutions; verified exports; exact threads and meshing gears; assemblies with measured mates; Docker images built and started in CI; a self-contained desktop app with a smoke test. |
+| Real-world impact (20 %) | Printable/machinable parts with verified STEP/STL, drawings and BOM, and a strength check, for people without CAD skills; usable from a link or offline on their own computer. |
+| AI integration and responsible use (15 %) | Structured outputs, validation + bounded repair loop, keyless BYOK design, honest limits. **No real-key run** — disclosed. |
+| UX and presentation (15 %) | 2-minute guided demo (ending in a verified generative-design run), video, diffs/versions/compare, plain-language answers, one-click desktop app. |

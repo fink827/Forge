@@ -1,9 +1,12 @@
 # FORGE — Devpost submission draft
 
-> Fill in the bracketed parts, and edit freely to make it your own voice. The event's rules are in
-> [`HACKATHON_RULES.md`](HACKATHON_RULES.md); [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md)
-> tracks what is still missing before submitting. The first eight sections below are the ones the
-> SLAY HACKS rules require; the rest follow Devpost's usual story template.
+> Checked against the app and `docs/evidence/` on 2026-11-27. Only the parts marked
+> **[TODO Matthew: …]** are left: links that don't exist yet (website, download, repository,
+> video) and what only you can write (team, your story). Edit freely to make it your own voice.
+> The event's rules are in [`HACKATHON_RULES.md`](HACKATHON_RULES.md);
+> [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md) tracks what is still missing. The first
+> eight sections below are the ones the SLAY HACKS rules require; the rest follow Devpost's usual
+> story template.
 
 **Tagline:** From an idea to an engineered object in seconds. Describe a part, get real,
 verified CAD.
@@ -12,8 +15,9 @@ verified CAD.
 **FORGE — an AI engineering design studio.** Describe a mechanical part in plain language
 ("a 65 mm wheel, 15 mm wide, with a 4 mm D-shaft") and FORGE builds a real, editable CAD solid
 with the OpenCascade kernel. You then refine it in conversation, check it with measured analysis
-and finite-element stress simulation, and export verified STEP/STL/3MF files and dimensioned
-drawings.
+and finite-element stress simulation, let a topology optimiser carve it lighter (re-checked by a
+second solver), and export verified STEP/STL/3MF files and dimensioned drawings. It runs in the
+browser from a link, or as a desktop app with nothing to install.
 
 ## 2. Problem and solution
 **The problem.** Turning an idea for a physical part into a manufacturable file needs CAD skills
@@ -49,16 +53,21 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   engineering code. The AI decides *what* to build; physics-based code decides whether it works.
 - **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
   fixed set of realistic requests and builds every result with the kernel.
-  [Add the eval result here once it has been run with a real key.]
+- **Status, stated plainly:** the Claude path is built and covered by unit tests against a
+  scripted stand-in for the API (strict schema, request shape, the repair loop, refusals,
+  bounded retries), but it has **not been run with a real key**, so we report no accuracy figure
+  for it. The video, the screenshots and the public site use the offline parser. Judges can
+  paste their own Anthropic key in Settings to try the Claude path.
 
 ## 4. Responsible use, limitations and dependencies
 - **Keys and privacy:** the public deployment holds no API key. Visitors may paste their own
   Anthropic key; it is sent per request in a header, used for that call only, and never stored
   or logged. Projects are kept per anonymous browser workspace; no accounts or personal data.
+  The desktop app keeps projects on the user's own computer and only listens on 127.0.0.1.
 - **Safety:** FORGE does not certify parts. The FEA is linear-static and isotropic, with fixed
-  supports and one load case (a face load plus optional self-weight); it says so on every
-  result, flags large deflections and singular peak stresses, and notes that FDM prints are
-  weaker across layers.
+  or sliding (frictionless) supports and face loads plus optional self-weight; several load cases
+  are solved separately, not combined. It says so on every result, flags large deflections and
+  singular peak stresses, and notes that FDM prints are weaker across layers.
 - **Generative design limits:** it maximises stiffness for a mass target and, by default, does not
   constrain stress, so the verified safety factor is reported and can go down. The optional
   "Limit stress" setting limits a p-norm of the voxel model's stresses scaled to their 99th
@@ -80,32 +89,48 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   large helical gear pairs (around 400 teeth) can exceed the 45 s build limit; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
   Linux-arm64 wheels).
+- **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
+  keep this line only if the website is live]; heavy requests from several visitors at once
+  queue. Generative-design download links don't survive a server restart (projects do). The
+  desktop download is large (645 MB for macOS) because it carries its own Python, CAD kernel,
+  mesher and solvers.
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
   OpenCascade, gmsh, scikit-fem, pyamg, FastAPI, Next.js and React Three Fiber (licences below).
-- [State honestly whether the Claude path was exercised with a real key before submitting.]
+- **Claude with a real key:** not exercised before submission (see §3). The tests cover the code
+  path against a stand-in, not the model's accuracy.
 
 ## 5. Working demo
-- Live app: [URL]. No sign-up: open it and type a request, or press "Run the 2-minute guided
-  demo". It runs keyless with the offline parser; paste your own Anthropic key under
-  Settings in the sidebar to use Claude.
-- If the live link is down: the demo video below, or run it locally (README → Quick start).
+- **Website:** [TODO Matthew: https://…sslip.io once the VM is up]. No sign-up: open it and type a
+  request, or press "Run the 2-minute guided demo". It runs keyless with the offline parser;
+  paste your own Anthropic key under Settings in the sidebar to use Claude.
+- **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (645 MB;
+  install notes in `desktop/README.md`) [TODO Matthew: say "signed and notarized" only once it is;
+  add Windows and Linux only if their CI builds pass]. Nothing to install first, no account, no
+  key; projects stay on your computer.
+- **Other ways:** `docker compose up --build` (one command, README → Docker), or run from source
+  (README → Quick start). If the website is down, the demo video below shows the whole flow.
 
 ## 6. Screenshots
 See the image gallery list at the end of this file (`docs/screenshots/`, 31 images).
 
 ## 7. Source code
-[GitHub link]. Setup instructions are in `README.md` (Quick start: backend `bash run.sh`,
-frontend `npm run dev`), architecture notes in `docs/HANDOFF.md`.
+[TODO Matthew: https://github.com/fink827/Forge once it is public]. MIT licence. Setup
+instructions are in `README.md` ("Try it" at the top: website, download, Docker, from source),
+architecture notes in `docs/HANDOFF.md`, the desktop build in `desktop/README.md`.
 
 ## 8. Demonstration video
-[YouTube link] — 3 min 20 s, recorded live from the running app (`docs/demo/forge-demo.mp4`).
-Long computations are shown at 4× speed and labelled as such.
+[TODO Matthew: YouTube link] — about 3 minutes, recorded from the running app
+(`docs/demo/recording-guide.md`). Requests are read by FORGE's offline parser, and the video says
+so; waits that are sped up are labelled.
 
 ## Team
-[Every team member's name and role. The rules require all members to be credited.]
+[TODO Matthew: your name; you are the only team member.] Suggested honest wording for how it was
+built: "Built by one developer working with Claude Code (Anthropic's AI coding assistant) as a
+development tool. Claude Code is not part of the app; inside FORGE, Claude only reads requests,
+and only when a user adds their own key."
 
 ## Inspiration
-[Your story: why you wanted text-to-CAD, what was frustrating about existing tools.]
+[TODO Matthew: your story: why you wanted text-to-CAD, what was frustrating about existing tools.]
 
 Most "AI 3D" tools generate meshes that look right but can't be edited, dimensioned or
 manufactured. We wanted the opposite: AI that only makes *decisions*, while a real CAD kernel
@@ -122,7 +147,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
   checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
   drawings and a BOM, and the editable JSON spec.
-- Twelve parametric families (including a belt-drive assembly): wheel, L-bracket, electronics enclosure, spur or helical gear,
+- Seventeen part types in all. The first twelve (including a belt-drive assembly): wheel, L-bracket, electronics enclosure, spur or helical gear,
   gear-pair assembly (spur or opposite-hand helical, correct centre distance and tooth
   phasing), shaft coupler, mounting plate, timing-belt pulley (GT2/HTD, exact pitch and
   outside diameters), bearing housing (flange or pillow block for ISO 625–6204 bearings),
@@ -176,7 +201,11 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   analysis, and STEP/STL downloads, rebuilt from the specification for whoever opens it.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
-- A one-click **guided demo** drives the real app end to end in under a minute.
+- A one-click **guided demo** drives the real app end to end in about two minutes, ending with a
+  generative-design run that the second solver verifies.
+- **On the web or on your own computer.** The same app runs from a public link or as a desktop
+  download that carries everything it needs (its own Python, CAD kernel, mesher and solvers):
+  no install, no account, works offline.
 - A real feature tree: click a feature and its faces light up in 3D. FORGE traces every face
   back through the build history with the kernel's own point classification, so nothing is
   guessed from names.
@@ -207,8 +236,15 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   Marching cubes (scikit-image) and Taubin smoothing give the mesh; surfaces shared with the
   original part and bolt holes are cut back exactly in the implicit field, with no mesh
   booleans. gmsh re-meshes the result for the verification FEA.
-- **Tests:** 746 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
-  backend tests on Linux on every push to `main`. They include the full demo
+- **Desktop app:** the same backend serves a static export of the frontend on one localhost
+  port; a relocatable CPython 3.12 (python-build-standalone, checksum-verified) carries every
+  dependency, and a small launcher window opens the browser. A smoke test starts the built app
+  with a bare environment and builds a part, runs an FEA, round-trips a STEP file and runs a
+  generative design.
+- **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
+  both images on Linux and streams a generative run through the proxy.
+- **Tests:** 749 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
+  backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
   positive controls, feature → face attribution for every template, a 104-prompt (83 create, 21 edit) offline-parser
@@ -249,7 +285,10 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   12 % on deflection across the demos, and the result shows both numbers.
 - The mesher (gmsh) never returned on a plate with nine holes and can't be interrupted, so it
   now runs in a child process with a time limit, with a second route to a verification mesh.
-- [Your own challenges]
+- Shipping it as a download: the backend starts worker processes and runs the mesher as a
+  separate Python program, so "freezing" it into one executable would break both. The app
+  carries a real, relocatable Python instead, and never writes into itself, so it can be signed.
+- [TODO Matthew: your own challenges, if you want to add any]
 
 ## Accomplishments that we're proud of
 - Nothing in the demo is canned. Every model on screen is real B-rep geometry, and every
@@ -258,16 +297,18 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   instead of producing broken geometry.
 
 ## What we learned
-[Your reflections.]
+[TODO Matthew: your reflections.]
 
 ## What's next
-Fine-pitch and imperial threads, standard HTD groove data, uniform-wall shells on smooth
-lofts, multiple FEA load cases and bolted/contact supports, kinematic joints beyond rotation,
-and real user accounts.
+Measure Claude with a real key (the evaluation script is ready); print and load-test generated
+brackets (`docs/evidence/generative/print-test-plan.md`); STEP output for generated shapes (today
+STL/3MF only); more assemblies; standard HTD groove data; uniform-wall shells on smooth lofts;
+bolted and contact supports in FEA; kinematic joints beyond rotation; and user accounts.
 
 ## Built with
 python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · scikit-image · pydantic · anthropic-claude · numpy · reportlab ·
-sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript
+sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript · docker · caddy ·
+python-build-standalone
 
 ## Credits and licences
 FORGE's own code is MIT-licensed (`LICENSE`). Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
@@ -276,7 +317,9 @@ scikit-fem (BSD-3), pyamg (MIT), scikit-image (BSD-3), NumPy/SciPy (BSD), FastAP
 React, three.js, React Three Fiber, Zustand, Tailwind CSS (all MIT). The GT2 groove profile uses
 the community-measured dimensions published with droftarts' parametric pulley generator
 (credited in `backend/forge/templates/pulley.py`). ISO thread and bearing dimensions come from
-the published standards' tables.
+the published standards' tables. The desktop download bundles CPython (PSF licence, built by
+python-build-standalone) and every library above with its own licence file; that includes gmsh
+(GPL-2.0+) and casadi (LGPL-3.0+, loaded by CadQuery), which stay under their licences.
 
 ## Image gallery
 Upload these from `docs/screenshots/` in this order. Regenerate them with `npm run screenshots` in
@@ -316,6 +359,7 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 31. `31-share-page.png`: a shared design as someone with the link sees it.
 
 ## Try it
-- Code: [GitHub link]
-- Live demo: [URL]. It runs keyless; paste your own Anthropic key in Settings to use Claude.
-- Video: [YouTube link]
+- Code: [TODO Matthew: GitHub link]
+- Website: [TODO Matthew: URL]. It runs keyless; paste your own Anthropic key in Settings to use Claude.
+- Desktop app: [TODO Matthew: download link]
+- Video: [TODO Matthew: YouTube link]

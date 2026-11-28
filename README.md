@@ -12,6 +12,18 @@ Nothing in the pipeline is mocked. The AI never writes geometry: it only picks a
 template and parameter values. Those are validated and then built deterministically by
 CadQuery/OpenCascade.
 
+## Try it
+
+| Way | What you need | How |
+|---|---|---|
+| **Website** | A browser | [TODO Matthew: link once the VM is up]. No sign-up; press "Run the 2-minute guided demo" or type a request. |
+| **Desktop app** | macOS on Apple Silicon | [TODO Matthew: download link once released]. Nothing to install first; 645 MB. How to open it: [desktop/README.md](desktop/README.md). Windows and Linux builds come from the "Desktop app" CI workflow once it passes. |
+| **Docker** | Docker Compose ≥ 2.24 | `docker compose up --build`, then http://localhost:3000 ([below](#docker)). |
+| **From source** | Python ≥ 3.10, Node ≥ 20 | [Quick start](#quick-start-local) below. |
+
+Every way runs without an API key: requests are read by FORGE's offline parser. To have Claude
+read them instead, paste your own Anthropic key in **Settings** ([who pays](#who-pays-for-claude)).
+
 ```
  Browser (Next.js · React Three Fiber · Zustand)
     │  /api/*  (Next rewrite proxy — API keys never reach the browser)
@@ -92,9 +104,11 @@ docker compose up --build               # http://localhost:3000  (Compose ≥ 2.
 ```
 
 `backend/.env` is optional (copy `backend/.env.example` only for a private server key). The
-backend image runs a smoke test at build time (import the API, build and mesh a wheel), so a
-missing system library fails `docker build` instead of the first request. The images have not
-been built here (no Docker on the development machine); see "Feature status".
+backend image runs a smoke test at build time (import the API, build and mesh a wheel; FEA and
+generative design must be available on x86-64), so a missing system library fails
+`docker build` instead of the first request. CI builds and starts both images on x86-64 Linux,
+with and without the Caddy HTTPS proxy (`docker-compose.prod.yml`, runbook
+[docs/DEPLOY_VM.md](docs/DEPLOY_VM.md)).
 
 ## Hackathon demo script
 
@@ -322,7 +336,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 746 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 749 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```
@@ -442,18 +456,22 @@ The suite covers:
   axes gizmo, feature edges, x-ray, wireframe, section plane, face selection with
   type/area/diameter, two-point measurement, overall-dimension overlay, thin-wall markers,
   component visibility.
+- A desktop app for macOS on Apple Silicon ([desktop/README.md](desktop/README.md)): its own
+  Python 3.12 and every dependency in one app, the API and the pages on one localhost port;
+  smoke-tested (health, pages, a part, FEA, STEP round trip, Draft generative design).
 
 **Implemented but not verified end-to-end in this environment**
 - A full Claude design round-trip with a real key. Live calls to Anthropic are verified only up
   to authentication: a fake key reaches the API and is rejected cleanly. The request/response
   handling and repair loop are covered by stubbed-client tests. Paste your key in Settings and
   run the demo once.
-- Docker images and a hosted deployment. Docker isn't installed on the development machine and
-  no hosting account was available, so the images were never built. Checked instead: PyPI has
-  cp312 manylinux x86_64/aarch64 wheels for every pinned binary dependency, the backend parses
-  with the Python 3.12 grammar, the image's smoke step passes from a `forge/`-only directory,
-  the npm lockfile carries the Alpine (musl) binaries, and the production Next build succeeds.
-  A fresh-clone bug was fixed (compose required the git-ignored `backend/.env`).
+- A hosted deployment on a real virtual machine. The Docker images are built and started on
+  x86-64 Linux in CI (with the Caddy HTTPS proxy and a generative run streamed through it), but
+  the runbook ([docs/DEPLOY_VM.md](docs/DEPLOY_VM.md)) has not yet been run on a rented VM.
+- The desktop app on Windows and Linux: the "Desktop app" CI workflow builds and smoke-tests
+  them, but it has not been run yet. On macOS (Apple Silicon) it is built and smoke-tested
+  (2026-11-27; see [desktop/README.md](desktop/README.md)); opening the downloaded .dmg on
+  another account has not been checked.
 
 **Not supported (FORGE says so instead of faking it)**
 - Multi-start, tapered (NPT), left-hand and machine-screw (#4 to #10) threads; real threads
@@ -476,5 +494,6 @@ The suite covers:
 FORGE's own code is under the [MIT licence](LICENSE). It is installed alongside, not bundled
 with, third-party libraries under their own licences: notably **gmsh (GPL-2.0+)**, used for FEA
 meshing, and OpenCascade (LGPL-2.1 with an exception). A distributed build that includes gmsh
-(for example the backend Docker image) is subject to the GPL for that part. Full list:
+(for example the backend Docker image or the desktop download) is subject to the GPL for that
+part. The desktop download carries each bundled library's own licence file. Full list:
 [`docs/DEVPOST.md`](docs/DEVPOST.md), "Credits and licences".

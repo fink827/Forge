@@ -21,6 +21,7 @@ class WheelTemplate(Template):
         "bores, a recessed tire groove for an O-ring or rubber tire, transverse traction "
         "grooves, lightening holes, a mounting-hole bolt circle and edge rounding."
     )
+    primary_length = "diameter"  # "make it 75 mm": a wheel is known by its diameter
     keywords = ("wheel", "tire", "tyre", "roller", "pulley wheel", "caster")
     default_material = "pla"
     example_prompt = (

@@ -135,7 +135,7 @@ class SpurGearTemplate(Template):
         Param("helix_hand", "Helix hand", "enum", "right", group="Tooth geometry",
               description="A meshing helical gear must have the opposite hand", options=("right", "left")),
         Param("face_width", "Face width", "float", 8.0, 1, 200, "mm", "Body",
-              "Axial thickness of the gear", aliases=("face width", "thick", "width", "thickness", "face")),
+              "Axial thickness of the gear", aliases=("face width", "thick", "width", "thickness", "face", "wide")),
         Param("bore_type", "Bore type", "enum", "round", group="Shaft interface",
               description="Bore profile", options=("round", "d_shaft", "double_d", "hex")),
         Param("bore_diameter", "Bore Ø", "float", 5.0, 1, 150, "mm", "Shaft interface",

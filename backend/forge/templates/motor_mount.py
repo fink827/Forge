@@ -86,6 +86,12 @@ class MotorMountAssemblyTemplate(Template):
     # ---- offline request parsing ------------------------------------------------
     def parse_text(self, ctx: ParseContext) -> str:
         num = r"(\d+(?:\.\d+)?)"
+        # "M3 screws 10mm long", "12 mm motor screws": the motor screws' length (not the foot screws)
+        m = ctx.find(rf"(?<!base )(?<!foot )\b(?:m3\s+)?(?:motor\s+)?screws?\s+(?:of\s+)?{num}\s*mm(?:\s+long)?"
+                     rf"|{num}\s*mm\s+(?:long\s+)?(?:m3\s+)?(?:motor\s+)?screws?\b")
+        if m:
+            ctx.set("screw_length", float(m.group(1) or m.group(2)))
+            ctx.consume(m)
         # "an 8 mm output shaft 60 mm long", "to a 6 mm shaft", "lead screw 8 mm"
         m = ctx.find(rf"{num}\s*mm\s+(?:output\s+|driven\s+|lead\s*screw\s+)?shaft(?:\s+{num}\s*mm\s+long)?")
         if m:

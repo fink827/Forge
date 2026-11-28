@@ -420,7 +420,8 @@ SCALE_ALL = {
 }
 
 
-BORE_NOUN = r"(?:(?:d[\s-]?shaped|double[\s-]?d|hex|round|motor)\s*)*(?:d[\s-]?shaft|shaft|bore|axle)"
+BORE_NOUN = (r"(?:(?:(?:d[\s-]?shaped|double[\s-]?d|hex|round|motor)\s*)*(?:d[\s-]?shaft|shaft|bore|axle)"
+             r"|(?:d[\s-]?shaped|double[\s-]?d|hex|round)\s+hole)")
 
 
 GENERIC_DIM_WORDS = {"width", "wide", "thick", "thickness", "height", "tall", "length", "long", "size",
@@ -688,6 +689,16 @@ class RuleInterpreter:
             best = "mounting_plate"
         if not best and re.search(r"\bm\d+(?:\.\d+)?\b[^.,]{0,25}\bscrews?\b|\bscrews?\b[^.,]{0,10}\bm\d", t):
             best = "threaded_fastener"
+        if re.search(r"\bpair of (?:[\w-]+\s+){0,2}gears\b", t):
+            best = "gear_pair"  # "a pair of helical gears"
+        if best in (None, "bracket", "mounting_plate") and re.search(r"\bnema\s*-?\s*17\b", t) \
+                and re.search(r"\b(?:assembly|bracket)\b", t):
+            best = "motor_mount"  # "nema17 bracket assembly": the motor mount assembly
+        if best == "bracket" and re.search(r"laser[\s-]?cut|\bflanges?\b|\bbent\b|\bfolded\b", t):
+            best = "sheet_metal_bracket"  # an L-bracket made of bent sheet
+        if best == "shaft_coupler" and re.search(r"\bsleeve\b", t) and re.search(r"\b(?:outside|inside|od|id|wall)\b", t) \
+                and not re.search(r"coupl|shafts?\b|\bbores?\b", t):
+            best = "custom"  # "sleeve 16mm outside 12mm inside": a plain tube
         if best == "enclosure" and re.search(r"\bbox\b", t) and re.search(r"\bholes?\b", t) and not re.search(
                 r"enclosure|\bcase\b|housing|\blid\b|hollow|walls?\b|electronics|project|vent|\bbox\s+for\b|"
                 r"cable|usb|\bport|wire|boss", t):
@@ -705,7 +716,8 @@ class RuleInterpreter:
                         r"optimi[sz]e|size (?:it|the \w+)\s+(?:for|to)|save (?:material|weight))", t)
         if not opt and not re.search(r"\b(simulat\w*|fea\b|finite[\s-]element|stress (?:test|analysis|check)|load test|"
                          r"(?:will|can|could|does|would) (?:it|this|the \w+) (?:hold|take|support|carry|handle|survive)|"
-                         r"strong enough|how (?:much|many) (?:load|weight|force|kg|newtons?)|how strong)", t):
+                         r"strong enough|how (?:much|many) (?:load|weight|force|kg|newtons?)|how strong|"
+                         r"(?:test|check|try|load)\s+(?:it|this|the \w+)\s+(?:with|at|under|for)\b)", t):
             return None
         if not current:
             return Interpretation(DesignAction(action="clarify", explanation=(
@@ -884,7 +896,7 @@ class RuleInterpreter:
                 setp("bore_type", "d_shaft")
             elif re.search(r"\bhex", t):
                 setp("bore_type", "hex")
-            elif re.search(r"round (shaft|bore|hole)", t):
+            elif re.search(r"round\s+(?:[\d.]+\s*(?:mm)?\s+)?(?:shaft|bore|hole|axle)", t):
                 setp("bore_type", "round")
             m = re.search(rf"(?:shaft|bore|axle)(?:\s+hole)?\s*(?:diameter\s*)?(?:to|of|=|:|is)?\s*{NUM}{UNIT}", t) \
                 or re.search(rf"{NUM}{UNIT}\s*{BORE_NOUN}", t)
@@ -977,6 +989,10 @@ class RuleInterpreter:
             elif re.search(r"\bhex", t):
                 setp("bore_type", "hex")
             n = _count(t, r"(?:tooth|teeth)\b")
+            mt = None if n else re.search(r"(?<![\d.])(\d+)\s*t\b", t)  # "30T"
+            if mt:
+                n = int(mt.group(1))
+                t = t.replace(mt.group(0), " ")
             if n:
                 setp("teeth", n)
             m = re.search(rf"(?:module|mod|\bm)\s*(?:of|=)?\s*{NUM}", t)
@@ -1014,7 +1030,10 @@ class RuleInterpreter:
                 setp("module", float(m.group(1)))
             mp = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+pinion", t)
             mg = re.search(r"(?<![\d.])(\d+)[\s-]*(?:tooth|teeth)\s+(?:driven\s+|output\s+)?gear\b", t)
-            both = re.search(r"(?<![\d.])(\d+)\s*(?:and|&|/|,)\s*(\d+)[\s-]*(?:tooth|teeth|t)\b", t)
+            both = (re.search(r"(?<![\d.])(\d+)\s*(?:and|&|/|,)\s*(\d+)[\s-]*(?:tooth|teeth|t)\b", t)
+                    or re.search(r"(?<![\d.])(\d+)\s*:\s*(\d+)(?![\d.])", t))
+            if both and min(int(both.group(1)), int(both.group(2))) < 6:
+                both = None  # "3:1" is a ratio, "24:48" are tooth counts
             if both and not (mp or mg):  # "18 and 45 teeth": the smaller one is the pinion
                 z = sorted((int(both.group(1)), int(both.group(2))))
                 setp("pinion_teeth", z[0]), setp("gear_teeth", z[1])
@@ -1069,7 +1088,7 @@ class RuleInterpreter:
                 setp("bore_type", "d_shaft")
             elif re.search(r"\bhex", t):
                 setp("bore_type", "hex")
-            elif re.search(r"round (shaft|bore|hole)", t):
+            elif re.search(r"round\s+(?:[\d.]+\s*(?:mm)?\s+)?(?:shaft|bore|hole|axle)", t):
                 setp("bore_type", "round")
             m = re.search(rf"{NUM}{UNIT}\s*(?:{BORE_NOUN}|hole)|(?:bore|shaft)\s*(?:to|of)?\s*{NUM}{UNIT}", t)
             if m:
@@ -1078,7 +1097,9 @@ class RuleInterpreter:
                 t = t.replace(m.group(0), " ")
             if re.search(r"(no|without)\s+flanges?|flangeless", t):
                 setp("flanges", False)
-            if re.search(r"set\s*screws?|grub", t):
+            if re.search(r"\bno\s+(?:set\s*screws?|grub)", t):
+                setp("set_screws", 0)
+            elif re.search(r"set\s*screws?|grub", t):
                 n = _count(t, r"set\s*screws?")
                 setp("set_screws", min(n or max(int(base.get("set_screws") or 0), 1), 4))
                 if mkey:
@@ -1172,7 +1193,9 @@ class RuleInterpreter:
                 v = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
                 setp("bore_a_diameter", v), setp("bore_b_diameter", v)
                 t = t.replace(m.group(0), " ")
-            if re.search(r"set\s*screws?|grub", t):
+            if re.search(r"\bno\s+(?:set\s*screws?|grub)", t):
+                setp("set_screws", 0)
+            elif re.search(r"set\s*screws?|grub", t):
                 n = _count(t, r"set\s*screws?")
                 setp("set_screws", min(n or max(int(base.get("set_screws") or 0), 1), 4))
                 if mkey:
@@ -1501,7 +1524,7 @@ class RuleInterpreter:
             fparam = {"wheel": "edge_fillet", "bracket": "edge_fillet", "enclosure": "edge_fillet"}.get(tid)
             cparam = {"wheel": "edge_chamfer", "bracket": "edge_chamfer", "spur_gear": "chamfer",
                       "shaft_coupler": "chamfer", "mounting_plate": "edge_chamfer"}.get(tid)
-            if fparam and re.search(r"\bround(ed)?\b|fillet|smooth", t) and not re.search(r"round (shaft|bore|hole)", t):
+            if fparam and re.search(r"\bround(ed)?\b|fillet|smooth", t) and not re.search(r"round\s+(?:[\d.]+\s*(?:mm)?\s+)?(?:shaft|bore|hole|axle)", t):
                 if fillet_m:
                     g = [x for x in fillet_m.groups() if x]
                     val = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
@@ -1596,7 +1619,9 @@ class RuleInterpreter:
         # "M3 spacer, 15 mm", "make it 20 mm": one bare size left is the size this part is known by
         prim = tpl.primary_length
         if prim and prim not in updates and updates.get("kind", base.get("kind")) != "hex_nut":
-            sizes = list(re.finditer(rf"{NUM}\s*(mm|cm|millimet\w*|in(?:ch(?:es)?)?\b|\")(?!\s*(?:%|x\b|of\s+thread|thread|pitch))", t))
+            sizes = list(re.finditer(rf"{NUM}\s*(mm|cm|millimet\w*|in(?:ch(?:es)?)?\b|\")(?!\s*(?:%|x\b|of\s+thread|thread|pitch|"
+                                     r"wider|narrower|thicker|thinner|taller|shorter|longer|larger|bigger|smaller|deeper|"
+                                     r"shallower|more|less))", t))
             if len(sizes) == 1:
                 v = _to_mm(float(sizes[0].group(1)), sizes[0].group(2))
                 setp(prim, v, None if re.search(r"\blong\b|\blength\b", t) else

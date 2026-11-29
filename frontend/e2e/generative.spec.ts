@@ -3,10 +3,10 @@ import fs from "node:fs";
 import { orangePixels } from "./helpers";
 
 // Generative design: a real topology-optimisation run on the default bracket (draft grid),
-// watched live, verified by the separate FEA, and downloaded as STL. No mocks.
+// watched live, verified by the separate FEA, and downloaded as STL and STEP. No mocks.
 
-test("generative design: optimise a bracket live, verified result, STL download", async ({ page }) => {
-  test.setTimeout(150_000);
+test("generative design: optimise a bracket live, verified result, STL and STEP downloads", async ({ page }) => {
+  test.setTimeout(240_000);  // the STEP file is built and checked on the server (seconds; more on a busy machine)
   await page.goto("/");
   await page.getByText("L-Bracket", { exact: true }).click();
   await expect(page.getByText("v1", { exact: true })).toBeVisible();
@@ -44,6 +44,7 @@ test("generative design: optimise a bracket live, verified result, STL download"
   await expect(page.getByTestId("gen-notice")).toContainText("Generated mesh, not B-rep");
   await expect(page.getByTestId("gen-notice")).toContainText("STEP is a faceted solid");
   await expect(page.getByTestId("gen-checks")).toContainText(/watertight · 1 shell · [\d,]+ triangles/);
+  await expect(page.getByTestId("gen-checks")).toContainText("within the original part (exact distance)");
 
   // the viewport shows the generated shape (orange), and the original on request
   await page.waitForTimeout(1200);
@@ -64,6 +65,18 @@ test("generative design: optimise a bracket live, verified result, STL download"
   expect(bytes.length).toBeGreaterThan(100_000);
   expect(bytes.readUInt32LE(80) * 50 + 84).toBe(bytes.length);  // binary STL: header + 50 bytes per triangle
   await expect(page.getByTestId("gen-export-note")).toContainText(/watertight\. Triangle mesh, not B-rep/);
+
+  // STEP: a faceted solid made from that mesh, re-read and measured by the server before it is sent
+  const [step] = await Promise.all([page.waitForEvent("download", { timeout: 150_000 }),
+    page.getByTestId("gen-download-step").click()]);
+  expect(step.suggestedFilename()).toMatch(/_generative\.step$/);
+  const sb = fs.readFileSync(await step.path());
+  expect(sb.subarray(0, 13).toString()).toBe("ISO-10303-21;");
+  expect(sb.length).toBeGreaterThan(500_000);
+  const note = page.getByTestId("gen-export-note");
+  await expect(note).toContainText(/re-read after writing: 1 solid, valid and closed, [\d,]+ planar faces/);
+  await expect(note).toContainText(/at most \d+\.\d{3} mm from it/);
+  await expect(note).toContainText("Faceted solid: planar faces approximating the generated surface, not smooth NURBS.");
 });
 
 test("generative design: mirror symmetry and a second load case; an asymmetric request is refused", async ({ page }) => {

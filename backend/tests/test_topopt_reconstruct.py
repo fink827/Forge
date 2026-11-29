@@ -177,3 +177,83 @@ def test_coarse_cells_mesh_the_same_design_with_far_fewer_triangles(optimised):
     # same volume within the mesh check's 3 % (measured −2.4 %: 3 mm cells on 3 mm members)
     assert c["checks"]["volume_ok"] and c["checks"]["volume_mm3"] == pytest.approx(m["checks"]["volume_mm3"], rel=0.03)
     assert np.abs(np.array(c["bbox"]["max"]) - np.array(m["bbox"]["max"])).max() < 1.5 * p.h
+
+
+def _outside_of(shape, P: np.ndarray) -> np.ndarray:
+    """How far each point is outside the B-rep solid (0 inside), by OpenCascade itself."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_OUT
+
+    cls = BRepClass3d_SolidClassifier(shape.wrapped)
+    out = np.zeros(len(P))
+    for i, x in enumerate(P):
+        p = gp_Pnt(*map(float, x))
+        cls.Perform(p, 1e-7)
+        if cls.State() == TopAbs_OUT:
+            out[i] = BRepExtrema_DistShapeShape(shape.wrapped, BRepBuilderAPI_MakeVertex(p).Vertex()).Value()
+    return out
+
+
+def _bracket_problem():
+    from forge.fea import suggest
+
+    s = default_spec("bracket")
+    g = suggest(s)
+    setup = {"fixtures": g["fixtures"], "loads": [{"faces": g["load_faces"], "force_n": 50.0, "direction": [0, 0, -1]}]}
+    # the UI's default (draft) grid, 0.975 mm voxels: where the old limit let the design out
+    pp = problem_from_part(s, setup, {"resolution": "draft", "target": {"mass_fraction": 0.9}})
+    _, (c, *_) = build_components(s)
+    return pp, c.shape
+
+
+def test_part_surface_distance_and_side_agree_with_the_cad_kernel():
+    """The exact signed distance that limits a generated design to the original part, checked
+    against OpenCascade's own classifier and distance on points scattered around the bracket's
+    faces, edges, fillet and holes — including just past a sharp edge, where the nearest
+    surface sample's plane gives the wrong side."""
+    from forge.topopt.reconstruct import PartSurface
+
+    pp, shape = _bracket_problem()
+    b = pp.boundary()
+    surf = PartSurface(b, reach=3.0)
+    rng = np.random.default_rng(7)
+    Q = b["points"][rng.choice(len(b["points"]), 400)]
+    Q = Q + rng.normal(size=Q.shape) * rng.uniform(0, 1.2, (len(Q), 1))
+    # under the base, a hair inside the plane of its side face y = 30 (outside the part)
+    Q = np.concatenate([Q, [[6.0, 29.98, -0.25], [12.0, 29.9, -0.6], [6.0, 30.007, -0.8]]])
+    sd = surf.signed(Q)
+    assert np.isfinite(sd).mean() > 0.9  # the rest are more than `reach` (3 mm) away: checked below
+    assert sd[-3:] == pytest.approx([0.25, 0.6, np.hypot(0.007, 0.8)], abs=1e-6)  # the last is past the edge
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_IN, TopAbs_OUT
+
+    cls = BRepClass3d_SolidClassifier(shape.wrapped)
+    for q, d in zip(Q, sd):
+        p = gp_Pnt(*map(float, q))
+        cls.Perform(p, 1e-7)
+        exact = BRepExtrema_DistShapeShape(shape.wrapped, BRepBuilderAPI_MakeVertex(p).Vertex()).Value()
+        if not np.isfinite(d):
+            assert exact > 3.0 - 5e-3, (q, exact)
+            continue
+        if abs(d) > 2e-3:  # the tessellation is within ~1 µm of the B-rep (measured 0.0013 mm)
+            assert cls.State() == (TopAbs_OUT if d > 0 else TopAbs_IN), (q, d)
+        assert abs(abs(d) - exact) < 5e-3, (q, d, exact)
+
+
+def test_a_design_never_reaches_outside_the_original_part():
+    """Regression (found by the STEP export work): a solid design's mesh stood up to 0.8 mm out
+    below the bracket's base, a 0.05 mm sheet along the edge with the side face y = 30 (on the
+    old code: 57 vertices, up to 0.816 mm out). Every vertex must now be inside the original
+    part, measured by OpenCascade."""
+    pp, shape = _bracket_problem()
+    m = reconstruct(pp.problem, pp.inside.astype(float), pp.holes, pp.boundary())
+    assert m["checks"]["ok"]
+    out = _outside_of(shape, m["P"])
+    assert out.max() < 5e-3, (out.max(), m["P"][np.argmax(out)])  # the fillet's facets: ~1 µm
+    assert m["checks"]["outside_part_mm"] < 1e-9 and m["checks"]["outside_part_before_mm"] < 0.1 * pp.h

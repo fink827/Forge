@@ -49,6 +49,8 @@ export interface GenChecks {
   voxel_volume_mm3: number; volume_error_pct: number; volume_ok: boolean; inside_domain: boolean;
   min_wall_mm: number | null; wall_p05_mm: number | null; wall_median_mm: number | null;
   exact_holes: number; exact_boundary: "part" | "box" | "none"; ok: boolean;
+  // part domain only: how far the mesh reaches outside the original part (exact signed distance)
+  outside_part_mm?: number | null; outside_part_before_mm?: number | null; moved_onto_part?: number | null;
 }
 export interface GenReport {
   islands: { count: number; volume_mm3: number; largest_mm3: number; with_support: number; with_load: number };

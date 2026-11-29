@@ -86,17 +86,17 @@ class PartProblem:
         return self.problem.h
 
     def boundary(self, upsample: int = 2) -> dict:
-        """The limit of the design domain for `reconstruct`: the original part's surface (dense
-        samples with outward normals, half a fine cell apart)
-        or, for a bounding-box domain, the box."""
+        """The limit of the design domain for `reconstruct`: the original part's surface (its
+        tessellation, plus dense samples with outward normals, half a fine cell apart, each with
+        its triangle) or, for a bounding-box domain, the box."""
         p = self.problem
         if p.meta.get("domain") == "bbox":
             lo = np.asarray(self.bbox_min, float)
             hi = np.asarray(self.bbox_max, float)
             return {"kind": "box", "min": lo.tolist(), "max": hi.tolist()}
         P, I, ranges = self.tess
-        pts, _, nrm = sample_faces(P, I, ranges, list(ranges), p.h / upsample / 2, max_div=800)
-        return {"kind": "part", "points": pts, "normals": nrm, "inside": self.inside}
+        pts, _, nrm, tri = sample_faces(P, I, ranges, list(ranges), p.h / upsample / 2, max_div=800, tri_ids=True)
+        return {"kind": "part", "points": pts, "normals": nrm, "triangles": tri, "tess": (P, I), "inside": self.inside}
 
     def face_samples(self, faces) -> tuple[dict, np.ndarray]:
         """For mapping supports and loads onto a generated mesh: fine sample points (with
@@ -259,27 +259,32 @@ def half_problem(prob: Problem, axis: int) -> Problem:
 
 # ----------------------------------------------------------------------------- surface sampling
 def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int, int]], ids, spacing: float,
-                 max_div: int = 400):
+                 max_div: int = 400, tri_ids: bool = False):
     """Points spread over the given B-rep faces, at most `spacing` apart. Every tessellation
     triangle is cut into rows parallel to one of its two shorter edges, and each row gets as many
     points as its own width needs — so the mesher's long, thin fan triangles are covered from
     base to tip by a strip of points (a square lattice would either waste thousands of points on
     them or leave their tips empty). Returns (points, areas, outward normals); the areas of a
-    triangle's points sum to its area."""
-    pts, areas, nrm = [], [], []
+    triangle's points sum to its area. With `tri_ids`, also the index into `I` of each point's
+    triangle."""
+    pts, areas, nrm, tid = [], [], [], []
     for fid in ids:
         if fid not in face_ranges:
             continue
         start, count = face_ranges[fid]
-        for tri in I[start:start + count]:
+        for j, tri in enumerate(I[start:start + count]):
             v = P[tri].astype(np.float64)
             cr = np.cross(v[1] - v[0], v[2] - v[0])
             a2 = float(np.linalg.norm(cr))
             if a2 < 1e-12:
                 continue
-            # start from the corner opposite the longest edge, so e1 and e2 are the shorter two
+            # start from the corner opposite the longest edge, so e1 and e2 are the shorter two, and
+            # run the rows along the shortest (e1), stacked along e2: a sliver's rows then reach
+            # its tip (rows along a long e1, stacked along a tiny e2, stop half-way)
             k = int(np.argmax([np.linalg.norm(v[2] - v[1]), np.linalg.norm(v[0] - v[2]), np.linalg.norm(v[1] - v[0])]))
             v0, e1, e2 = v[k], v[(k + 1) % 3] - v[k], v[(k + 2) % 3] - v[k]
+            if np.linalg.norm(e1) > np.linalg.norm(e2):
+                e1, e2 = e2, e1
             l1 = float(np.linalg.norm(e1))
             nv = int(min(max_div, max(1, math.ceil(np.linalg.norm(e2) / spacing))))
             t = (np.arange(nv) + 0.5) / nv  # row positions along e2
@@ -292,9 +297,12 @@ def sample_faces(P: np.ndarray, I: np.ndarray, face_ranges: dict[int, tuple[int,
             pts.append(v0 + u[:, None] * e1 + t[row][:, None] * e2)
             areas.append(w * (a2 / 2 / w.sum()))
             nrm.append(np.tile(cr / a2, (len(u), 1)))
+            tid.append(np.full(len(u), start + j, dtype=np.int64))
     if not pts:
-        return np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))
-    return np.concatenate(pts), np.concatenate(areas), np.concatenate(nrm)
+        out = (np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3)))
+        return out + (np.zeros(0, np.int64),) if tri_ids else out
+    out = (np.concatenate(pts), np.concatenate(areas), np.concatenate(nrm))
+    return out + (np.concatenate(tid),) if tri_ids else out
 
 
 def face_perimeter(P: np.ndarray, I: np.ndarray, face_ranges: dict, ids) -> float:

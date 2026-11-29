@@ -163,6 +163,141 @@ def _block_mean(a: np.ndarray, k: int) -> np.ndarray:
     return a.reshape(s[0] // k, k, s[1] // k, k, s[2] // k, k).mean(axis=(1, 3, 5))
 
 
+def _closest_on_triangles(Q: np.ndarray, A: np.ndarray, B: np.ndarray, C: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Closest point on triangle ABC to Q, row by row (Ericson, *Real-Time Collision Detection*
+    5.1.5), and where it lies: 0–2 at corner A, B, C; 3–5 on edge AB, BC, CA; 6 inside."""
+    ab, ac = B - A, C - A
+    ap, bp, cp = Q - A, Q - B, Q - C
+    d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
+    d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
+    d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+
+    def div(n, d):
+        return n / np.where(d == 0, 1.0, d)
+
+    conds = [(d1 <= 0) & (d2 <= 0), (d3 >= 0) & (d4 <= d3), (vc <= 0) & (d1 >= 0) & (d3 <= 0),
+             (d6 >= 0) & (d5 <= d6), (vb <= 0) & (d2 >= 0) & (d6 <= 0),
+             (va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0)]
+    where = np.select(conds, [0, 1, 3, 2, 5, 4], default=6)  # Ericson's order: first test that holds wins
+    s = va + vb + vc
+    t = np.select(conds[2:3] + conds[4:6], [div(d1, d1 - d3), div(d2, d2 - d6), div(d4 - d3, (d4 - d3) + (d5 - d6))], 0.0)
+    X = np.select([where[:, None] == k for k in (0, 1, 2, 3, 5, 4)],
+                  [A, B, C, A + t[:, None] * ab, A + t[:, None] * ac, B + t[:, None] * (C - B)],
+                  A + div(vb, s)[:, None] * ab + div(vc, s)[:, None] * ac)
+    return X, where
+
+
+class PartSurface:
+    """Signed distance to the original part's tessellated surface (> 0 outside), exact within
+    `reach` of the surface; points further away get ±inf (the caller decides their side).
+
+    The sign comes from the angle-weighted pseudo-normal of the nearest feature — the face, edge
+    or corner the closest point lies on — which is correct everywhere on a closed, oriented
+    mesh (Bærentzen & Aanæs 2005). The plane of the nearest surface sample alone is not: just
+    past a sharp edge it can be the other face's plane, whose side the point is on (that let
+    a 0.05 mm sheet of the design stand 0.8 mm out below a bracket's base, along its edge).
+    Each B-rep face is tessellated on its own, so coincident vertices are welded first. The
+    nearest triangle is searched among every triangle whose box, grown by `reach`, holds the
+    point (a grid of cells a third of `reach` wide), so none within reach is ever missed."""
+
+    def __init__(self, boundary: dict, reach: float, cells_per_reach: int = 3):
+        P, I = boundary["tess"]
+        self.P = np.asarray(P, np.float64)
+        self.I = np.asarray(I, np.int64)
+        self.reach = float(reach)
+        size = float(np.ptp(self.P, axis=0).max()) or 1.0
+        _, weld = np.unique(np.round(self.P / (1e-9 * size)).astype(np.int64), axis=0, return_inverse=True)
+        W = weld.reshape(-1)[self.I]
+        A, B, C = (self.P[self.I[:, i]] for i in range(3))
+        n = np.cross(B - A, C - A)
+        ln = np.linalg.norm(n, axis=1)
+        self.N = n / np.where(ln > 0, ln, 1.0)[:, None]
+        # corner angles weight the corner normals
+        ang = np.zeros(self.I.shape)
+        for i, (u, v) in enumerate(((B - A, C - A), (C - B, A - B), (A - C, B - C))):
+            cos = (u * v).sum(1) / np.maximum(np.linalg.norm(u, axis=1) * np.linalg.norm(v, axis=1), 1e-300)
+            ang[:, i] = np.arccos(np.clip(cos, -1.0, 1.0))
+        self.VN = np.zeros((int(weld.max()) + 1 if weld.size else 0, 3))
+        for i in range(3):
+            np.add.at(self.VN, W[:, i], ang[:, i, None] * self.N)
+        # edge k of a triangle runs from its corner k to corner k + 1 (AB, BC, CA)
+        e = np.sort(np.stack([W, np.roll(W, -1, axis=1)], axis=-1), axis=-1).reshape(-1, 2)
+        _, eid = np.unique(e[:, 0] * (len(self.VN) + 1) + e[:, 1], return_inverse=True)
+        self.edge = eid.reshape(-1, 3)
+        self.EN = np.zeros((int(self.edge.max()) + 1 if self.edge.size else 0, 3))
+        np.add.at(self.EN, self.edge.reshape(-1), np.repeat(self.N, 3, axis=0))
+        self.W = W
+        self.bmin, self.bmax = np.minimum(np.minimum(A, B), C), np.maximum(np.maximum(A, B), C)
+        # any point of the surface bounds the distance from above: the nearest sample
+        from scipy.spatial import cKDTree
+        self.tree = cKDTree(np.concatenate([np.asarray(boundary.get("points", np.zeros((0, 3))), float), self.P]))
+        # every triangle in every grid cell its box (grown by `reach`) touches; cells smaller
+        # than `reach` list fewer triangles that are out of reach
+        g = self.cell = self.reach / cells_per_reach
+        r = self.reach
+        self.lo = self.P.min(axis=0) - r - 2 * g
+        tmin = np.floor((self.bmin - r - self.lo) / g).astype(np.int64)
+        tmax = np.floor((self.bmax + r - self.lo) / g).astype(np.int64)
+        self.dims = tmax.max(axis=0) + 2
+        ext = tmax - tmin + 1
+        cnt = ext.prod(axis=1)
+        tri = np.repeat(np.arange(len(self.I)), cnt)
+        local = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+        ez, ey = ext[tri, 2], ext[tri, 1]
+        cell = tmin[tri] + np.stack([local // (ez * ey), (local // ez) % ey, local % ez], axis=1)
+        key = (cell[:, 0] * self.dims[1] + cell[:, 1]) * self.dims[2] + cell[:, 2]
+        order = np.argsort(key, kind="stable")
+        self.cell_tri = tri[order]
+        self.keys, self.start, self.count = np.unique(key[order], return_index=True, return_counts=True)
+
+    def signed(self, Q: np.ndarray) -> np.ndarray:
+        """Signed distance of each point to the surface (±inf beyond `reach`)."""
+        return self.closest(Q)[0]
+
+    def closest(self, Q: np.ndarray, chunk: int = 8_000) -> tuple[np.ndarray, np.ndarray]:
+        """(signed distance, closest point on the surface) of each point; ±inf and NaN beyond
+        `reach`, with the sign left at +."""
+        Q = np.asarray(Q, np.float64)
+        out = np.full(len(Q), np.inf)
+        foot = np.full((len(Q), 3), np.nan)
+        cell = np.floor((Q - self.lo) / self.cell).astype(np.int64)
+        inside = ((cell >= 0) & (cell < self.dims)).all(axis=1)
+        key = (cell[:, 0] * self.dims[1] + cell[:, 1]) * self.dims[2] + cell[:, 2]
+        pos = np.clip(np.searchsorted(self.keys, key), 0, max(len(self.keys) - 1, 0))
+        hit = inside & (self.keys[pos] == key) if len(self.keys) else np.zeros(len(Q), bool)
+        idx = np.flatnonzero(hit)
+        for s in range(0, len(idx), chunk):
+            pts = idx[s:s + chunk]
+            n = self.count[pos[pts]]
+            rep = np.repeat(np.arange(len(pts)), n)
+            local = np.arange(int(n.sum())) - np.repeat(np.cumsum(n) - n, n)
+            tt = self.cell_tri[self.start[pos[pts]][rep] + local]
+            # only triangles whose box is no further than the nearest surface sample can be nearest
+            r0 = self.tree.query(Q[pts])[0]
+            qq = Q[pts][rep]
+            box = np.maximum(np.maximum(self.bmin[tt] - qq, qq - self.bmax[tt]), 0.0)
+            keep = (box ** 2).sum(1) <= (r0[rep] * (1 + 1e-9) + 1e-12) ** 2
+            rep, tt, qq = rep[keep], tt[keep], qq[keep]
+            n = np.bincount(rep, minlength=len(pts))
+            X, where = _closest_on_triangles(qq, *(self.P[self.I[tt, i]] for i in range(3)))
+            d2 = ((qq - X) ** 2).sum(1)
+            order = np.lexsort((d2, rep))
+            got = n > 0
+            pts, n = pts[got], n[got]
+            best = order[np.cumsum(n) - n]  # the nearest triangle of each point
+            tb, wb, xb = tt[best], where[best], X[best]
+            pn = np.where((wb == 6)[:, None], self.N[tb],
+                          np.where((wb < 3)[:, None], self.VN[self.W[tb, np.minimum(wb, 2)]],
+                                   self.EN[self.edge[tb, np.clip(wb - 3, 0, 2)]]))
+            d = np.sqrt(d2[best])
+            sd = np.where(np.einsum("ij,ij->i", Q[pts] - xb, pn) < 0, -d, d)
+            far = d > self.reach  # in the cell, but not within reach: no exact answer
+            out[pts] = np.where(far, np.inf, sd)
+            foot[pts] = np.where(far[:, None], np.nan, xb)
+        return out, foot
+
+
 def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = None, boundary: dict | None = None,
                 upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400, coarsen: int = 1) -> dict:
     """Mesh the density field `rho` (nx, ny, nz). Returns {P, I, checks, report, …} with P in mm
@@ -246,22 +381,19 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     # ramp: (signed distance into the allowed side) / 2c near every exact surface, +inf where
     # nothing limits the field, −inf where no material may be at all
     ramp = None
-    tree = None
+    surf = None
     if kind == "part":
-        from scipy.spatial import cKDTree
-
         ins = fine(np.pad(np.asarray(boundary["inside"], bool), PAD))
         ramp = np.where(ins, np.inf, -np.inf)
         band = fine(ndimage.binary_dilation(np.pad(boundary["inside"], PAD), iterations=2)
                     & ~ndimage.binary_erosion(np.pad(boundary["inside"], PAD), iterations=2, border_value=1))
         idx = np.argwhere(band)
         pts = idx * c + f_origin
-        tree = cKDTree(boundary["points"])
-        dist, j = tree.query(pts, distance_upper_bound=3 * c)
-        ok = np.isfinite(dist)
-        sd = np.einsum("ij,ij->i", pts[ok] - boundary["points"][j[ok]], boundary["normals"][j[ok]])  # > 0 outside
+        surf = PartSurface(boundary, reach=3 * c)
+        sd = surf.signed(pts)  # > 0 outside; exact, also just past the part's sharp edges
+        ok = np.abs(sd) < 3 * c  # further away the ramp is saturated: the voxel mask's ±inf stands
         ii = idx[ok]
-        ramp[ii[:, 0], ii[:, 1], ii[:, 2]] = -sd / (2 * c)
+        ramp[ii[:, 0], ii[:, 1], ii[:, 2]] = -sd[ok] / (2 * c)
     elif kind == "box":
         lo_bx, hi_bx = np.asarray(boundary["min"], float), np.asarray(boundary["max"], float)
         axes = [np.arange(n) * c + f_origin[i] for i, n in enumerate(field.shape)]
@@ -339,16 +471,34 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         wall = np.abs(P - before).sum(axis=1) > 0
     exact = wall.copy()  # vertices that already lie on an exactly known surface: not smoothed
     if kind == "part":
-        dist, j = tree.query(P, distance_upper_bound=1.5 * c)
-        ok = np.isfinite(dist)
-        sd = np.einsum("ij,ij->i", P[ok] - boundary["points"][j[ok]], boundary["normals"][j[ok]])
-        exact[np.flatnonzero(ok)[np.abs(sd) < 0.3 * c]] = True
+        sd, foot = surf.closest(P)
+        exact |= np.abs(sd) < 0.3 * c
     elif kind == "box":
         exact |= ((np.abs(P - lo_bx) < 0.3 * c) | (np.abs(P - hi_bx) < 0.3 * c)).any(axis=1)
     S = taubin(P, I, smooth_iters)
     S[exact] = P[exact]
     P = S
     snapped = int(wall.sum())
+    outside = None
+    if kind == "part":
+        # Marching cubes interpolates linearly between samples, and where the design's own field
+        # (not the part's surface) decides the inner sample, a vertex on a shared face can land
+        # up to ~0.2 cell outside it: put such vertices on the face. Then measure.
+        moved = ~exact  # the smoothed vertices; the others haven't moved since they were measured
+        sd[moved], foot[moved] = surf.closest(P[moved])
+        far = ~np.isfinite(sd)  # more than 3 cells from the part's surface: its voxel says which side
+        if far.any():
+            v = np.floor((P[far] - origin) / h).astype(np.int64)
+            ins = np.asarray(boundary["inside"], bool)
+            inb = ((v >= 0) & (v < np.array(ins.shape))).all(axis=1)
+            vin = np.zeros(len(v), bool)
+            vin[inb] = ins[tuple(v[inb].T)]
+            sd[far] = np.where(vin, -np.inf, np.inf)
+        on = (sd > 0) & (sd < 0.5 * c)
+        P[on] = foot[on]
+        rep = np.minimum(sd, 3 * c)  # beyond 3 cells: reported as 3 cells (a lower bound)
+        outside = {"before_mm": float(max(rep.max(), 0.0)), "moved_onto_part": int(on.sum()),
+                   "after_mm": float(max(np.where(on, 0.0, rep).max(), 0.0))}
 
     topo = mesh_topology(I, len(P))
     vol = mesh_signed_volume(P, I)
@@ -375,6 +525,10 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         "hole_vertices": snapped,
         "exact_boundary": kind or "none",
         "boundary_vertices": int(exact.sum()) - snapped,
+        # how far the mesh reaches outside the original part (part domain only; 0 = nowhere)
+        "outside_part_mm": None if outside is None else outside["after_mm"],
+        "outside_part_before_mm": None if outside is None else outside["before_mm"],
+        "moved_onto_part": None if outside is None else outside["moved_onto_part"],
     }
     checks["ok"] = bool(checks["watertight"] and checks["oriented"] and checks["shells"] == 1
                         and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"])

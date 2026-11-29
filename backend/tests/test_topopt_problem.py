@@ -213,6 +213,12 @@ def test_surface_samples_cover_the_face_area():
     a[flip], b[flip] = 1 - a[flip], 1 - b[flip]
     inside = sliver[0] + a[:, None] * (sliver[1] - sliver[0]) + b[:, None] * (sliver[2] - sliver[0])
     assert cKDTree(sp).query(inside)[0].max() < 0.25  # no point of the triangle is far from a sample
+    # whatever order the mesher lists the corners in (one order left the tip half of the strip
+    # empty: 9 mm from the nearest sample, so the generated design's limit missed that triangle)
+    for order in ([0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [2, 1, 0], [1, 0, 2]):
+        sp, sa, _ = sample_faces(sliver[order], np.array([[0, 1, 2]]), {0: (0, 1)}, [0], 0.25)
+        assert sa.sum() == pytest.approx(0.5 * 0.13 * 18) and 70 <= len(sp) <= 80, (order, len(sp))
+        assert cKDTree(sp).query(inside)[0].max() < 0.25, order
 
 
 def test_only_open_ended_bores_count_as_holes():

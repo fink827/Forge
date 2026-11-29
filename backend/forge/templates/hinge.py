@@ -58,6 +58,10 @@ class HingeTemplate(Template):
     )
 
     def parse_text(self, ctx: ParseContext) -> str:
+        m = ctx.find(r"(\d+(?:\.\d+)?)\s*mm\s+wide\s+lea(?:f|ves)\b|(?:leaves|leaf)\s+(\d+(?:\.\d+)?)\s*mm\s+wide")
+        if m:  # "30mm wide leaves" (generic matching reads "30mm leaves" already)
+            ctx.set("leaf_width", float(m.group(1) or m.group(2)))
+            ctx.consume(m)
         m = ctx.find(r"(\d+)[\s-]+knuckles?")
         if m:
             ctx.set("knuckles", int(m.group(1)))

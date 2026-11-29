@@ -414,7 +414,7 @@ class CustomPartTemplate(Template):
         Param("width", "Width", "float", 50.0, 1, 1000, "mm", "Base", "Box width (Y)",
               aliases=("width", "wide")),
         Param("height", "Height", "float", 20.0, 0.5, 1000, "mm", "Base", "Height (Z)",
-              aliases=("height", "tall", "thick", "thickness")),
+              aliases=("height", "tall", "thick", "thickness", "high")),
         Param("diameter", "Diameter", "float", 40.0, 1, 1000, "mm", "Base",
               "Outer diameter for cylinder/tube",
               aliases=("diameter", "od", "outer diameter", "outside diameter", "across", "outer", "outside")),

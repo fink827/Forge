@@ -689,6 +689,11 @@ class RuleInterpreter:
             best = "mounting_plate"
         if not best and re.search(r"\bm\d+(?:\.\d+)?\b[^.,]{0,25}\bscrews?\b|\bscrews?\b[^.,]{0,10}\bm\d", t):
             best = "threaded_fastener"
+        if re.search(r"\b(?:two|2|pair of)\s+(?:[\w-]+\s+){0,2}pulleys\b", t):
+            best = "belt_drive"  # "two GT2 pulleys 16 and 32 teeth"
+        if best in (None, "enclosure", "mounting_plate") and re.search(r"\b(?:housing|holder|seat|block|flange)\b", t) \
+                and re.search(r"(?<![\d.])(?:625|626|688|608|600[0-2]|620[0-4])(?![\d.])", t):
+            best = "bearing_housing"  # "square flange housing for a 6200": a bearing size names the part
         if re.search(r"\bpair of (?:[\w-]+\s+){0,2}gears\b", t):
             best = "gear_pair"  # "a pair of helical gears"
         if best in (None, "bracket", "mounting_plate") and re.search(r"\bnema\s*-?\s*17\b", t) \
@@ -713,6 +718,7 @@ class RuleInterpreter:
     def _simulate(t: str, current: dict | None) -> "Interpretation | None":
         """'Will it hold 5 kg?', 'run a stress test with 200 N', 'is it strong enough for 20 lb?'"""
         opt = re.search(r"\b(as (?:light|thin|small) as possible|lightest|thinnest|minimi[sz]e (?:the )?(?:mass|weight|material)|"
+                        r"(?:minimum|smallest|least) (?:thickness|wall|size|material)|"
                         r"optimi[sz]e|size (?:it|the \w+)\s+(?:for|to)|save (?:material|weight))", t)
         if not opt and not re.search(r"\b(simulat\w*|fea\b|finite[\s-]element|stress (?:test|analysis|check)|load test|"
                          r"(?:will|can|could|does|would) (?:it|this|the \w+) (?:hold|take|support|carry|handle|survive)|"
@@ -932,7 +938,8 @@ class RuleInterpreter:
                 post.append("wheel_lightening")
             if re.search(r"flush web|support[\s-]?free|without supports|no supports", t):
                 setp("web_position", "flush")
-            if re.search(r"\btpu (tire|tyre)|(separate|printed|flexible) (tpu )?(tire|tyre)|(tire|tyre) (part|component)", t):
+            if re.search(r"\btpu (tire|tyre)|(separate|printed|flexible) (tpu )?(tire|tyre)|(tire|tyre) (part|component)"
+                         r"|\bwith\s+an?\s+(?:rubber\s+)?(?:tire|tyre)\b(?!\s+groove)", t):
                 setp("include_tire", True)
                 setp("tire_groove", True)
 
@@ -1239,7 +1246,7 @@ class RuleInterpreter:
             if re.search(r"(no|remove|without)\s+vent", t):
                 setp("vent_slots", 0)
             elif re.search(r"vent|ventilation|airflow|cooling", t):
-                n = _count(t, r"(?:vent(?:ilation)?\s+)?slots")
+                n = _count(t, r"(?:vent(?:ilation)?\s+)?(?:slots|vents)")
                 setp("vent_slots", n or 8, None if n else "Used 8 vent slots.")
             m = re.search(rf"(?:cable|usb|wire)\s*(?:hole|port|opening|grommet)?\s*(?:of)?\s*{NUM}?{UNIT}", t)
             if not (m and m.group(1)):
@@ -1486,6 +1493,14 @@ class RuleInterpreter:
         if tid == "custom" and cur_shape(updates, base) in ("cylinder", "tube") \
                 and "length" in updates and "height" not in updates:
             setp("height", updates.pop("length"))
+        if tid == "custom" and cur_shape(updates, base) == "tube" and "inner_diameter" not in updates:
+            m = re.search(rf"{NUM}{UNIT}\s*walls?\b|\bwalls?\s*(?:thickness\s*)?(?:of)?\s*{NUM}{UNIT}", t)
+            if m:  # "32 mm OD, 2 mm wall"
+                g = [x for x in m.groups() if x]
+                w = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
+                od = updates.get("diameter", base["diameter"])
+                setp("inner_diameter", round(od - 2 * w, 3), f"Inner diameter {od:g} − 2 × {w:g} = {od - 2 * w:g} mm.")
+                t = t.replace(m.group(0), " ")
 
         def cur(name: str) -> Any:
             return updates.get(name, base.get(name))

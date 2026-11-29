@@ -61,6 +61,9 @@ class StandoffTemplate(Template):
             ctx.set("size", ctx.fastener)
             if ctx.action == "create":
                 ctx.set("across", HEX_AF[ctx.fastener])
+            elif ctx.current and float(ctx.current["params"].get("across", 0)) < HEX_AF[ctx.fastener]:
+                ctx.set("across", HEX_AF[ctx.fastener],
+                        f"Body made {HEX_AF[ctx.fastener]:g} mm across to fit {ctx.fastener.upper()} (its standard hex).")
         m = ctx.find(r"\bmale[\s-]*(?:to[\s-]*)?female\b|\bm[\s/-]*f\b")
         if m:
             ctx.set("kind", "male_female")

@@ -161,7 +161,7 @@ export const api = {
     if (!result) throw new ApiError("The generative stream ended without a result.");
     return result;
   },
-  generativeExportUrl: (job: string, fmt: "stl" | "3mf") => `/api/generative/${job}/export.${fmt}`,
+  generativeExportUrl: (job: string, fmt: "stl" | "3mf" | "step") => `/api/generative/${job}/export.${fmt}`,
   projects: () => req<ProjectSummary[]>("/projects"),
   project: (id: string) => req<Project>(`/projects/${id}`),
   createProject: (body: { name?: string; template?: string; spec?: Spec }) =>

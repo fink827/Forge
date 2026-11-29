@@ -327,7 +327,8 @@ export default function GenerativePanel() {
           <h4 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">3 · Result</h4>
           <div className="mb-1.5 flex gap-1.5 rounded-md bg-sky-500/10 px-2 py-1.5 text-[11px] leading-snug text-sky-100 ring-1 ring-sky-500/20" data-testid="gen-notice">
             <Hexagon size={12} className="mt-0.5 shrink-0" />
-            <span>Generated mesh, not B-rep: STL and 3MF only, no STEP, no parameters. Faces shared with the original part
+            <span>Generated mesh, not B-rep, no parameters: STL and 3MF carry the mesh, STEP is a faceted solid made from it
+              (planar faces, not smooth NURBS). Faces shared with the original part
               {r.checks.exact_holes > 0 ? ` and its ${r.checks.exact_holes} round bore${r.checks.exact_holes === 1 ? "" : "s"}` : ""} are exact;
               new surfaces follow the {r.problem.voxel_mm.toFixed(2)} mm voxels to about half a voxel.</span>
           </div>
@@ -402,10 +403,12 @@ export default function GenerativePanel() {
           </div>
 
           <div className="mt-2.5 flex gap-1.5">
-            {(["stl", "3mf"] as const).map((f) => (
+            {(["stl", "3mf", "step"] as const).map((f) => (
               <button key={f} disabled={!!gen.exporting} onClick={() => downloadGenerative(f)} data-testid={`gen-download-${f}`}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-white/[0.06] px-2.5 py-1.5 text-[11.5px] font-medium text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-40">
-                {gen.exporting === f ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}Download {f.toUpperCase()}
+                title={f === "step" ? "A faceted solid for CAD: planar faces approximating the generated surface, not smooth NURBS. Takes about 10–30 s to build and check."
+                  : "The generated triangle mesh, for slicers and printing"}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-white/[0.06] px-2 py-1.5 text-[11.5px] font-medium text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.1] disabled:opacity-40">
+                {gen.exporting === f ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}{f.toUpperCase()}
               </button>
             ))}
           </div>

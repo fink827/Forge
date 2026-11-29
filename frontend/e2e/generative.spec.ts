@@ -42,7 +42,7 @@ test("generative design: optimise a bracket live, verified result, STL download"
   await expect(page.getByTestId("gen-verified")).toContainText("Checked by a different solver");
   await expect(page.getByTestId("gen-verified")).toContainText("10-node quadratic tetrahedron");
   await expect(page.getByTestId("gen-notice")).toContainText("Generated mesh, not B-rep");
-  await expect(page.getByTestId("gen-notice")).toContainText("no STEP");
+  await expect(page.getByTestId("gen-notice")).toContainText("STEP is a faceted solid");
   await expect(page.getByTestId("gen-checks")).toContainText(/watertight · 1 shell · [\d,]+ triangles/);
 
   // the viewport shows the generated shape (orange), and the original on request

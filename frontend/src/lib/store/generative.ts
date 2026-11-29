@@ -61,7 +61,7 @@ export interface GenSlice {
   setGen: (p: Partial<GenState>) => void;
   runGenerative: () => Promise<void>;
   cancelGenerative: () => void;
-  downloadGenerative: (fmt: "stl" | "3mf") => Promise<void>;
+  downloadGenerative: (fmt: "stl" | "3mf" | "step") => Promise<void>;
 }
 
 let abort: AbortController | null = null;
@@ -122,7 +122,9 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
         try { b = await res.json(); } catch { /* not json */ }
         throw new Error(b.error || b.detail || `Export failed (${res.status})`);
       }
-      let rep: { triangles?: number; watertight?: boolean; ok?: boolean } = {};
+      let rep: { triangles?: number; watertight?: boolean; ok?: boolean; faces?: number; flat_faces?: number;
+        reimported_solids?: number; all_valid?: boolean; closed?: boolean; volume_error_pct?: number;
+        deviation_max_mm?: number; deviation_back_max_mm?: number; deviation_mean_mm?: number } = {};
       try { rep = JSON.parse(res.headers.get("X-Forge-Verification") || "{}"); } catch { /* header missing */ }
       const blob = await res.blob();
       const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `generative.${fmt}`;
@@ -130,9 +132,18 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
       const a = document.createElement("a");
       a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      upd({ exporting: null, exportNote: { ok: !!rep.ok, text:
-        `${name} · ${(blob.size / 1e6).toFixed(2)} MB · re-read after writing: ${rep.triangles?.toLocaleString() ?? "?"} triangles, ` +
-        `${rep.watertight ? "watertight" : "NOT watertight"}. Triangle mesh, not B-rep.` } });
+      const size = `${name} · ${(blob.size / 1e6).toFixed(2)} MB · re-read after writing: `;
+      // STEP: a faceted solid made from the mesh; the server measured how far it is from the mesh
+      const far = Math.max(rep.deviation_max_mm ?? NaN, rep.deviation_back_max_mm ?? NaN);
+      const text = fmt === "step"
+        ? size + `${rep.reimported_solids ?? "?"} solid, ${rep.all_valid && rep.closed ? "valid and closed" : "NOT valid"}, ` +
+          `${rep.faces?.toLocaleString() ?? "?"} planar faces (${rep.flat_faces ?? 0} of them whole flat faces), volume ` +
+          `${rep.volume_error_pct?.toFixed(2) ?? "?"} % from the mesh, at most ${Number.isFinite(far) ? far.toFixed(2) : "?"} mm ` +
+          `from it (mean ${rep.deviation_mean_mm?.toFixed(3) ?? "?"} mm). Faceted solid: planar faces approximating the ` +
+          `generated surface, not smooth NURBS.`
+        : size + `${rep.triangles?.toLocaleString() ?? "?"} triangles, ` +
+          `${rep.watertight ? "watertight" : "NOT watertight"}. Triangle mesh, not B-rep.`;
+      upd({ exporting: null, exportNote: { ok: !!rep.ok, text } });
     } catch (e) {
       upd({ exporting: null, exportNote: { ok: false, text: errOf(e).message } });
     }

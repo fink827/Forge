@@ -138,7 +138,7 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
       const text = fmt === "step"
         ? size + `${rep.reimported_solids ?? "?"} solid, ${rep.all_valid && rep.closed ? "valid and closed" : "NOT valid"}, ` +
           `${rep.faces?.toLocaleString() ?? "?"} planar faces (${rep.flat_faces ?? 0} of them whole flat faces), volume ` +
-          `${rep.volume_error_pct?.toFixed(2) ?? "?"} % from the mesh, at most ${Number.isFinite(far) ? far.toFixed(2) : "?"} mm ` +
+          `${rep.volume_error_pct?.toFixed(2) ?? "?"} % from the mesh, at most ${Number.isFinite(far) ? far.toFixed(3) : "?"} mm ` +
           `from it (mean ${rep.deviation_mean_mm?.toFixed(3) ?? "?"} mm). Faceted solid: planar faces approximating the ` +
           `generated surface, not smooth NURBS.`
         : size + `${rep.triangles?.toLocaleString() ?? "?"} triangles, ` +

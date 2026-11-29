@@ -36,6 +36,9 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
                                           cancel=cancel.is_set if cancel is not None else None)
             except Cancelled:
                 return "design_error", (["cancelled"], "The generative run was cancelled.")
+        if kind == "generative_step":
+            from .topopt import to_step
+            return "ok", to_step.mesh_to_step(*args)
         if kind == "build":
             return "ok", engine.build_design(*args)
         if kind == "export":

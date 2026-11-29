@@ -285,7 +285,8 @@ def test_a_result_that_fails_a_check_is_not_delivered(sphere):
     # a volume that isn't this mesh's
     data, rep = ts.mesh_to_step(P, I, "Ball", expected_volume_mm3=2 * mesh_signed_volume(P, I), target_triangles=1000)
     assert not rep["ok"] and rep["failed"] == ["result_volume"] and rep["volume_error_pct"] > 49
-    # a distance limit the simplification can't meet: it tries with twice the triangles, twice, then refuses
+    # a distance limit the simplification can't meet anywhere (not a local slip, so no place to
+    # protect): it tries with twice the triangles, twice, then refuses
     data, rep = ts.mesh_to_step(P, I, "Ball", target_triangles=500, max_deviation_mm=0.02)
     assert not rep["ok"] and rep["failed"] == ["deviation"] and data == b"" and rep["bytes"] == 0
     assert [a["target_triangles"] for a in rep["attempts"]] == [500, 1000, 2000]
@@ -294,6 +295,48 @@ def test_a_result_that_fails_a_check_is_not_delivered(sphere):
     # the same limit is met from 4000 triangles on, at the first attempt after one doubling
     data, rep = ts.mesh_to_step(P, I, "Ball", target_triangles=2000, max_deviation_mm=0.02)
     assert rep["ok"] and [a["target_triangles"] for a in rep["attempts"]] == [2000, 4000] and rep["triangles"] == 4000
+
+
+def test_kept_vertices_survive_the_simplification_untouched(sphere):
+    P, I = sphere
+    keep = P[:, 0] > 9.0  # a cap of the sphere
+    assert 200 < keep.sum() < 2000
+    P1, I1, info = ts.decimate(P, I, 1000, keep=keep)
+    after = {tuple(p) for p in P1.tolist()}
+    assert all(tuple(p) in after for p in P[keep].tolist())  # every one still there, bit for bit
+    assert (P1[:, 0] > 9.0).sum() == keep.sum()  # and the cap got no new vertices
+    topo = mesh_topology(I1, len(P1))
+    assert topo["watertight"] and topo["oriented"] and topo["shells"] == 1
+
+
+def test_a_thin_fin_lost_by_the_simplification_is_put_back_instead_of_doubling_the_file():
+    """Quadrics can't see a thin fin: folding it flat along its own faces costs almost nothing.
+    (Found on a real result: a 0.05 mm fin standing 0.8 mm out of the bracket's base.) The
+    distance check sees it, and the second try keeps the same size and leaves that place alone."""
+    P, I = box_mesh(30, 20, 10, n=20)
+    mid = (P[:, 0] > 7) & (P[:, 0] < 23)
+    edge = mid & (np.abs(P[:, 1] - 20) < 1e-9) & (np.abs(P[:, 2]) < 1e-9)  # the bottom edge at y = 20 …
+    row = mid & (np.abs(P[:, 1] - 19) < 1e-9) & (np.abs(P[:, 2]) < 1e-9)   # … and the row beside it
+    P[edge, 2] = -2.0   # the edge goes 2 mm down, still in the side's plane,
+    P[row, 1] = 19.95   # and the fin it makes is 0.05 mm thick at its root
+    assert edge.sum() == row.sum() == 11
+    volume = mesh_signed_volume(P, I)
+    assert 6000.5 < volume < 6002
+    data, rep = ts.mesh_to_step(P, I, "Fin", target_triangles=12)
+    first, second = rep["attempts"]
+    assert first["vertices_kept"] == 0 and first["deviation_max_mm"] > rep["deviation_limit_mm"]  # the fin was gone
+    assert first["deviation_max_mm"] > 1.0
+    assert second["target_triangles"] == first["target_triangles"] == 12 and 0 < second["vertices_kept"] < 0.05 * len(P)
+    assert second["deviation_max_mm"] <= 1e-9
+    assert rep["ok"] and rep["triangles"] < 300 and rep["reimported_solids"] == 1 and rep["all_valid"]
+    assert rep["reimported_volume_mm3"] == pytest.approx(volume, rel=1e-9)  # with the fin
+    back = ts.read_step(data)
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(back, box, False, False)
+    assert box.CornerMin().Z() == pytest.approx(-2.0, abs=1e-6)
 
 
 def test_a_full_size_generated_bracket_converts_in_a_worker_process():

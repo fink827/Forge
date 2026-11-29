@@ -38,7 +38,8 @@ from .reconstruct import mesh_topology
 
 KIND = "faceted solid (planar faces approximating the generated surface, not smooth NURBS)"
 TARGET_TRIANGLES = 6_000
-MAX_ATTEMPTS = 3  # the target doubles when a check fails: 6k → 12k → 24k triangles, then refuse
+MAX_ATTEMPTS = 3  # tries before the export is refused (see `mesh_to_step`): at most 24k triangles
+LOCAL_SHARE = 0.05  # "off in a few small places": at most this share of the vertices
 # The re-imported solid and the simplified mesh are the same polyhedron, and both volumes are exact
 # (divergence theorem over planar faces), so they differ only by floating-point round-off and the
 # digits STEP writes: measured, parts in 1e11 to 1e14. 1e-5 leaves a wide margin and still
@@ -312,15 +313,17 @@ def _independent(n: int, hu: np.ndarray, hv: np.ndarray, u: np.ndarray, v: np.nd
 
 
 def decimate(P: np.ndarray, I: np.ndarray, target_triangles: int = TARGET_TRIANGLES,
-             flat: tuple[np.ndarray, np.ndarray] | None = None, max_rounds: int = 2000) -> tuple[np.ndarray, np.ndarray, dict]:
+             flat: tuple[np.ndarray, np.ndarray] | None = None, keep: np.ndarray | None = None,
+             max_rounds: int = 2000) -> tuple[np.ndarray, np.ndarray, dict]:
     """Simplify a closed, consistently oriented triangle mesh to about `target_triangles` by
     quadric-error edge collapse. The result is again closed, oriented and one shell per input
     shell (the link condition is checked for every collapse).
 
     `flat` — (label, planes) from `find_planes`, found here if not given — are the mesh's flat
     faces: their vertices are first put exactly on their planes and never leave them, so flat
-    faces stay flat, straight edges straight and corners where they are. Returns (P, I, info);
-    `info["label"]` is the plane of each output triangle (−1: none), `info["planes"]` the planes."""
+    faces stay flat, straight edges straight and corners where they are. `keep` marks vertices
+    that must stay as they are (no edge at them collapses). Returns (P, I, info); `info["label"]`
+    is the plane of each output triangle (−1: none), `info["planes"]` the planes."""
     from scipy import sparse
 
     P = np.asarray(P, dtype=np.float64)
@@ -340,6 +343,7 @@ def decimate(P: np.ndarray, I: np.ndarray, target_triangles: int = TARGET_TRIANG
     X, VP, moved = _settle(P - centre, F, _vertex_planes(F, np.asarray(label), n), planes, exact, FLAT_REL * size)
     QA, Qb, Qc, mean_area = _vertex_quadrics(X, F)
     target = max(int(target_triangles), 4)
+    pinned = np.zeros(n, bool) if keep is None else np.asarray(keep, dtype=bool)
     rounds, collapses, stalled = 0, 0, False
     rng = np.random.default_rng(20261128)  # fixed seed: the same mesh always gives the same result
     prev_key = prev_p = prev_cost = None
@@ -366,7 +370,7 @@ def decimate(P: np.ndarray, I: np.ndarray, target_triangles: int = TARGET_TRIANG
         prev_key, prev_p, prev_cost = ekey, p, cost
         length2 = np.einsum("ij,ij->i", X[eu] - X[ev], X[eu] - X[ev])
         key = cost + 1e-8 * mean_area * length2  # among equal costs (flat faces) the short edge first
-        free = np.isfinite(cost)
+        free = np.isfinite(cost) & ~(pinned[eu] | pinned[ev])
         if len(blocked):
             free &= ~np.isin(ekey, blocked)
         nfree = int(free.sum())
@@ -525,17 +529,22 @@ def surface_distance(Q: np.ndarray, P: np.ndarray, I: np.ndarray, spacing: float
     return out
 
 
-def deviation(P0: np.ndarray, I0: np.ndarray, P1: np.ndarray, I1: np.ndarray) -> dict:
+def deviation(P0: np.ndarray, I0: np.ndarray, P1: np.ndarray, I1: np.ndarray, details: bool = False) -> dict:
     """How far the simplified surface (P1, I1) is from the original (P0, I0), both ways: every
     original vertex to the simplified surface, and sample points of the simplified surface (its
-    vertices and a grid over its triangles) back to the original surface."""
+    vertices and a grid over its triangles) back to the original surface. With `details` the
+    distances themselves come along (`fwd` per original vertex; `back` at `back_at`)."""
     fwd = surface_distance(P0, P1, I1)
     A, B = P0[I0[:, 0]], P0[I0[:, 1]]
     S, _, _ = _samples(P1, I1, 2.0 * float(np.median(np.linalg.norm(A - B, axis=1))), max_split=24)
-    back = surface_distance(np.concatenate([P1, S]), P0, I0)
-    return {"max_mm": float(fwd.max()), "mean_mm": float(fwd.mean()), "p99_mm": float(np.quantile(fwd, 0.99)),
-            "points": int(len(fwd)),
-            "back_max_mm": float(back.max()), "back_mean_mm": float(back.mean()), "back_points": int(len(back))}
+    at = np.concatenate([P1, S])
+    back = surface_distance(at, P0, I0)
+    out = {"max_mm": float(fwd.max()), "mean_mm": float(fwd.mean()), "p99_mm": float(np.quantile(fwd, 0.99)),
+           "points": int(len(fwd)),
+           "back_max_mm": float(back.max()), "back_mean_mm": float(back.mean()), "back_points": int(len(back))}
+    if details:
+        out.update(fwd=fwd, back=back, back_at=at)
+    return out
 
 
 def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
@@ -843,14 +852,31 @@ def read_step(data: bytes):
 
 
 # ----------------------------------------------------------------------------- the export
+def _off_places(P: np.ndarray, I: np.ndarray, fwd: np.ndarray, back: np.ndarray, back_at: np.ndarray,
+                tol: float) -> np.ndarray:
+    """The original vertices where a simplification strayed further than `tol` (either way), with
+    two rings of neighbours around them."""
+    from scipy.spatial import cKDTree
+
+    off = fwd > tol
+    if (back > tol).any():
+        off[cKDTree(P).query(back_at[back > tol])[1]] = True
+    for _ in range(2):
+        off[I[off[I].any(axis=1)].ravel()] = True
+    return off
+
+
 def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volume_mm3: float | None = None,
                  target_triangles: int = TARGET_TRIANGLES, max_deviation_mm: float | None = None) -> tuple[bytes, dict]:
     """Triangle mesh → (STEP bytes, verification report). `report["ok"]` is False when a check
     failed; the caller must then refuse to deliver, and the bytes may be empty.
 
     `max_deviation_mm`: how far the faceted surface may be from the mesh, either way (default:
-    `DEVIATION_EDGES` × the mesh's median edge length). If a simplification is further off, or
-    cuts through itself, it is redone with twice the triangles, `MAX_ATTEMPTS` times at most."""
+    `DEVIATION_EDGES` × the mesh's median edge length). A simplification that is further off, or
+    cuts through itself, is redone, `MAX_ATTEMPTS` tries in all: if it is only off in a few small
+    places (a thin fin or a spike that quadrics can't see: collapsing it along its own faces
+    costs nothing), once with the same number of triangles and those places left untouched;
+    otherwise with twice the triangles."""
     t0 = time.perf_counter()
     P = np.asarray(P, dtype=np.float64)
     I = np.asarray(I, dtype=np.int64)
@@ -866,14 +892,17 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
     t = time.perf_counter()
     found = find_planes(P, I)
     secs["flat_faces"] = time.perf_counter() - t
+    keep = np.zeros(len(P), bool)  # vertices left untouched: where an earlier try lost a small feature
+    spared = False
     for _ in range(MAX_ATTEMPTS):
         full = target >= len(I)
+        fwd = back = back_at = None
         if full:  # nothing to simplify: only put the flat faces' vertices exactly on their planes
             size = float((P.max(axis=0) - P.min(axis=0)).max())
             P1, VP, moved = _settle(P, I, _vertex_planes(I, found[0], len(P)), found[1], 1e-9 * size, FLAT_REL * size)
             I1, label = I, _labels(P1, I, VP, found[1])
         else:
-            P1, I1, dec = decimate(P, I, target, flat=found)
+            P1, I1, dec = decimate(P, I, target, flat=found, keep=keep if keep.any() else None)
             secs["simplify"] += dec["seconds"]
             label, moved = dec["label"], dec["flattening_moved_max_mm"]
         t = time.perf_counter()
@@ -881,17 +910,24 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
             dev = {"max_mm": 0.0, "mean_mm": 0.0, "p99_mm": 0.0, "points": int(len(P)),
                    "back_max_mm": 0.0, "back_mean_mm": 0.0, "back_points": 0}
         else:
-            dev = deviation(P, I, P1, I1)
+            dev = deviation(P, I, P1, I1, details=True)
+            fwd, back, back_at = dev.pop("fwd"), dev.pop("back"), dev.pop("back_at")
         secs["measure"] += time.perf_counter() - t
         t = time.perf_counter()
         cuts = self_intersections(P1, I1)
         secs["self_intersection"] += time.perf_counter() - t
         far = max(dev["max_mm"], dev["back_max_mm"])
         tried.append({"target_triangles": int(min(target, len(I))), "triangles": int(len(I1)),
-                      "deviation_max_mm": far, "self_intersections": cuts})
+                      "deviation_max_mm": far, "self_intersections": cuts, "vertices_kept": int(keep.sum())})
         if (far <= limit and cuts == 0) or full:
             break
-        target *= 2
+        off = _off_places(P, I, fwd, back, back_at, 0.5 * limit) if fwd is not None else keep
+        local = far > limit and cuts == 0 and 0 < off.sum() <= LOCAL_SHARE * len(P)
+        keep = keep | off if off.sum() <= LOCAL_SHARE * len(P) else keep
+        if local and not spared:
+            spared = True  # same size again, with those places left alone
+        else:
+            target *= 2
     vol_simple = mesh_signed_volume(P1, I1)
     rep = {
         "format": "step", "kind": KIND, "bytes": 0,

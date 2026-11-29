@@ -107,9 +107,9 @@ def main() -> int:
           "design validates and builds in the CAD kernel. Values a request doesn't state are not graded.", "",
           "| Set | What it is | " + " | ".join(f"`{c['commit']}`" for c in earlier) + f" | now (`{result['after']['commit']}`) |",
           "|---|---|" + "---|" * (len(earlier) + 1),
-          f"| **test3** | {sizes['test3']} new requests written after round 3 and committed before round 4's fixes "
-          "(`73ca414`); only its score was looked at while fixing | " + " | ".join(pct(c["test3"]) for c in earlier)
-          + f" | **{pct(after['test3'])}** |",
+          f"| test3 | {sizes['test3']} new requests written after round 3 and committed before round 4's fixes "
+          "(`73ca414`); held out until `e04b865`, then round 5 fixed its failures | "
+          + " | ".join(pct(c["test3"]) for c in earlier) + f" | {pct(after['test3'])} |",
           f"| test2 | {sizes['test2']} new requests written after round 2 and committed before round 3's fixes "
           "(`a038f67`); held out until `f55dc3d`, then round 4 fixed its failures | "
           + " | ".join(pct(c["test2"]) for c in earlier) + f" | {pct(after['test2'])} |",
@@ -122,8 +122,8 @@ def main() -> int:
           + " | ".join(pct(c["dev2"]) for c in earlier) + f" | {pct(after['dev2'])} |",
           "| built-in | the cases in `scripts/eval_claude.py` (written earlier, partly tuned to) | "
           + " | ".join(pct(c["built-in"]) for c in earlier) + f" | {pct(after['built-in'])} |", "",
-          "**Read the held-out rows:** test in the `1264e64` column (before its failures were seen), test2 in the "
-          "`f55dc3d` column and test3 in the last column. The dev sets were used to find what to fix, so their scores are flattered. All sets were written by the same author (a Claude Code session) on the same day, who "
+          "**Read the held-out scores:** test in the `1264e64` column, test2 in the `f55dc3d` column and test3 in the "
+          "`e04b865` column, each taken before that set's failures were seen. The dev sets were used to find what to fix, so their scores are flattered. All sets were written by the same author (a Claude Code session) on the same day, who "
           "therefore knew the test requests; the fixes are general rules (phrasings, word orders, synonyms), not "
           "special cases, but that is a limit of this measurement. A request that states no value beyond the part "
           "type passes on the part type alone.", "",

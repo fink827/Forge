@@ -1,5 +1,5 @@
 {
- "when": "2026-11-28T17:46",
+ "when": "2026-11-28T22:09",
  "machine": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
  "earlier": [
   {
@@ -933,10 +933,118 @@
      }
     ]
    }
+  },
+  {
+   "commit": "e04b865",
+   "built-in": {
+    "passed": 27,
+    "total": 27,
+    "failures": []
+   },
+   "dev": {
+    "passed": 54,
+    "total": 54,
+    "failures": []
+   },
+   "dev2": {
+    "passed": 46,
+    "total": 46,
+    "failures": []
+   },
+   "test": {
+    "passed": 57,
+    "total": 59,
+    "failures": [
+     {
+      "request": "a 16 tooth pinion, module 2, 5mm hex bore",
+      "why": [
+       "invalid spec: 16 teeth will undercut at 20\u00b0 pressure angle (minimum \u2248 18) \u2014 not supported without profile shift."
+      ]
+     },
+     {
+      "request": "gear pair 1:4, module 1.25, 16 tooth pinion",
+      "why": [
+       "invalid spec: Pinion with 16 teeth undercuts at 20\u00b0 (minimum \u2248 18)."
+      ]
+     }
+    ]
+   },
+   "test2": {
+    "passed": 60,
+    "total": 61,
+    "failures": [
+     {
+      "request": "electronics housing 60x60x30 with 12 vent slots",
+      "why": [
+       "invalid spec: Too many vent slots for the lid length."
+      ]
+     }
+    ]
+   },
+   "test3": {
+    "passed": 53,
+    "total": 62,
+    "failures": [
+     {
+      "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
+      "why": [
+       "include_tire = False \u2260 True"
+      ]
+     },
+     {
+      "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
+      "why": [
+       "vent_slots = 8 \u2260 6"
+      ]
+     },
+     {
+      "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
+      "why": [
+       "template timing_pulley \u2260 belt_drive"
+      ]
+     },
+     {
+      "request": "square flange housing for a 6200",
+      "why": [
+       "template enclosure \u2260 bearing_housing"
+      ]
+     },
+     {
+      "request": "hinge with 30mm wide leaves and a 2.5mm pin",
+      "why": [
+       "leaf_width = 25.0 \u2260 30"
+      ]
+     },
+     {
+      "request": "a plain cylinder 50mm diameter 15mm high",
+      "why": [
+       "height = 20.0 \u2260 15"
+      ]
+     },
+     {
+      "request": "tube 32mm OD, 2mm wall, 150mm long",
+      "why": [
+       "inner_diameter = 20.0 \u2260 28"
+      ]
+     },
+     {
+      "request": "M5 instead",
+      "why": [
+       "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
+      ]
+     },
+     {
+      "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
+      "why": [
+       "action clarify \u2260 optimize"
+      ]
+     }
+    ]
+   }
   }
  ],
  "after": {
-  "commit": "e04b865",
+  "commit": "08d362b",
   "built-in": {
    "passed": 27,
    "total": 27,
@@ -983,66 +1091,11 @@
    ]
   },
   "test3": {
-   "passed": 53,
+   "passed": 62,
    "total": 62,
-   "failures": [
-    {
-     "request": "100mm wheel, 20mm wide, 8mm hex bore, with a tire",
-     "why": [
-      "include_tire = False \u2260 True"
-     ]
-    },
-    {
-     "request": "enclosure 200x120x80, 3mm wall, lid, 6 vents",
-     "why": [
-      "vent_slots = 8 \u2260 6"
-     ]
-    },
-    {
-     "request": "two GT2 pulleys 16 and 32 teeth for a 6 mm belt",
-     "why": [
-      "template timing_pulley \u2260 belt_drive"
-     ]
-    },
-    {
-     "request": "square flange housing for a 6200",
-     "why": [
-      "template enclosure \u2260 bearing_housing"
-     ]
-    },
-    {
-     "request": "hinge with 30mm wide leaves and a 2.5mm pin",
-     "why": [
-      "leaf_width = 25.0 \u2260 30"
-     ]
-    },
-    {
-     "request": "a plain cylinder 50mm diameter 15mm high",
-     "why": [
-      "height = 20.0 \u2260 15"
-     ]
-    },
-    {
-     "request": "tube 32mm OD, 2mm wall, 150mm long",
-     "why": [
-      "inner_diameter = 20.0 \u2260 28"
-     ]
-    },
-    {
-     "request": "M5 instead",
-     "why": [
-      "invalid spec: The wall around the \u00d84.2 hole would be 0.65 mm; make the body at least 5.8 mm across."
-     ]
-    },
-    {
-     "request": "what's the minimum thickness to hold 6kg with a factor of safety of 2.5",
-     "why": [
-      "action clarify \u2260 optimize"
-     ]
-    }
-   ]
+   "failures": []
   }
  },
- "seconds": 2285.1,
+ "seconds": 4681.5,
  "test_failures_shown": true
 }

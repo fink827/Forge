@@ -509,7 +509,7 @@ export default function SimulatePanel() {
           <h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">3 · Size it for this load</h4>
           <p className="mt-1 text-[11px] leading-snug text-slate-500">
             Finds the lightest {SIZABLE_LABEL[build.spec.template]} that still reaches the safety factor under {sim.load.force_n} N,
-            with repeated FEA (bisection, confirmed on the normal mesh), and saves it as a new version.
+            with repeated FEA (bisection on a coarse mesh, confirmed on the normal and then the fine mesh), and saves it as a new version.
           </p>
           <div className="mt-2 flex items-center gap-2">
             <label className="text-[10.5px] text-slate-500">Safety factor

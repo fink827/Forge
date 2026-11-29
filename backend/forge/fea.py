@@ -1033,7 +1033,9 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
 
     Stress falls monotonically as the section grows, so: evaluate the current value, expand
     up (×1.5) or down until the target is bracketed, then bisect to 0.1 mm with coarse-mesh
-    FEA; finally re-check the winner on the normal mesh and step up if that check fails."""
+    FEA; re-check the winner on the normal mesh and step up if that check fails; then confirm
+    it on the fine mesh, which reads the safety factor a few percent lower than the normal one
+    (5 % on the default bracket), stepping up again if needed. The answer is the fine mesh's."""
     from .spec import resolve
 
     rd = resolve(spec)
@@ -1137,6 +1139,19 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
         final = evaluate(best, "normal")
     if final is None or not ok(final):
         raise DesignError("The optimiser couldn't confirm a size on the normal mesh.")
+    final = evaluate(best, "fine")
+    for i in range(12):  # the fine mesh decides: 0.1 mm steps keep the answer minimal on the 0.1 mm grid;
+        if final is None or ok(final) or best >= hi_bound:  # after 8, jumps sized to the shortfall (SF ∝ t²)
+            break
+        step = 0.1
+        if i >= 8:
+            short = max(target_sf / final["sf"],
+                        (final["max_disp_mm"] / max_deflection_mm) ** 0.5 if max_deflection_mm else 1.0)
+            step = max(0.1, round(best * (short ** 0.5 - 1) + 0.049, 1))
+        best = min(round(best + step, 1), hi_bound)
+        final = evaluate(best, "fine")
+    if final is None or not ok(final):
+        raise DesignError("The optimiser couldn't confirm a size on the fine mesh.")
     start_mass = start["mass_g"]
     return {"param": name, "label": prm.label, "unit": prm.unit, "from": x0, "to": best,
             "target_sf": target_sf, "max_deflection_mm": max_deflection_mm, "load_n": load_n,

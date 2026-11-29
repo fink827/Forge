@@ -168,7 +168,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   acceleration), and a one-click convergence check re-solves on three meshes to show the answer
   doesn't depend on the mesh.
 - **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety
-  factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes, saves it as a
+  factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes (searched on a
+  coarse mesh, confirmed on the normal and then the fine mesh, which has the last word), saves it as a
   new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
   sizes for stiffness when asked ("…and deflect less than 1 mm").
 - **Generative design, checked by a second solver.** Pick the faces that are bolted down and the
@@ -353,7 +354,7 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor, capacity and how much the normal mesh differs from the fine one.
 15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
 16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
-17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.4 mm, −38 % mass), with every FEA run listed.
+17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.5 mm, −36 % mass, confirmed on the fine mesh), with every FEA run listed.
 18. `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
 19. `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
 20. `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.

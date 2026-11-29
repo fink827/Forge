@@ -271,10 +271,13 @@ convex rounds by the direction of the surface normal relative to the cylinder ax
 
 **Sizing.** *"Make it as light as possible while still holding 5 kg with a safety factor of 2"*
 sizes the part's main thickness (bracket/plate thickness, housing/enclosure wall, block
-height): bracket the target, bisect to 0.1 mm with coarse FEA, confirm on the normal mesh,
-save as a new version, and post the table of runs. The runs stream into the FEA tab as they
-finish (`POST /api/optimize/stream`, NDJSON), drawn live on a mass-vs-safety-factor chart. The default bracket goes 4.0 → 2.4 mm
-(−38 % mass, 8 runs, ~30 s) — and then deflects 9 mm, which FORGE points out. Add *"…and
+height): bracket the target, bisect to 0.1 mm with coarse FEA, confirm on the normal mesh and
+then on the fine mesh (stepping up 0.1 mm at a time if the fine mesh says it falls short), save
+as a new version, and post the table of runs. The runs stream into the FEA tab as they
+finish (`POST /api/optimize/stream`, NDJSON), drawn live on a mass-vs-safety-factor chart. The default bracket goes 4.0 → 2.5 mm
+(−36 % mass, 10 runs, about a minute) — and then deflects 8 mm, which FORGE points out. Until
+2026-11-28 it stopped at 2.4 mm, confirmed only on the normal mesh; the fine mesh puts 2.4 mm at
+safety factor 1.92, short of the 2 asked for, which is why the fine mesh now has the last word. Add *"…and
 deflect less than 1 mm"* and stiffness governs instead: 4.0 → 5.1 mm.
 
 ### Assemblies, fits and imported parts

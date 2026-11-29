@@ -172,11 +172,13 @@ def test_presets_use_holes_and_pockets():
 def test_optimizer_finds_lightest_passing_thickness():
     r = optimize(default_spec("bracket"), 49.05, 2.0)
     assert r["param"] == "thickness" and r["to"] < r["from"]
-    assert r["final"]["quality"] == "normal" and r["final"]["sf"] >= 2.0
+    assert r["final"]["quality"] == "fine" and r["final"]["sf"] >= 2.0  # the fine mesh has the last word
     assert r["mass_change_pct"] < -20
-    # minimal to the 0.1 mm grid: a size less than 0.2 mm thinner already failed on the coarse mesh
+    # minimal to the 0.1 mm grid: a size less than 0.2 mm thinner already failed, on the coarse mesh
+    # (the search) or on the fine one (which can push the answer up in 0.1 mm steps)
     coarse = {e["value"]: e["sf"] for e in r["evaluations"] if e.get("valid") and e["quality"] == "coarse"}
-    assert any(sf < 2.0 and v > r["to"] - 0.2 for v, sf in coarse.items())
+    deciding = [e for e in r["evaluations"] if e.get("valid") and e["quality"] in ("coarse", "fine")]
+    assert any(e["sf"] < 2.0 and e["value"] > r["to"] - 0.2 for e in deciding)
     sfs = [coarse[v] for v in sorted(coarse)]
     assert sfs == sorted(sfs)  # stress falls monotonically with thickness
 
@@ -249,10 +251,11 @@ def test_optimizer_streams_each_fea_run_then_the_result():
     evals = [e for e in events if e["type"] == "eval"]
     assert events[-1]["type"] == "result"
     r = events[-1]["data"]
-    # one live event per FEA run, in the order they ran, ending with the normal-mesh confirmation
+    # one live event per FEA run, in the order they ran, ending with the fine-mesh confirmation
     assert [e["value"] for e in evals] == [e["value"] for e in r["evaluations"]]
     assert [e["phase"] for e in evals][0] == "bracket" and evals[-1]["phase"] == "confirm"
-    assert evals[-1]["quality"] == "normal" and evals[-1]["ok"] and r["to"] == evals[-1]["value"]
+    assert evals[-1]["quality"] == "fine" and evals[-1]["ok"] and r["to"] == evals[-1]["value"]
+    assert any(e["phase"] == "confirm" and e["quality"] == "normal" for e in evals)  # checked on both meshes
     with TestClient(app) as client:
         with client.stream("POST", "/api/optimize/stream",
                            json={"spec": default_spec("bracket"), "load_n": 20000, "target_sf": 2.0}) as res:

@@ -172,7 +172,7 @@ export const createSimSlice: StateCreator<ForgeState, [], [], SimSlice> = (set, 
         `${r.label.toLowerCase()} ${r.from} → ${r.to} ${r.unit}`;
       const committed = await get().commitSpec(r.spec, msg);
       const rows = r.evaluations.filter((e) => e.valid).map((e) =>
-        `  ${String(e.value).padEnd(6)} ${e.unit_hint ?? r.unit}  SF ${e.sf!.toFixed(2).padStart(6)}  ${e.mass_g!.toFixed(1).padStart(7)} g${e.quality === "normal" ? "  (confirmed on the normal mesh)" : ""}`);
+        `  ${String(e.value).padEnd(6)} ${e.unit_hint ?? r.unit}  SF ${e.sf!.toFixed(2).padStart(6)}  ${e.mass_g!.toFixed(1).padStart(7)} g${e.quality === "fine" ? "  (confirmed on the fine mesh)" : e.quality === "normal" ? "  (checked on the normal mesh)" : ""}`);
       text = `${r.label} ${r.from} → ${r.to} ${r.unit}: mass ${r.mass_change_pct >= 0 ? "+" : ""}${r.mass_change_pct.toFixed(1)} % ` +
         `(${r.start.mass_g!.toFixed(1)} → ${r.final.mass_g!.toFixed(1)} g), safety factor ${r.final.sf!.toFixed(2)} ≥ ${targetSf} under ` +
         `${loadN.toFixed(0)} N (≈ ${(loadN / 9.81).toFixed(1)} kg), max deflection ${r.final.max_disp_mm!.toPrecision(3)} mm` +

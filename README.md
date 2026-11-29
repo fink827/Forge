@@ -259,7 +259,8 @@ named ("free to turn about an axis along Z"). Numbers and their regeneration:
 `docs/evidence/features/`.
 
 **Generative design.** FEA tab → Generative design: a 3D topology optimiser carves the part to
-a mass target, the result becomes a watertight STL/3MF, and the same FEA verifies it against
+a mass target, the result becomes a watertight STL/3MF (plus a STEP file for CAD: a faceted solid,
+planar faces, not smooth NURBS), and the same FEA verifies it against
 the original (`docs/evidence/generative/`). An optional "Limit stress" setting also holds down
 the 99th-percentile stress of the optimiser's voxel model (approximately, with a p-norm); the
 result says whether the verified safety factor reached the target. A deterministic optimiser, not AI.
@@ -343,7 +344,7 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 765 backend tests (15–20 min; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 789 backend tests (about 30 min on an 8-core Mac; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```

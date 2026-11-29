@@ -77,8 +77,10 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   "Limit stress" setting limits a p-norm of the voxel model's stresses scaled to their 99th
   percentile: an approximation of the limit, not a guarantee, and not a limit on the peak stress
   at sharp corners. A target can be out of reach at a low mass, and the result says so. Supports are ideal; the
-  output is a triangle mesh (STL/3MF, no STEP); new surfaces follow the voxel grid; print
-  orientation is only considered when a print direction is set. No physical test has been done yet.
+  output is a triangle mesh (STL/3MF); the STEP download is a faceted solid made from that mesh
+  (planar faces, not smooth NURBS, bores as polygons; `docs/evidence/generative/step.md`); new
+  surfaces follow the voxel grid; print orientation is only considered when a print direction is
+  set. No physical test has been done yet.
 - **Limits of the newer features:** one assembly template (the motor mount), with mates the
   template declares; threads in assemblies are plain cylinders at their major diameter; at most
   two bends per sheet-metal part (an L, a U-channel or a Z, the same angle and radius for both)
@@ -249,7 +251,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 765 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 789 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
@@ -315,8 +317,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 
 ## What's next
 Measure Claude with a real key (the evaluation script is ready); print and load-test generated
-brackets (`docs/evidence/generative/print-test-plan.md`); STEP output for generated shapes (today
-STL/3MF only); more assemblies; standard HTD groove data; uniform-wall shells on smooth lofts;
+brackets (`docs/evidence/generative/print-test-plan.md`); smooth surfaces and true cylinders in the
+STEP file of a generated shape (today a faceted solid); more assemblies; standard HTD groove data; uniform-wall shells on smooth lofts;
 bolted and contact supports in FEA; kinematic joints beyond rotation; and user accounts.
 
 ## Built with

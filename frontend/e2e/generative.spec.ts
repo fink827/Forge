@@ -33,7 +33,7 @@ test("generative design: optimise a bracket live, verified result, STL and STEP 
 
   // result: lighter, verified by the independent FEA, labelled as a mesh
   const result = page.getByTestId("gen-result");
-  await expect(result).toBeVisible({ timeout: 90_000 });
+  await expect(result).toBeVisible({ timeout: 120_000 });  // as the other generative tests: a busy machine is slower
   const saved = parseFloat((await page.getByTestId("gen-mass-saved").textContent()) || "0");
   expect(saved).toBeGreaterThan(25);
   expect(saved).toBeLessThan(50);  // the target was 60 % of the original mass

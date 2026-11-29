@@ -118,6 +118,16 @@ def test_mesh_downloads_are_verified_and_private_to_the_workspace(run):
     assert step.status_code == 400 and "not B-rep" in step.json()["detail"]
     assert client.get(f"/api/generative/{job}/export.obj", headers=HEADERS).status_code == 400
     assert client.get(f"/api/generative/{'0' * 32}/export.stl", headers=HEADERS).status_code == 404
+    # a restart empties the process's memory: the download is read back from its copy on disk,
+    # still for its own workspace only, and only for ids FORGE made (audit A8)
+    from forge.routes import generative as gen
+    gen._jobs.clear()
+    again = client.get(f"/api/generative/{job}/export.stl", headers=HEADERS)
+    assert again.status_code == 200 and again.content == stl.content
+    gen._jobs.clear()
+    assert client.get(f"/api/generative/{job}/export.stl",
+                      headers={"X-Forge-Client": "another-workspace-00000002"}).status_code == 404
+    assert client.get(f"/api/generative/{'z' * 32}/export.stl", headers=HEADERS).status_code == 404
     other = client.get(f"/api/generative/{job}/export.stl", headers={"X-Forge-Client": "another-workspace-00000002"})
     assert other.status_code == 404  # someone else's result
 

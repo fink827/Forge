@@ -137,7 +137,8 @@ cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose
 ```
 
 Projects, share links and stored FEA runs live in the `forge-data` volume and survive this.
-Generative download links do not survive a restart (audit A8).
+Generative design results are kept there too (the last 64, `generative/` beside the database), so
+their download links survive a restart (audit A8, fixed 2026-11-28).
 
 ## Logs, stopping, cost
 

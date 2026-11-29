@@ -5,9 +5,10 @@ iteration, a `shape` (small iso-surface mesh of the current design) every few it
 `reconstruct`, `verify` and finally `result` — or `error`. Nothing here is AI: it is a
 deterministic optimiser, a mesher and the validated FEA.
 
-The finished mesh stays in this process's memory under a random job id (the last few jobs
-only) so `GET /api/generative/{job}/export.stl|3mf` can deliver it; the files are re-read and
-checked before they leave, like every other FORGE export. There is no STEP: the result is a
+The finished mesh stays in this process's memory under a random job id (the last few jobs)
+and is also saved beside the database (`generative/<job>.npz`, the last 64), so
+`GET /api/generative/{job}/export.stl|3mf` still delivers it after a restart; the files are
+re-read and checked before they leave, like every other FORGE export. There is no STEP: the result is a
 triangle mesh, not B-rep.
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ import logging
 import os
 import tempfile
 import time
+import re
 import uuid
 from collections import OrderedDict
 from typing import Any, Literal
@@ -39,6 +41,7 @@ router = APIRouter()
 TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_TIMEOUT", "600"))
 MAX_GLOBAL = LONG_WORKERS  # one run per worker of the generative pool; builds and exports have their own
 MAX_JOBS = 16
+MAX_SAVED = 64  # results kept on disk beside the database, so download links survive a restart
 
 _running: dict[str, float] = {}  # workspace → start time of its run
 _jobs: "OrderedDict[str, dict]" = OrderedDict()  # job id → finished mesh
@@ -110,12 +113,45 @@ def release(key: str) -> None:
     _running.pop(key, None)
 
 
+def _saved_dir() -> str:
+    from .. import db
+    return os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "generative")
+
+
+def _save(job: str, rec: dict) -> None:
+    """Keep the result on disk too; a failure here only costs the restart-proof copy."""
+    try:
+        d = _saved_dir()
+        os.makedirs(d, exist_ok=True)
+        tmp = os.path.join(d, f".{job}.tmp")
+        with open(tmp, "wb") as fh:
+            np.savez_compressed(fh, P=rec["P"], I=rec["I"],
+                                meta=np.array(json.dumps({k: rec[k] for k in ("owner", "name", "volume_mm3")})))
+        os.replace(tmp, os.path.join(d, f"{job}.npz"))
+        saved = sorted((f for f in os.listdir(d) if f.endswith(".npz")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
+        for f in saved[:-MAX_SAVED]:
+            os.remove(os.path.join(d, f))
+    except OSError as e:
+        log.warning("generative result %s not saved to disk: %s", job, e)
+
+
+def _load(job: str) -> dict | None:
+    if not re.fullmatch(r"[0-9a-f]{32}", job):  # only our own ids ever reach the file system
+        return None
+    path = os.path.join(_saved_dir(), f"{job}.npz")
+    if not os.path.isfile(path):
+        return None
+    with np.load(path) as d:
+        return {"P": d["P"], "I": d["I"], **json.loads(str(d["meta"]))}
+
+
 def _store(data: dict, key: str, name: str) -> dict:
     job = uuid.uuid4().hex
     m = data["mesh"]
     _jobs[job] = {"P": np.frombuffer(base64.b64decode(m["positions"]), np.float32).reshape(-1, 3).astype(np.float64),
                   "I": np.frombuffer(base64.b64decode(m["indices"]), np.uint32).reshape(-1, 3).astype(np.int64),
                   "owner": key, "name": name, "volume_mm3": data["checks"]["volume_mm3"]}
+    _save(job, _jobs[job])
     while len(_jobs) > MAX_JOBS:
         _jobs.popitem(last=False)
     return {"job": job, **data}
@@ -225,10 +261,13 @@ async def generative_export(job_id: str, fmt: str, request: Request, owner: str 
                                  "download STL or 3MF.")
     if fmt not in ("stl", "3mf"):
         raise HTTPException(400, f"Unsupported export format '{fmt}'")
-    job = _jobs.get(job_id)
+    job = _jobs.get(job_id) or await asyncio.to_thread(_load, job_id)  # memory, else the copy on disk
     if job is None or job["owner"] != _workspace(owner, request):
         raise HTTPException(404, "This generative result is no longer on the server — generate it again.")
+    _jobs[job_id] = job
     _jobs.move_to_end(job_id)
+    while len(_jobs) > MAX_JOBS:
+        _jobs.popitem(last=False)
     data, rep = await asyncio.to_thread(_export, job, fmt)
     if not rep["ok"]:
         raise DesignError("Export failed verification — refusing to deliver an invalid file.", [json.dumps(rep)])

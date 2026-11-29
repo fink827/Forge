@@ -107,7 +107,7 @@ Caddy; runbook `docs/DEPLOY_VM.md`. Matthew rents it; nobody has run the runbook
 Fixed this session: GT2 volume up to 0.4 % high (Task 3); a timeout in the shared worker pool
 killed other users' generative runs (audit A4, reproduced by a test, then fixed); stale
 `docs/NEXT_SESSION.md`; dead code and lint gaps. Accepted: the one gear pair (A5, decision 14 option a). Still open: timings
-depend on the machine (A7, re-time on the host); generative download links are in-memory (A8).
+depend on the machine (A7, re-time on the host); generative download links were in-memory (A8, fixed 2026-11-28: saved beside the database).
 Full list with evidence: `docs/genesis/TECHNICAL_AUDIT.md`; predicted failures:
 `docs/genesis/FUTURE_RISKS.md`.
 

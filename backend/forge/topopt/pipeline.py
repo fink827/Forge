@@ -40,7 +40,9 @@ STRESS_ON = ("\"Limit stress\" is on: besides maximising stiffness for the given
 LIMITS = [
     "Linear-elastic, isotropic material and small deflections — the same assumptions as the FEA tab.",
     STRESS_OFF,
-    "The result is a triangle mesh, not B-rep: STL and 3MF only, no STEP, and it can't be edited by parameters.",
+    "The result is a triangle mesh, not B-rep, and it can't be edited by parameters. STL and 3MF carry that mesh; "
+    "the STEP download is a faceted solid made from it: planar faces approximating the generated surface, not "
+    "smooth NURBS.",
     "Surfaces shared with the original part and its round bores are exact; new free-form surfaces follow the "
     "voxels to about half a voxel.",
     "Print orientation is only considered if you set a print direction (the 45° overhang rule on the voxel "

@@ -114,8 +114,9 @@ def test_mesh_downloads_are_verified_and_private_to_the_workspace(run):
     assert m3.status_code == 200
     V, T = read_threemf(m3.content)
     assert is_watertight(T) and mesh_signed_volume(V, T) == pytest.approx(r["checks"]["volume_mm3"], rel=1e-3)
+    # STEP is a faceted solid made from the mesh (tests/test_generative_step.py checks it in depth)
     step = client.get(f"/api/generative/{job}/export.step", headers=HEADERS)
-    assert step.status_code == 400 and "not B-rep" in step.json()["detail"]
+    assert step.status_code == 200 and "faceted solid" in json.loads(step.headers["x-forge-verification"])["kind"]
     assert client.get(f"/api/generative/{job}/export.obj", headers=HEADERS).status_code == 400
     assert client.get(f"/api/generative/{'0' * 32}/export.stl", headers=HEADERS).status_code == 404
     # a restart empties the process's memory: the download is read back from its copy on disk,

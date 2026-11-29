@@ -12,7 +12,8 @@
    the cleaned voxel volume, bounding box inside the design domain + 1 voxel, measured minimum
    wall (ray cast).
 
-The output is a **mesh, not B-rep**: there is no STEP export for generative results. Surfaces
+The output is a **mesh, not B-rep** (the STEP download is a faceted solid made from this mesh
+afterwards, `to_step.py`: planar faces, not smooth NURBS). Surfaces
 the result shares with the original part (its faces, its round bores) are cut back in exactly
 in the implicit field (see `reconstruct`); the new, free-form surfaces are reconstructed from
 voxels, to about ± half a voxel.

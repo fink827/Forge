@@ -7,9 +7,10 @@ deterministic optimiser, a mesher and the validated FEA.
 
 The finished mesh stays in this process's memory under a random job id (the last few jobs)
 and is also saved beside the database (`generative/<job>.npz`, the last 64), so
-`GET /api/generative/{job}/export.stl|3mf` still delivers it after a restart; the files are
-re-read and checked before they leave, like every other FORGE export. There is no STEP: the result is a
-triangle mesh, not B-rep.
+`GET /api/generative/{job}/export.stl|3mf|step` still delivers it after a restart; the files are
+re-read and checked before they leave, like every other FORGE export. The result is a triangle
+mesh, not B-rep: STL and 3MF carry it as it is, and STEP is a faceted solid built from it (planar
+faces approximating the generated surface, not smooth NURBS; `forge/topopt/to_step.py`).
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from ..engine import DesignError, is_watertight, mesh_signed_volume, read_stl
-from ..worker import LONG_WORKERS, POOL_LONG
+from ..worker import LONG_WORKERS, POOL, POOL_LONG
 from .common import _slug, _validate_spec, client_id, ndjson
 from .fea import FeaLoad
 
@@ -39,6 +40,7 @@ log = logging.getLogger("forge.api")
 router = APIRouter()
 
 TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_TIMEOUT", "600"))
+STEP_TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_STEP_TIMEOUT", "180"))  # simplify, build, write, re-read
 MAX_GLOBAL = LONG_WORKERS  # one run per worker of the generative pool; builds and exports have their own
 MAX_JOBS = 16
 MAX_SAVED = 64  # results kept on disk beside the database, so download links survive a restart
@@ -229,10 +231,13 @@ async def generative_stream(req: GenerativeRequest, request: Request, owner: str
 
 
 def _export(job: dict, fmt: str) -> tuple[bytes, dict]:
-    """The mesh as STL or 3MF bytes, re-read and checked before delivery."""
+    """The mesh as STL or 3MF bytes, or a faceted STEP solid made from it, re-read and checked
+    before delivery."""
     from ..topopt.reconstruct import read_threemf, stl_bytes, threemf_bytes
 
     P, I = job["P"], job["I"]
+    if fmt == "step":  # seconds of geometry work: in a CAD worker process, like every other export
+        return POOL.run_sync("generative_step", P, I, job["name"], float(job["volume_mm3"]), timeout=STEP_TIMEOUT_S)
     title = f"FORGE generative mesh (not B-rep): {job['name']}"
     if fmt == "stl":
         data = stl_bytes(P, I, title)
@@ -255,11 +260,8 @@ def _export(job: dict, fmt: str) -> tuple[bytes, dict]:
 
 @router.get("/api/generative/{job_id}/export.{fmt}")
 async def generative_export(job_id: str, fmt: str, request: Request, owner: str = Depends(client_id)):
-    fmt = fmt.lower()
-    if fmt in ("step", "stp"):
-        raise HTTPException(400, "Generative results are triangle meshes, not B-rep, so there is no STEP file — "
-                                 "download STL or 3MF.")
-    if fmt not in ("stl", "3mf"):
+    fmt = {"stp": "step"}.get(fmt.lower(), fmt.lower())
+    if fmt not in ("stl", "3mf", "step"):
         raise HTTPException(400, f"Unsupported export format '{fmt}'")
     job = _jobs.get(job_id) or await asyncio.to_thread(_load, job_id)  # memory, else the copy on disk
     if job is None or job["owner"] != _workspace(owner, request):
@@ -271,6 +273,6 @@ async def generative_export(job_id: str, fmt: str, request: Request, owner: str 
     data, rep = await asyncio.to_thread(_export, job, fmt)
     if not rep["ok"]:
         raise DesignError("Export failed verification — refusing to deliver an invalid file.", [json.dumps(rep)])
-    return Response(data, media_type={"stl": "model/stl", "3mf": "model/3mf"}[fmt], headers={
+    return Response(data, media_type={"stl": "model/stl", "3mf": "model/3mf", "step": "model/step"}[fmt], headers={
         "Content-Disposition": f'attachment; filename="{_slug(job["name"])}_generative.{fmt}"',
         "X-Forge-Verification": json.dumps(rep, default=float)})

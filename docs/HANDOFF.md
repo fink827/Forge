@@ -90,7 +90,7 @@ notes, numbers and limits are in `docs/streams/a.md`.
 | File | What it is for | Tests |
 |---|---|---|
 | `backend/forge/topopt/` | Generative design (topology optimisation, mesh reconstruction, verification); see the next section | `tests/test_topopt*.py`, `tests/test_generative_api.py` |
-| `backend/forge/routes/generative.py` | `POST /api/generative/stream` (a streamed run, NDJSON) and `GET /api/generative/{job_id}/export.{fmt}` (the result as STL/3MF) | `tests/test_generative_api.py` |
+| `backend/forge/routes/generative.py` | `POST /api/generative/stream` (a streamed run, NDJSON) and `GET /api/generative/{job_id}/export.{fmt}` (the result as STL/3MF, or STEP as a faceted solid, built once and kept) | `tests/test_generative_api.py`, `tests/test_generative_step.py` |
 | `backend/forge/assembly.py` | Overlap between parts (exact boolean) and measured mates | `tests/test_assembly.py`, `tests/test_hinge.py` |
 | `backend/forge/fasteners.py` | ISO 4762 / 273 / 888 tables, screw-length selection | `tests/test_assembly.py` |
 | `backend/forge/templates/motor_mount.py` | NEMA 17 motor-mount assembly (the assembly example) | `tests/test_assembly.py` |
@@ -139,7 +139,14 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
 - `reconstruct.py`: density → mesh. Reports removed islands and filled cavities, marching cubes
   (scikit-image) at the volume-preserving level, Taubin smoothing, and exact surfaces: the
   original part's faces (or the bounding box) and round bores are intersected back in the
-  *implicit* field before meshing. Mesh checks, STL and 3MF writers.
+  *implicit* field before meshing. The part's surface there is an exact signed distance to its
+  tessellation (`PartSurface`: nearest triangle from a grid of triangle boxes, side from the
+  angle-weighted pseudo-normal), so nothing leaks out past a sharp edge; vertices within half a
+  cell outside are put on the face, and `checks.outside_part_mm` says how far the mesh reaches
+  out (0 on the default bracket at the draft and fast grids, measured 2026-11-28). Mesh checks, STL and 3MF writers.
+- `to_step.py`: mesh → faceted STEP solid (plane-preserving quadric simplification to ~6,000
+  triangles, a shared-topology OpenCascade solid with whole flat faces, and checks before
+  delivery: one valid closed solid, volume, two-way distance to the mesh, no self-intersection).
 - `verify.py`: gmsh tet mesh of the result (a ladder of crease angles, then a coarser surface,
   then a labelled voxel fallback), supports and loads mapped by geometry, then
   `fea._analyse_mesh`, the solver core that `fea.run_fea` also calls.

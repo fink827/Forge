@@ -28,6 +28,8 @@ from datetime import datetime, timezone
 CAD_LIMIT_S = 45.0  # FORGE_CAD_TIMEOUT default (backend/forge/worker.py)
 FEA_LIMIT_S = 90.0  # routes/fea.py: max(TIMEOUT_S, 90)
 GEN_LIMIT_S = 600.0  # FORGE_GENERATIVE_TIMEOUT default
+OPT_LIMIT_S = 480.0  # routes/fea.py: sizing (optimize) runs, confirmed on the fine mesh
+STEP_LIMIT_S = 180.0  # FORGE_GENERATIVE_STEP_TIMEOUT default: a generative result as a faceted STEP solid
 
 # The requests nearest the limits, from the evidence sweeps (docs/evidence/features/).
 GEAR_130_392 = {"module": 4.13, "pinion_teeth": 130, "gear_teeth": 392, "pressure_angle": 21.59, "backlash": 0.52,
@@ -72,6 +74,14 @@ class Client:
                 return e.code, json.loads(e.read() or b"null")
             except ValueError:
                 return e.code, None
+
+    def download(self, path: str, timeout: float = 700):
+        """GET a file: (status, bytes, the X-Forge-Verification report)."""
+        try:
+            with urllib.request.urlopen(self._req("GET", path), timeout=timeout) as r:
+                return r.status, r.read(), json.loads(r.headers.get("X-Forge-Verification") or "{}")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), {}
 
     def stream(self, path: str, body, timeout: float = 700):
         """NDJSON stream: returns (status, events, seconds to the first event)."""
@@ -131,6 +141,18 @@ def run(base: str, skip_high: bool) -> dict:
         rows.append(row(f"FEA, bracket, {quality} mesh", dt, FEA_LIMIT_S, ok, "" if ok else str(res)[:200]))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
 
+    # sizing: "as light as possible while holding 5 kg at a safety factor of 2" (coarse search, fine confirmation)
+    t = time.perf_counter()
+    status, events, first = c.stream("/api/optimize/stream", {"spec": bracket, "load_n": 49.05, "target_sf": 2.0})
+    dt = time.perf_counter() - t
+    last = events[-1] if events else {}
+    ok = status == 200 and last.get("type") == "result"
+    runs = sum(e.get("type") == "eval" for e in events)
+    note = (f"bracket 4.0 → {last['data']['to']:g} mm, {runs} FEA runs (Mac: about a minute)" if ok
+            else f"ended with {last.get('type')}: {str(last.get('message', ''))[:150]}")
+    rows.append(row("Sizing, bracket, 5 kg at SF 2", dt, OPT_LIMIT_S, ok, note))
+    print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
+
     hints = {"draft": "UI says ≈ ½ min", "fast": "UI says ≈ 1½ min", "high": "UI says ≈ 3–5 min"}
     for res_name in ("draft", "fast") + (() if skip_high else ("high",)):
         body = {"spec": bracket, "fixtures": sug["fixtures"], "loads": loads, "target_fraction": 0.4,
@@ -145,6 +167,18 @@ def run(base: str, skip_high: bool) -> dict:
             note += f"; ended with {last.get('type')}: {str(last.get('message', ''))[:150]}"
         rows.append(row(f"Generative, bracket, {res_name}", dt, GEN_LIMIT_S, ok, note))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
+        if ok and res_name == "draft":  # its STEP download: built and checked on the server, then kept
+            job = last["data"]["job"]
+            for attempt in ("first download", "second download (the kept file)"):
+                t = time.perf_counter()
+                st, data, rep = c.download(f"/api/generative/{job}/export.step")
+                dt = time.perf_counter() - t
+                good = st == 200 and data.startswith(b"ISO-10303-21;") and rep.get("ok")
+                note = (f"{len(data) / 1e6:.1f} MB, {rep.get('faces')} faces, within "
+                        f"{max(rep.get('deviation_max_mm', 0), rep.get('deviation_back_max_mm', 0)):.3f} mm of the mesh"
+                        if good else f"status {st}: {data[:150]!r}")
+                rows.append(row(f"Generative STEP, draft result, {attempt}", dt, STEP_LIMIT_S, good, note))
+                print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
 
     return {"base": base, "when": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "client": platform.platform(), "health": health, "rows": rows,

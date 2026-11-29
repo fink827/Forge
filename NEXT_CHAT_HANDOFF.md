@@ -80,6 +80,33 @@ committed in `a038f67` before the fixes): 46 → 48/61. Round 4 (`e04b865`) fixe
 53/62. Each round closes the gaps its set exposes; fresh sets land at a steady 80–85 %, so further
 parser rounds have diminishing returns.
 
+**Update 2026-11-28 (night).** Round 5 of the parser (test3's misses; test3 62/62, its held-out
+score 53/62 stays in the evidence table) and saved generative results (audit A8: kept beside the
+database, so download links survive a restart) are on `main` (`671e636`; backend 765, browser 32
+passed). A parallel session built the **STEP download for generative results** (a faceted solid:
+planar faces, not smooth NURBS; `backend/forge/topopt/to_step.py`, `docs/evidence/generative/step.md`);
+its six commits were applied with `git am -3` on `matthew/step-on-main`. On top of them: the STEP
+file is built once per result and kept beside it; the **fin fix** that session found (a 0.05 mm
+sheet of a generated design stood up to 0.8 mm out below the bracket's base on the default draft
+grid: the limit to the original part used the nearest surface sample's plane, which past a sharp
+edge belongs to the other face; now an exact signed distance, `PartSurface` in `reconstruct.py`,
+with `checks.outside_part_mm` shown in the panel); and a **sampler fix** (`sample_faces` left half
+of a long thin triangle without points for one corner order; it spreads supports and loads onto
+the grid). All of it is on `main` (`3cf1ecf`; backend 789 passed; browser 32 passed: 29 in the
+full run, and the 3 generative ones on a re-run after they timed out while macOS file sync loaded
+the machine). CI on `3cf1ecf` not yet confirmed (repo private).
+**Still to do (stopped at midnight):** these fixes change generated shapes slightly, so
+`docs/evidence/generative/` (written on `8bc4cb6`) must be regenerated:
+`cd backend && .venv/bin/python scripts/generative_evidence.py --only mbb bracket_box bracket_part bracket_tip plate bracket_part_stress print_free print_ready`
+(about an hour), then `scripts/generative_step_evidence.py`; then re-check the quoted numbers
+(`docs/DEVPOST.md` "11.08 g → 6.65 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7", the same in
+`README.md`, and the STEP sizes and distances), maybe `scripts/convergence_evidence.py` (long), and
+retake screenshots 18–20 (`cd frontend && npx playwright test -c shots.config.ts shots/generative.spec.ts`:
+the result panel now has STL/3MF/STEP buttons and the new notice). `host_timing.py` now also times
+the sizing run and the STEP download (first and kept); checked against the local server on
+2026-11-29: all rows ok, sizing 59 s, STEP 3.6 s then 0.0 s. The parallel session's worktree `~/forge-wt-step` (branch `matthew/generative-step`) can be
+removed with `git worktree remove` once this is on `main`.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

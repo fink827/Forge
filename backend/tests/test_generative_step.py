@@ -311,7 +311,8 @@ def test_kept_vertices_survive_the_simplification_untouched(sphere):
 
 def test_a_thin_fin_lost_by_the_simplification_is_put_back_instead_of_doubling_the_file():
     """Quadrics can't see a thin fin: folding it flat along its own faces costs almost nothing.
-    (Found on a real result: a 0.05 mm fin standing 0.8 mm out of the bracket's base.) The
+    (Found on a real result: a 0.05 mm fin standing 0.8 mm out of the bracket's base; that fin
+    was a reconstruction bug, since fixed, but a design can still have thin features.) The
     distance check sees it, and the second try keeps the same size and leaves that place alone."""
     P, I = box_mesh(30, 20, 10, n=20)
     mid = (P[:, 0] > 7) & (P[:, 0] < 23)

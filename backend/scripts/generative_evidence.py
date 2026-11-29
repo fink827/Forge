@@ -421,7 +421,8 @@ def readme(doc: dict) -> str:
           f"written {mc['written']}.", "",
           "Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed "
           "supports, stiffness-driven optimisation (no stress constraint, except in the \"Limit stress\" section, "
-          "where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (no STEP), "
+          "where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (the STEP "
+          "download is a faceted solid made from the mesh: planar faces, not smooth NURBS; measured in step.md), "
           "print orientation and layer direction not considered.", ""]
     return "\n".join(L)
 

@@ -448,3 +448,25 @@ def test_api_step_is_private_to_the_workspace_and_stp_is_the_same_file(generated
     assert stl.status_code == 200 and json.loads(stl.headers["x-forge-verification"])["kind"] == "triangle mesh (not B-rep)"
     assert any("faceted solid" in x and "not smooth NURBS" in x for x in r["limits"])
     assert not any("AI" in x for x in r["limits"])
+
+
+def test_api_step_is_built_once_and_an_altered_copy_is_built_again(generated):
+    """Building the STEP file takes a CAD worker seconds to a minute: the next download of the
+    same result is the file already built and checked, unless that copy no longer matches."""
+    from forge.routes import generative as gen
+
+    client, r = generated
+    url = f"/api/generative/{r['job']}/export.step"
+    first = client.get(url, headers=HEADERS)
+    again = client.get(url, headers=HEADERS)
+    assert first.status_code == again.status_code == 200
+    assert again.content == first.content and json.loads(again.headers["x-forge-verification"])["cached"] is True
+    step, _ = gen._step_paths(r["job"])
+    with open(step, "ab") as fh:  # a torn or altered copy on disk is never delivered
+        fh.write(b"\n/* altered */\n")
+    rebuilt = client.get(url, headers=HEADERS)
+    rep = json.loads(rebuilt.headers["x-forge-verification"])
+    assert rebuilt.status_code == 200 and rep["ok"] and "cached" not in rep
+    assert rebuilt.content.split(b"DATA;")[1] == first.content.split(b"DATA;")[1]  # the same solid (header has a date)
+    # another workspace still can't have it, cached or not
+    assert client.get(url, headers={"X-Forge-Client": "another-workspace-00000003"}).status_code == 404

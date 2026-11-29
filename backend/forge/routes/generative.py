@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -133,8 +134,48 @@ def _save(job: str, rec: dict) -> None:
         saved = sorted((f for f in os.listdir(d) if f.endswith(".npz")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
         for f in saved[:-MAX_SAVED]:
             os.remove(os.path.join(d, f))
+            for extra in _step_paths(f[:-4]):  # its STEP file goes with it
+                if os.path.exists(extra):
+                    os.remove(extra)
     except OSError as e:
         log.warning("generative result %s not saved to disk: %s", job, e)
+
+
+def _step_paths(job: str) -> tuple[str, str]:
+    d = _saved_dir()
+    return os.path.join(d, f"{job}.step"), os.path.join(d, f"{job}.step.json")
+
+
+def _cached_step(job: str) -> tuple[bytes, dict] | None:
+    """A STEP file already built (and checked) for this result: building one takes seconds to
+    a minute of a CAD worker, so the next download of the same result is the same file."""
+    if not re.fullmatch(r"[0-9a-f]{32}", job):
+        return None
+    step, meta = _step_paths(job)
+    try:
+        with open(meta) as fh:
+            rec = json.load(fh)
+        with open(step, "rb") as fh:
+            data = fh.read()
+    except (OSError, ValueError):
+        return None
+    if hashlib.sha256(data).hexdigest() != rec.get("sha256") or not rec.get("report", {}).get("ok"):
+        return None  # torn or altered: build it again
+    return data, {**rec["report"], "cached": True}
+
+
+def _keep_step(job: str, data: bytes, rep: dict) -> None:
+    try:
+        step, meta = _step_paths(job)
+        os.makedirs(os.path.dirname(step), exist_ok=True)
+        for path, payload in ((step, data), (meta, json.dumps({"sha256": hashlib.sha256(data).hexdigest(), "report": rep},
+                                                                default=float).encode())):
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as fh:
+                fh.write(payload)
+            os.replace(tmp, path)
+    except OSError as e:
+        log.warning("generative STEP %s not kept on disk: %s", job, e)
 
 
 def _load(job: str) -> dict | None:
@@ -270,7 +311,13 @@ async def generative_export(job_id: str, fmt: str, request: Request, owner: str 
     _jobs.move_to_end(job_id)
     while len(_jobs) > MAX_JOBS:
         _jobs.popitem(last=False)
-    data, rep = await asyncio.to_thread(_export, job, fmt)
+    cached = await asyncio.to_thread(_cached_step, job_id) if fmt == "step" else None
+    if cached:
+        data, rep = cached
+    else:
+        data, rep = await asyncio.to_thread(_export, job, fmt)
+        if fmt == "step" and rep["ok"]:
+            await asyncio.to_thread(_keep_step, job_id, data, rep)
     if not rep["ok"]:
         raise DesignError("Export failed verification — refusing to deliver an invalid file.", [json.dumps(rep)])
     return Response(data, media_type={"stl": "model/stl", "3mf": "model/3mf", "step": "model/step"}[fmt], headers={

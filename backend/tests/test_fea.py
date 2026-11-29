@@ -255,7 +255,7 @@ def test_optimizer_streams_each_fea_run_then_the_result():
     assert [e["value"] for e in evals] == [e["value"] for e in r["evaluations"]]
     assert [e["phase"] for e in evals][0] == "bracket" and evals[-1]["phase"] == "confirm"
     assert evals[-1]["quality"] == "fine" and evals[-1]["ok"] and r["to"] == evals[-1]["value"]
-    assert any(e["phase"] == "confirm" and e["quality"] == "normal" for e in evals)  # checked on both meshes
+    assert all(e["quality"] == "fine" for e in evals if e["phase"] == "confirm")  # the fine mesh decides
     with TestClient(app) as client:
         with client.stream("POST", "/api/optimize/stream",
                            json={"spec": default_spec("bracket"), "load_n": 20000, "target_sf": 2.0}) as res:

@@ -62,7 +62,7 @@ test("plain-language load check runs FEA and answers in the chat", async ({ page
 });
 
 test("sizing from plain language: lightest bracket for 5 kg at SF 2, saved as a new version", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);  // the answer is confirmed on the fine mesh (about a minute on an idle Mac, 2–3× that here)
   await page.goto("/");
   await page.getByText("L-Bracket", { exact: true }).click();
   await expect(page.getByText("v1", { exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test("sizing from plain language: lightest bracket for 5 kg at SF 2, saved as a 
   // the search streams in: runs appear (and the trade-off chart draws) before it finishes
   await expect(page.getByTestId("opt-live")).toContainText(/[2-9] FEA runs so far/, { timeout: 120_000 });
   await expect(page.getByTestId("opt-live").getByTestId("opt-chart")).toBeVisible();
-  await expect(page.getByTestId("opt-result")).toBeVisible({ timeout: 200_000 });
+  await expect(page.getByTestId("opt-result")).toBeVisible({ timeout: 360_000 });
   await expect(page.getByTestId("opt-result").getByTestId("opt-chart")).toBeVisible();
   await expect(page.getByTestId("opt-result")).toContainText(/Thickness 4 → 2\.\d mm/);
   await expect(page.getByText("v2", { exact: true })).toBeVisible();

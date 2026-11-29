@@ -95,7 +95,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   Linux-arm64 wheels).
 - **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
   keep this line only if the website is live]; heavy requests from several visitors at once
-  queue. Generative-design download links don't survive a server restart (projects do). The
+  queue. Generative-design downloads are kept for the last 64 runs. The
   desktop download is large (526 MB for macOS) because it carries its own Python, CAD kernel,
   mesher and solvers.
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
@@ -169,7 +169,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   doesn't depend on the mesh.
 - **Sizing by simulation.** *"Make it as light as possible while still holding 5 kg with a safety
   factor of 2"* runs a loop of real FEA solves to find the thinnest wall that passes (searched on a
-  coarse mesh, confirmed on the normal and then the fine mesh, which has the last word), saves it as a
+  coarse mesh, confirmed on the fine mesh, which has the last word), saves it as a
   new version and shows every run, streamed live onto a mass-vs-safety-factor trade-off chart. It also warns when a part is strong enough but too floppy, and
   sizes for stiffness when asked ("…and deflect less than 1 mm").
 - **Generative design, checked by a second solver.** Pick the faces that are bolted down and the

@@ -66,7 +66,7 @@ class OptimizeRequest(BaseModel):
 @router.post("/api/optimize")
 async def optimize(req: OptimizeRequest):
     return await POOL.run("optimize", _validate_spec(req.spec), req.load_n, req.target_sf, req.param, None,
-                          req.max_deflection_mm, timeout=max(TIMEOUT_S, 240))
+                          req.max_deflection_mm, timeout=max(TIMEOUT_S, 480))  # fine-mesh confirmation
 
 
 @router.post("/api/optimize/stream")
@@ -76,7 +76,7 @@ async def optimize_stream(req: OptimizeRequest):
     spec = _validate_spec(req.spec)
 
     return ndjson(POOL.stream("optimize", spec, req.load_n, req.target_sf, req.param, None,
-                                    req.max_deflection_mm, timeout=max(TIMEOUT_S, 240)))
+                                    req.max_deflection_mm, timeout=max(TIMEOUT_S, 480)))
 
 
 def _fea_setup(req: FeaRequest) -> dict:

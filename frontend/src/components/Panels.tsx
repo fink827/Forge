@@ -166,7 +166,9 @@ export function AnalysisPanel() {
         <Stat label="Volume" value={fmtVol(t.volume_mm3, units)} sub="exact B-rep" />
         <Stat label="Mass" value={`${t.mass_g.toFixed(2)} g`} sub={a.components.map((c) => `${c.material_name} ${c.density}`).join(" · ") + " g/cm³"} />
         <Stat label="Surface area" value={fmtArea(t.area_mm2, units)} />
-        {a.wall_thickness && <Stat label="Min wall (ray-cast)" value={fmtLen(a.wall_thickness.min, units)} sub={`p5 ${a.wall_thickness.p05.toFixed(2)} · median ${a.wall_thickness.median.toFixed(2)}`} />}
+        {a.wall_thickness && <Stat label="Min wall (ray-cast)" value={fmtLen(a.wall_thickness.min, units)} sub={units === "in"  /* the same unit as the figure above them */
+          ? `p5 ${(a.wall_thickness.p05 / 25.4).toFixed(3)} · median ${(a.wall_thickness.median / 25.4).toFixed(3)}`
+          : `p5 ${a.wall_thickness.p05.toFixed(2)} · median ${a.wall_thickness.median.toFixed(2)}`} />}
         {a.min_cylinder_diameter != null && <Stat label="Smallest Ø feature" value={fmtLen(a.min_cylinder_diameter, units)} />}
       </div>
 
@@ -379,7 +381,7 @@ export function ManufacturePanel() {
           {a.orientations.map((o, i) => (
             <tr key={o.orientation} className={clsx("border-t border-white/5", i === 0 && "text-emerald-300")}>
               <td className="py-1 font-sans">{o.orientation}{!o.stable && <span className="ml-1 text-[9.5px] text-amber-400">unstable</span>}</td>
-              <td className="text-right">{o.overhang_area.toFixed(0)} mm²</td><td className="text-right">{o.contact_area.toFixed(0)} mm²</td><td className="text-right">{o.height.toFixed(1)}</td>
+              <td className="text-right">{o.overhang_area.toFixed(0)} mm²</td><td className="text-right">{o.contact_area.toFixed(0)} mm²</td><td className="text-right">{units === "in" ? (o.height / 25.4).toFixed(2) : o.height.toFixed(1)}</td>
             </tr>
           ))}
         </tbody>

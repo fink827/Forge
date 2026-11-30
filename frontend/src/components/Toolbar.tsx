@@ -99,7 +99,7 @@ export default function Toolbar() {
             className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
         ) : <span className="px-2 text-[13px] text-slate-500">New design</span>}
         {head && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">v{head.number}</span>}
-        {project && <span className="hidden text-[11px] text-slate-600 md:inline">Autosaved</span>}
+        {project && <span className="hidden text-[11px] text-slate-600 xl:inline">Autosaved</span>}
       </div>
 
       <div className="ml-2 flex items-center gap-0.5">

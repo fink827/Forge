@@ -793,6 +793,7 @@ class RuleInterpreter:
         # "remove the vents", "get rid of all the holes", "without any fillets" → "no vents" …
         t = re.sub(r"\b(?:remove|delete|drop|eliminate|get rid of|take (?:off|away|out)|without)\s+"
                    r"(?:all\s+)?(?:the\s+|any\s+|its\s+)?", "no ", t)
+        t = re.sub(r"\bno\s+an?\s+(?=[a-z])", "no ", t) if re.search(r"\bwithout\s+an?\s", message.lower()) else t  # "without a lid"
         t = re.sub(r"\bno\s+(?:the|any|all)\s+", "no ", t)
         # "double the width" → "100% wider"; "half as wide" → "50% narrower"; "scale it up by 50%"
         for adj, (grow, shrink) in {"width": ("wider", "narrower"), "wide": ("wider", "narrower"),
@@ -1220,7 +1221,9 @@ class RuleInterpreter:
                 setp("style", "flange_round")
             if mkey:
                 setp("bolt_diameter", METRIC_CLEARANCE[mkey])
-            if re.search(r"\bslots?\b|slotted|tension", t):
+            if re.search(r"\bno\s+(?:[\w-]+\s+)?slot", t):
+                setp("slotted", False)  # "without slots", "no mounting slots"
+            elif re.search(r"\bslots?\b|slotted|tension", t):
                 setp("slotted", True)
             elif re.search(r"\bholes\b", t) and updates.get("style", base.get("style")) == "pillow_block":
                 setp("slotted", False)
@@ -1295,6 +1298,8 @@ class RuleInterpreter:
         if tid == "enclosure":
             if re.search(r"(no|remove|without)\s+lid", t):
                 setp("lid", False)
+                if base.get("vent_slots") and not re.search(r"vent|airflow|cooling", t):
+                    setp("vent_slots", 0, "The vent slots are cut in the lid, so they go with it.")
             elif re.search(r"\blid\b", t):
                 setp("lid", True)
             if re.search(r"(no|remove|without)\s+(screw\s+)?bosses", t):
@@ -1307,7 +1312,10 @@ class RuleInterpreter:
                 setp("vent_slots", 0)
             elif re.search(r"vent|ventilation|airflow|cooling", t):
                 n = _count(t, r"(?:vent(?:ilation)?\s+)?(?:slots|vents)")
-                setp("vent_slots", n or 8, None if n else "Used 8 vent slots.")
+                if updates.get("lid") is False and not n:  # "remove the lid and the vents"
+                    setp("vent_slots", 0, "The vent slots are cut in the lid, so they go with it." if base.get("vent_slots") else None)
+                else:
+                    setp("vent_slots", n or 8, None if n else "Used 8 vent slots.")
             m = re.search(rf"(?:cable|usb|wire)\s*(?:hole|port|opening|grommet)?\s*(?:of)?\s*{NUM}?{UNIT}", t)
             if not (m and m.group(1)):
                 m = re.search(rf"{NUM}{UNIT}\s*(?:cable|usb|wire)(?:\s+[a-z]+)?\s*(?:hole|port|opening|grommet|gland)", t)
@@ -1753,8 +1761,10 @@ class RuleInterpreter:
                     v = prm.coerce(u.value)
                 except Exception:
                     continue
-                vs = (f"{v:g}" if isinstance(v, float) else str(v).replace("_", " ")) + (
-                    f" {prm.unit}" if prm.unit and not isinstance(v, bool) else "")
+                if isinstance(v, bool):  # "tire groove", "no lid": not "tire groove True"
+                    bits.append(prm.label.lower() if v else f"no {prm.label.lower()}")
+                    continue
+                vs = (f"{v:g}" if isinstance(v, float) else str(v).replace("_", " ")) + (f" {prm.unit}" if prm.unit else "")
                 bits.append(f"{prm.label.lower()} {vs}")
             n_feat = len(json.loads(act.features_json)) if act.features_json else 0
             if n_feat:

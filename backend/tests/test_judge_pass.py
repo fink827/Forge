@@ -239,3 +239,44 @@ def test_replies_carry_no_floating_point_noise():
 
 def test_an_l_bracket_takes_an():
     assert _create("a bracket").action.explanation == "Created an L-Bracket with default parameters."
+
+
+def test_without_a_feature_leaves_it_out():
+    """Found while rewording replies: "an enclosure without a lid" came back WITH a lid, and "a
+    bearing housing without slots" with slots ("without a …" was not read as "no …")."""
+    for msg, param in (("an enclosure without a lid", "lid"), ("a wheel without a tire groove", "tire_groove"),
+                       ("a bracket without a gusset", "gusset"), ("a pillow block without slots", "slotted"),
+                       ("a pillow block for a 608 bearing with no mounting slots", "slotted"),
+                       ("a gear pair without a base plate", "base_plate")):
+        assert _create(msg).spec["params"][param] is False, msg
+    assert _create("Design a pillow block for a 608 bearing with M5 mounting slots.").spec["params"]["slotted"] is True
+    assert _create("an enclosure with a lid").spec["params"]["lid"] is True
+
+
+def test_removing_the_lid_takes_its_vent_slots_along():
+    """"Remove the lid" on the start-screen enclosure was refused with "Vent slots are placed in
+    the lid — enable the lid": a dead end for the very change that was asked for."""
+    rules = RuleInterpreter()
+    cur = _create("Make an electronics enclosure 100 x 60 x 35 mm with 2 mm walls, M3 screw bosses, a lid and ventilation slots.").spec
+    assert cur["params"]["vent_slots"] == 8
+    for msg in ("remove the lid", "make it without a lid", "take off the lid", "remove the lid and the vents"):
+        r = rules.interpret(msg, cur, [])
+        assert r.errors == [], (msg, r.errors)
+        assert (r.spec["params"]["lid"], r.spec["params"]["vent_slots"]) == (False, 0), msg
+        assert "The vent slots are cut in the lid, so they go with it." in r.action.assumptions, msg
+    # asking for both at once is still refused, with the reason
+    r = rules.interpret("no lid but keep 4 vents", cur, [])
+    assert r.spec is None and r.errors == ["Vent slots are placed in the lid — enable the lid."]
+    solid = _solid("enclosure", **rules.interpret("remove the lid", cur, []).spec["params"])
+    assert solid.isValid()
+
+
+def test_created_replies_name_switches_in_words():
+    """Shot 1's reply read "… tire groove True."."""
+    r = _create("Design a 65 mm wheel, 15 mm wide, with a 4 mm D-shaped shaft hole and a groove for a rubber tire.")
+    assert r.action.explanation == ("Created a Motor Wheel: outer diameter 65 mm, width 15 mm, bore type d shaft, "
+                                    "bore diameter 4 mm, tire groove.")
+    assert _create("an enclosure without a lid").action.explanation == "Created an Electronics Enclosure: no lid."
+    for t in TEMPLATES.values():
+        text = RuleInterpreter().interpret(t.example_prompt, None, []).action.explanation
+        assert " True" not in text and " False" not in text, text

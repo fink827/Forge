@@ -21,10 +21,13 @@ the browser.
 
 ## Good to know
 
-- **Size:** the macOS download is 522 MB and takes 1.5 GB once installed (measured
-  2026-11-30, build of `68994b0`). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
+- **Size:** the macOS download is about 520 MB and takes 1.5 GB once installed (the build of
+  `80dd7ce`, 2026-11-30: 524 MB; clean builds of nearly the same code have measured 518–524 MB,
+  the disk image's compression varies, the installed size stays 1,489 MB). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
   meshing (gmsh) and solvers, which are most of that. Packages that come with those but that FORGE
   never loads (numba, matplotlib, CadQuery's Jupyter viewer, pip) are left out.
+- **Quitting** (the Quit button, closing its window, Cmd-Q, Quit in the Dock, logging out) stops
+  the server and the worker processes it started; nothing is left running.
 - **Where your projects are kept:** macOS `~/Library/Application Support/FORGE`, Windows
   `%APPDATA%\FORGE`, Linux `~/.local/share/forge`. The log of the last run is `forge.log` there.
   Deleting the app does not delete them.

@@ -23,7 +23,7 @@ Feature freeze **Thu Dec 3**.
 |---|---|---|
 | Brief 03: stress limit, convergence evidence, exact GT2 volume, big gear pairs | ✅ | merged; decision 14 for the one pair left |
 | Separate worker pool for generative runs (audit A4) | ✅ | `tests/test_worker_isolation.py` |
-| Desktop app, macOS arm64 | ✅ | smoke test PASS, 522 MB, rebuilt 2026-11-30 on `68994b0` (`desktop/README.md`) |
+| Desktop app, macOS arm64 | ✅ | smoke test PASS (now also: SIGTERM stops it with nothing left running), 524 MB, rebuilt 2026-11-30 on `80dd7ce` (`desktop/README.md`) |
 | Offline parser accuracy (three held-out sets) | ✅ | `docs/evidence/parser/`; stopped at diminishing returns |
 | Load checks and sizing confirmed on the fine mesh | ✅ | `tests/test_fea.py`, e2e "sizing from plain language" |
 | Generative results saved beside the database (audit A8) | ✅ | `tests/test_generative_api.py` |

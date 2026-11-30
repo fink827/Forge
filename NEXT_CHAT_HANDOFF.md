@@ -138,6 +138,12 @@ volume error at 0.8–1.5 %, over the 0.5 % "Tessellation fidelity" line, so not
 `host_timing.py` now times this bolt on the host; raise `FORGE_CAD_TIMEOUT` there if needed.
 The brief's other open P1s (paper-thin generative walls on thin-walled parts; streamed sizing
 and convergence runs not re-run after another job's timeout) are stated in `DEVPOST.md` §4.
+Then the Mac app was rebuilt on `a442b90` (`~/forge-desktop-build/dist/FORGE-1.0.0-macos-arm64.dmg`,
+518 MB; 1,489 MB installed): smoke test PASS (start 17 s on the first launch after the build,
+Draft generative 38 s), and the whole backend suite passed on the app's own Python 3.12, 844 of
+844 (22 min), with none of the 27 trimmed packages loaded by any of the 43 test processes.
+Rebuild again only if code changes before the freeze. Orphaned worker processes from earlier
+bundled-Python runs (parent PID 1, up to 2.6 days old) were stopped.
 
 The state on 2026-11-12, for history:
 

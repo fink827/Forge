@@ -24,8 +24,9 @@ Updated 2026-11-30. The plan is `docs/briefs/matthew-04-ship-it.md`; the running
    from the Mac into `docs/evidence/host-timing.md`; it now also times an M8 × 50 bolt (45–48 s on this Mac, the
    slowest bolt measured); adjust `FORGE_CAD_TIMEOUT`,
    `threads.MAX_TURNS` or the generative time hints only if the numbers say so, each with its test.
-3. Before the freeze (Thu Dec 3): final desktop rebuild and smoke test (`desktop/build.py`, build
-   folder `~/forge-desktop-build`, outside iCloud).
+3. The Mac app was rebuilt and smoke-tested on `a442b90` (2026-11-30). If code changes before the
+   freeze (Thu Dec 3), rebuild and smoke-test again (`desktop/build.py`, build folder
+   `~/forge-desktop-build`, outside iCloud).
 4. After the freeze: screenshots only where the UI changed; `DEVPOST.md` links once they exist;
    every checklist row current.
 

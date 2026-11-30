@@ -109,7 +109,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   queue; when one runs over its time limit the CAD workers restart, and other builds, exports
   and analyses in progress are run again (they take longer), while a sizing or convergence run
   must be started again. Generative-design downloads are kept for the last 64 runs. The
-  desktop download is large (526 MB for macOS) because it carries its own Python, CAD kernel,
+  desktop download is large (518 MB for macOS) because it carries its own Python, CAD kernel,
   mesher and solvers.
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
   OpenCascade, gmsh, scikit-fem, pyamg, FastAPI, Next.js and React Three Fiber (licences below).
@@ -120,7 +120,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - **Website:** [TODO Matthew: https://…sslip.io once the VM is up]. No sign-up: open it and type a
   request, or press "Run the 2-minute guided demo". It runs keyless with the offline parser;
   paste your own Anthropic key under Settings in the sidebar to use Claude.
-- **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (526 MB;
+- **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (518 MB;
   install notes in `desktop/README.md`) [TODO Matthew: say "signed and notarized" only once it is;
   add Windows and Linux only if their CI builds pass]. Nothing to install first, no account, no
   key; projects stay on your computer.

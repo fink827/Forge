@@ -169,7 +169,10 @@ FEA Suggest refuses on threads, Compare/Restore always shown, Export "solid"/"as
 before (compared old vs new interpreter output). Tests: backend **885 passed** (23 min); browser 33
 of 37 in one full run (44 min, iCloud sync held the load average at 33), the 4 that timed out (FEA
 load cases, three generative runs) passed when re-run on their own (4.4 min). Screenshots 02–05,
-07 and 10 retaken. Pushed as `7a8d0f7`, `96eda19` and the docs commit after them.
+07 and 10 retaken. Pushed as `7a8d0f7`, `96eda19`, `68994b0`. Then the Mac app was rebuilt clean
+on `68994b0`: 522 MB (the `a442b90` build was 518 MB; a rebuild reusing that build's Python also gave
+522, so the 4 MB is not leftover caches; not pinned down), smoke PASS (start 15 s, Draft generative
+35 s), and the 140 thread, standoff and follow-up tests pass on its own Python 3.12.
 
 The state on 2026-11-12, for history:
 

@@ -23,14 +23,14 @@ Feature freeze **Thu Dec 3**.
 |---|---|---|
 | Brief 03: stress limit, convergence evidence, exact GT2 volume, big gear pairs | ✅ | merged; decision 14 for the one pair left |
 | Separate worker pool for generative runs (audit A4) | ✅ | `tests/test_worker_isolation.py` |
-| Desktop app, macOS arm64 | ✅ | smoke test PASS, 518 MB, rebuilt 2026-11-30 on `a442b90` (`desktop/README.md`) |
+| Desktop app, macOS arm64 | ✅ | smoke test PASS, 522 MB, rebuilt 2026-11-30 on `68994b0` (`desktop/README.md`) |
 | Offline parser accuracy (three held-out sets) | ✅ | `docs/evidence/parser/`; stopped at diminishing returns |
 | Load checks and sizing confirmed on the fine mesh | ✅ | `tests/test_fea.py`, e2e "sizing from plain language" |
 | Generative results saved beside the database (audit A8) | ✅ | `tests/test_generative_api.py` |
 | Generative STEP (faceted solid), design kept inside the part (exact distance) | ✅ | `tests/test_generative_step.py`, `tests/test_topopt_reconstruct.py` |
 | Generative evidence regenerated on that code (incl. convergence), screenshots 18–20 retaken | ✅ | 2026-11-29 |
 | Judge's-eye bug hunt (brief 05, parallel) | ✅ | 14 patches merged 2026-11-30; log `docs/streams/d-judge-pass-log.md`; open P1s there |
-| Final desktop rebuild and smoke test | ✅ | 2026-11-30 on `a442b90`: smoke PASS, 844 tests on its Python; rebuild again only if code changes before Dec 3 |
+| Final desktop rebuild and smoke test | ✅ | 2026-11-30 on `68994b0` (clean build): smoke PASS (start 15 s, Draft generative 35 s); on its own Python the 140 thread, standoff and follow-up tests pass (the whole suite, 844, passed there on `a442b90`); rebuild again only if code changes before Dec 3 |
 | Signed and notarised Mac app | ⛔ | Matthew's Developer ID certificate |
 | Windows/Linux desktop builds | ⛔ | "Desktop app" workflow, once the repository is public |
 

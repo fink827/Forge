@@ -29,7 +29,7 @@ or makes the repository public.
 |---|---|---|
 | Backend `pytest -q` | **844 passed** (25 min 47 s) | 2026-11-30, brief 05's patches on `83054ba` |
 | Browser `playwright test` | **37 passed** in one run (17.6 min) | 2026-11-30, brief 05's patches on `83054ba` |
-| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative) | PASS | 2026-11-30, rebuilt on `a442b90` (518 MB); full backend suite on the trimmed bundled Python 3.12, 844 passed |
+| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative) | PASS | 2026-11-30, rebuilt on `68994b0` (522 MB, clean build; start 15 s, Draft generative 35 s); the 140 thread, standoff and follow-up tests pass on its trimmed Python 3.12 (the full suite, 844, passed there on `a442b90`) |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |
 
@@ -55,7 +55,7 @@ or makes the repository public.
 - **Exports:** STEP/STL/3MF/PDF/BOM/JSON/DXF, each read back and checked before delivery.
 - **Sharing and hosting guards:** read-only share links; anonymous per-browser workspaces, rate
   limits, a user's own key never stored or logged (`tests/test_public.py`).
-- **Desktop app:** macOS arm64, 518 MB, bundled CPython 3.12, one localhost port
+- **Desktop app:** macOS arm64, 522 MB, bundled CPython 3.12, one localhost port
   (`desktop/README.md`). Signing and notarisation are wired up and tested with an ad-hoc
   signature; a real signature needs Matthew's Developer ID certificate.
 - **Deployment:** Docker Compose + Caddy for one x86-64 VM (`docs/DEPLOY_VM.md`), images built and

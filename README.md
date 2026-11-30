@@ -17,7 +17,7 @@ CadQuery/OpenCascade.
 | Way | What you need | How |
 |---|---|---|
 | **Website** | A browser | [TODO Matthew: link once the VM is up]. No sign-up; press "Run the 2-minute guided demo" or type a request. |
-| **Desktop app** | macOS on Apple Silicon | [TODO Matthew: download link once released]. Nothing to install first; 518 MB. How to open it: [desktop/README.md](desktop/README.md). Windows and Linux builds come from the "Desktop app" CI workflow once it passes. |
+| **Desktop app** | macOS on Apple Silicon | [TODO Matthew: download link once released]. Nothing to install first; 522 MB. How to open it: [desktop/README.md](desktop/README.md). Windows and Linux builds come from the "Desktop app" CI workflow once it passes. |
 | **Docker** | Docker Compose ≥ 2.24 | `docker compose up --build`, then http://localhost:3000 ([below](#docker)). |
 | **From source** | Python ≥ 3.10, Node ≥ 20 | [Quick start](#quick-start-local) below. |
 

@@ -1,6 +1,7 @@
 # Next actions
 
-Updated 2026-11-30. The plan is `docs/briefs/matthew-04-ship-it.md`; the running log is
+Updated 2026-11-30. Start from `docs/briefs/matthew-06-handoff.md` (the handoff); the plan it continues is
+`docs/briefs/matthew-04-ship-it.md`; the running log is
 `NEXT_CHAT_HANDOFF.md` at the repository root; what the submission still needs is
 `docs/SUBMISSION_CHECKLIST.md`.
 

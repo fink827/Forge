@@ -212,21 +212,15 @@ screenshots → Devpost → submit.
 
 ## NEXT SESSION STARTER PROMPT
 
-The current plan is **`docs/briefs/matthew-04-ship-it.md`** (2026-11-27): put FORGE on the web,
-make it downloadable as an app, keep Matthew's demo working, and finish the submission.
+The current brief is **`docs/briefs/matthew-06-handoff.md`** (2026-11-30): everything the
+brief 04 session did and knew, the state to verify, and what is left to the submission. Brief 04
+(`docs/briefs/matthew-04-ship-it.md`) is still the plan it continues.
 
 ```
-Continue work on FORGE (SLAY HACKS 2026). I'm Matthew. Feature freeze Thu Dec 3, I submit Sun Dec 6.
+Continue work on FORGE (SLAY HACKS 2026). I'm Matthew. Feature freeze Thu Dec 3, I record the video by Sat Dec 5, I submit Sun Dec 6.
 Working directory: /Users/mfinkelstein/Desktop/Slay Hacks/forge
 
-Read docs/briefs/matthew-04-ship-it.md in full and follow it: it says what we're building (a
-website anyone can open, an app anyone can download, and a working demo for me), the order to do
-it in, the rules for how I work, and the two decisions to ask me first. Then CLAUDE.md,
-NEXT_CHAT_HANDOFF.md, docs/SUBMISSION_CHECKLIST.md and docs/DEPLOY_VM.md.
+Read docs/briefs/matthew-06-handoff.md in full first: it was written by the chat before you so you can carry on exactly where it stopped, and it lists how I work, the state to verify, what's left and the gotchas. Then CLAUDE.md, docs/briefs/matthew-04-ship-it.md, NEXT_CHAT_HANDOFF.md, docs/SUBMISSION_CHECKLIST.md and docs/DEPLOY_VM.md.
 
-Start by checking the state (including the iCloud ref check in the brief) and tell me in two
-lines what you found. Then ask me the brief's first decision, with your recommendation, and keep
-working on whatever doesn't depend on my answer. You merge and push yourself (fast-forward only,
-never force) and tell me after each push what went up and the test and CI results. No API keys,
-no spending without my yes, never fake anything.
+Start by checking the state (section 3 of the brief) and tell me in two lines what you found. Then keep working through section 5 without waiting for me on anything that doesn't need me. You merge and push yourself (fast-forward only, never force) and tell me after each push what went up and the test and CI results. No API keys, no spending without my yes, never fake anything.
 ```

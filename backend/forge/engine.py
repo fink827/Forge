@@ -187,7 +187,7 @@ def _face_samples(face_w, tri, k: int = 3) -> list:
 
 
 def attribute_face(face_w, tri, history: list[tuple[str, cq.Shape]], face_sets: list[set],
-                   tol: float) -> str | None:
+                   tol: float, key: int | None = None) -> str | None:
     """Which recorded feature step created this face?
 
     Walk the build history backwards: a face belongs to step i if it is on the final solid
@@ -198,7 +198,7 @@ def attribute_face(face_w, tri, history: list[tuple[str, cq.Shape]], face_sets: 
     """
     if not history:
         return None
-    key = hash(face_w)
+    key = hash(face_w) if key is None else key  # `key`: the face's own identity when `face_w` is a piece of it
     samples = None
     for i in range(len(history) - 1, 0, -1):
         if key in face_sets[i - 1]:
@@ -302,14 +302,66 @@ def nurbs_volume(shape: cq.Shape) -> float:
     return props.Mass()
 
 
+def _split_faces(shape: cq.Shape, n: int) -> tuple[cq.Shape, list[list]] | None:
+    """A copy of `shape` with every face cut into `n` strips along v (ShapeUpgrade_ShapeDivideArea),
+    and for each face of `shape` (in `shape.Faces()` order) the faces of the copy it became. The
+    geometry is the same surfaces, only cut; None if the cut fails or a piece can't be traced back
+    to its face (the caller then meshes the shape whole, as before)."""
+    from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideArea
+
+    try:
+        div = ShapeUpgrade_ShapeDivideArea(shape.wrapped)
+        div.SetSplittingByNumber(True)
+        div.SetNumbersUVSplits(1, n)
+        if not div.Perform():
+            return None
+        cut = cq.Shape.cast(div.Result())
+        # the context's history, not its direct replacements: rebuilding the solid replaces the
+        # pieces again (their edges were cut too), and only the history follows that
+        hist = div.GetContext().History()
+        faces = shape.Faces()
+        owner: dict[int, int] = {}
+        for i, f in enumerate(faces):
+            if hist.IsRemoved(f.wrapped):
+                return None
+            new = list(hist.Modified(f.wrapped)) or [f.wrapped]
+            for g in new:
+                if owner.setdefault(hash(g), i) != i:  # a piece claimed by two faces
+                    return None
+        parts: list[list] = [[] for _ in faces]
+        for g in cut.Faces():
+            i = owner.get(hash(g.wrapped))
+            if i is None:
+                return None
+            parts[i].append(g.wrapped)
+        if not all(parts) or len(cut.Solids()) != len(shape.Solids()):
+            return None
+        return cut, parts
+    except Exception:  # OCC failures: fall back to meshing the shape whole
+        return None
+
+
+def split_for_mesh(c: Component) -> tuple[cq.Shape, list[list]] | None:
+    """The cut copy `tessellate` and the STL/3MF export mesh for a component with `mesh_splits`
+    (long helical threads), made once per component; None to mesh `c.shape` itself."""
+    if not c.mesh_splits:
+        return None
+    if c.mesh_split is None:
+        c.mesh_split = _split_faces(c.shape, c.mesh_splits) or False
+    return c.mesh_split or None
+
+
 def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
-               feature: str | None = None, scale: float = 1.0) -> dict:
+               feature: str | None = None, scale: float = 1.0,
+               split: tuple[cq.Shape, list[list]] | None = None) -> dict:
     """Mesh the whole solid once with BRepMesh, then read each face's triangulation.
 
     With a build `history`, every face is tagged with the feature-tree node that created it
-    (see `attribute_face`); otherwise all faces carry the component-level `feature`."""
+    (see `attribute_face`); otherwise all faces carry the component-level `feature`.
+    With `split` (`split_for_mesh`), the cut copy is meshed instead and each face's pieces are
+    read back as that one face, so faces, ids and features are the same as without it."""
     tol = max(diag * 0.0006, 0.005) * scale
-    _mesh(shape, tol, control_first=scale > 1)
+    _mesh(split[0] if split else shape, tol, control_first=scale > 1)
     pos: list[np.ndarray] = []
     idx: list[np.ndarray] = []
     face_ranges = []
@@ -320,20 +372,30 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
     all_faces = shape.Faces()
     n_faces, meshed, area_sum = len(all_faces), 0, 0.0
     for fi, face in enumerate(all_faces):
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
-        if tri is None or tri.NbTriangles() == 0:
+        vs, ts, n_v, tri, sample_face = [], [], 0, None, face.wrapped
+        for part in (split[1][fi] if split else [face.wrapped]):
+            loc = TopLoc_Location()
+            ptri = BRep_Tool.Triangulation_s(part, loc)
+            if ptri is None or ptri.NbTriangles() == 0:
+                continue
+            trsf = loc.Transformation()
+            pv = np.empty((ptri.NbNodes(), 3), dtype=np.float32)
+            for i in range(1, ptri.NbNodes() + 1):
+                p = ptri.Node(i).Transformed(trsf)
+                pv[i - 1] = (p.X(), p.Y(), p.Z())
+            pt = np.array([ptri.Triangle(i).Get() for i in range(1, ptri.NbTriangles() + 1)],
+                          dtype=np.int64) - 1
+            if part.Orientation() == TopAbs_REVERSED:
+                pt = pt[:, [0, 2, 1]]
+            vs.append(pv)
+            ts.append(pt + n_v)
+            n_v += len(pv)
+            if tri is None or ptri.NbTriangles() > tri.NbTriangles():  # feature samples from the largest piece
+                tri, sample_face = ptri, part
+        if tri is None:
             continue
-        trsf = loc.Transformation()
-        v = np.empty((tri.NbNodes(), 3), dtype=np.float32)
-        for i in range(1, tri.NbNodes() + 1):
-            p = tri.Node(i).Transformed(trsf)
-            v[i - 1] = (p.X(), p.Y(), p.Z())
-        t = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)],
-                     dtype=np.int64) - 1
-        if face.wrapped.Orientation() == TopAbs_REVERSED:
-            t = t[:, [0, 2, 1]]
-        t = (t + off).astype(np.uint32)
+        v = np.concatenate(vs)
+        t = (np.concatenate(ts) + off).astype(np.uint32)
         pos.append(v)
         idx.append(t)
         face_ranges.append([tri_off, len(t)])
@@ -359,8 +421,8 @@ def tessellate(shape: cq.Shape, diag: float, history: list | None = None,
         except Exception:
             pass
         if history:
-            info["feature"] = attribute_face(face.wrapped, tri, history, face_sets,
-                                             max(diag * 2e-6, 1e-4))
+            info["feature"] = attribute_face(sample_face, tri, history, face_sets,
+                                             max(diag * 2e-6, 1e-4), key=hash(face.wrapped))
         elif feature:
             info["feature"] = feature
         faces_info.append(info)
@@ -525,7 +587,7 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
         a = m.get("_area")
         if a is None:
             a = c.shape.Area()
-        bb = exact_bbox(c.shape)
+        bb = exact_bbox(c.mesh_split[0] if c.mesh_split else c.shape)  # the meshed one: its mesh speeds this up
         com = cq.Shape.centerOfMass(c.shape)
         # a reference part is a mounting envelope (a motor, say): its volume says nothing about its mass
         mass = 0.0 if c.reference else v * cm["density"] / 1000.0
@@ -723,7 +785,7 @@ def build_design(spec: dict) -> dict:
     for c in comps:
         diag = max(diag, fast_diag(c.shape))
     meshes = [tessellate(c.shape, diag, c.history, c.feature or (None if c.history else c.name),
-                         c.mesh_scale)
+                         c.mesh_scale, split_for_mesh(c))
               for c in comps]
     t_mesh = time.perf_counter() - t0 - t_build
     analysis = analyse(rd, comps, meshes)
@@ -759,11 +821,14 @@ def build_design(spec: dict) -> dict:
 
 
 # ----------------------------------------------------------------------------- export
-def _compound(comps: list[Component], component: str | None) -> cq.Shape:
+def _compound(comps: list[Component], component: str | None, for_mesh: bool = False) -> cq.Shape:
+    """The selected components as one shape; `for_mesh`: long threads' cut copies (`split_for_mesh`,
+    the same solid, meshed in seconds instead of a minute), for the STL and 3MF writers."""
     sel = [c for c in comps if component in (None, "", c.name)]
     if not sel:
         raise DesignError(f"No component named '{component}'.")
-    return sel[0].shape if len(sel) == 1 else cq.Compound.makeCompound([c.shape for c in sel])
+    shapes = [((split_for_mesh(c) or (c.shape,))[0] if for_mesh else c.shape) for c in sel]
+    return shapes[0] if len(shapes) == 1 else cq.Compound.makeCompound(shapes)
 
 
 def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[bytes, dict]:
@@ -783,14 +848,14 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
                 assy.add(c.shape, name=c.name, color=cq.Color(*rgb, 1.0))
             assy.export(path, "STEP")
         elif fmt == "stl":
-            shp = _compound(comps, component)
+            shp = _compound(comps, component, for_mesh=True)
             scale = max(c.mesh_scale for c in comps if component in (None, "", c.name))
             tol = max(fast_diag(shp) * 0.0003, 0.002) * scale
             mesh_tol = tol
             cq.exporters.export(shp, path, cq.exporters.ExportTypes.STL, tolerance=tol,
                                 angularTolerance=0.1)
         elif fmt == "3mf":
-            shp = _compound(comps, component)
+            shp = _compound(comps, component, for_mesh=True)
             scale = max(c.mesh_scale for c in comps if component in (None, "", c.name))
             cq.exporters.export(shp, path, "3MF", tolerance=max(fast_diag(shp) * 0.0003, 0.002) * scale,
                                 angularTolerance=0.1)

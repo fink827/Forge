@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal, Union
 import cadquery as cq
 from pydantic import BaseModel, Field, TypeAdapter
 
-from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, SIZES, countersink_cones, iso, max_thread_mm, tap_cutter, thread_dims, turns_error
+from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, SIZES, countersink_cones, iso, max_thread_mm, mesh_splits, tap_cutter, thread_dims, turns_error
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 Num = Annotated[float, Field(ge=-1000, le=1000)]
@@ -654,6 +654,11 @@ class CustomPartTemplate(Template):
         if threaded and not display:
             c = comps[0]
             c.mesh_scale = 3.0
+            fr = self._frame(p, feats)
+            h = fr["z1"] - fr["z0"]
+            taps = [feats[i - 1] if feats[i - 1].op == "threaded_hole" else feats[feats[i - 1].target - 1] for i in threaded]
+            c.mesh_splits = mesh_splits(max(((f.depth or h + iso(f.size)["P"]) + iso(f.size)["P"]) / iso(f.size)["P"]
+                                            for f in taps))
             c.wall_exclude = tuple(self.node_name(i, feats[i - 1]) for i in threaded)
             c.display_shape = self.build_features(p, feats, display=True)[0].shape
             c.drawing_note = SIMPLIFIED_NOTE

@@ -119,6 +119,12 @@ class Component:
     feature: str | None = None
     # Mesh coarsening for the viewer/STL (helical threads mesh into 100k+ triangles otherwise).
     mesh_scale: float = 1.0
+    # Cut every face into this many strips (along v) before meshing; 0 = mesh it whole. Set for
+    # long helical threads (threads.mesh_splits): one long helical face meshes 5–30× slower than
+    # the same face in pieces. Only the mesh changes; the solid, its faces and its STEP don't.
+    mesh_splits: int = 0
+    # engine.split_for_mesh's cached result (the cut copy and its faces per original face).
+    mesh_split: Any = field(default=None, repr=False, compare=False)
     # Feature-tree nodes whose faces are excluded as ray-cast wall-thickness origins (thread
     # teeth are thin by design; their printability is judged by a dedicated check).
     wall_exclude: tuple[str, ...] = ()

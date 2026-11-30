@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import cadquery as cq
 
 from ..parsing import METRIC_CLEARANCE, METRIC_TAP
-from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, max_thread_mm, chamfered_rod, iso, simplified_rod, tap_cutter, thread_dims, turns_error
+from ..threads import MAX_TURNS, SIMPLIFIED_NOTE, max_thread_mm, chamfered_rod, iso, mesh_splits, simplified_rod, tap_cutter, thread_dims, turns_error
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 if TYPE_CHECKING:
@@ -186,8 +186,9 @@ class StandoffTemplate(Template):
             else:
                 body = h("Stud", body.union(cq.Workplane("XY").workplane(offset=-sl).circle(d["d"] / 2).extrude(sl)))
         if helical:
+            longest = max((d["depth"] + d["P"]) / d["P"], p["stud_length"] / d["P"] if p["kind"] == "male_female" else 0)
             extra = dict(drawing_note=SIMPLIFIED_NOTE, mesh_scale=3.0, wall_exclude=("Holes", "Stud"),
-                         display_shape=display.val().clean())
+                         display_shape=display.val().clean(), mesh_splits=mesh_splits(longest))
         return [Component("Standoff", body.val().clean(), history=h.steps, **extra)]
 
     def feature_tree(self, p):

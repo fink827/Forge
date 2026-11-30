@@ -115,7 +115,21 @@ def find_size(text: str) -> tuple[str, re.Match] | None:
 # - meshing a helical face grows steeply with its turns: a whole build takes up to 22.5 s at 52
 #   turns, up to 37 s at 55 and 47 to 62 s at 60, against the app's 45 s CAD timeout. 52 leaves
 #   room for a slower machine and still takes a 1/2-13 rod 100 mm long (51.2 turns).
+#   (Measured with each helical face meshed whole; since 2026-11-30 long threads are meshed in
+#   strips, `mesh_splits`, which makes them several times faster, so the sweep failure is now the
+#   limit that matters. The cap stays: it was never re-measured past 52 turns with strips.)
 MAX_TURNS = 52
+
+
+def mesh_splits(turns: float) -> int:
+    """Into how many strips each face of a part whose longest real thread has `turns` turns is cut
+    before meshing (`Component.mesh_splits`; 0 = mesh it whole). OpenCascade's mesher slows
+    steeply on one long helical face: an M8 × 50 bolt (40 turns) took 22.5–23.5 s to mesh into 711,000
+    triangles; cut into 20 strips it meshed in 0.7 s plus 1.3 s for the cut, into 241,000
+    triangles, with the same mesh volume error (−0.49 % against −0.58 %). Measured 2026-11-30 on
+    M8 × 30 to × 60, M10 × 30, 1/4-20 × 1", an M3 rod at 52 turns (NEXT_CHAT_HANDOFF.md). Threads
+    under 12 turns (nuts, most standoffs) mesh in 0.1–0.3 s whole, so they stay whole."""
+    return 0 if turns < 12 else math.ceil(turns / 2)
 
 
 def max_thread_mm(P: float, turns: float = MAX_TURNS) -> float:

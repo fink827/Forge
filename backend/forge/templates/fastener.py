@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import cadquery as cq
 
 from ..threads import (ISO_FINE, SIMPLIFIED_NOTE, SIZES, chamfered_rod, countersink_cones, find_size, iso, simplified_rod, tap_cutter,
-                       max_thread_mm, thread_dims, turns_error)
+                       max_thread_mm, mesh_splits, thread_dims, turns_error)
 from .base import Check, Component, FeatureNode, History, Param, Template
 
 if TYPE_CHECKING:
@@ -146,7 +146,7 @@ class ThreadedFastenerTemplate(Template):
             h("Thread", rod)
             return [Component("Threaded rod", rod.val().clean(), history=h.steps, wall_exclude=("Thread",),
                               display_shape=simplified_rod(d, P, L, 0, c, p["lead_chamfer"], p["lead_chamfer"]),
-                              **simple)]
+                              mesh_splits=mesh_splits(L / P), **simple)]
 
         # hex bolt: head below z = 0 (30° chamfer on its top), shank up to z = L, thread from the tip
         k = t["k"]
@@ -163,7 +163,7 @@ class ThreadedFastenerTemplate(Template):
         thread = chamfered_rod(d, P, tl, L - tl, c, False, p["lead_chamfer"])
         body = h("Thread", body.union(cq.Workplane().add(thread)))
         return [Component("Bolt", body.val().clean(), history=h.steps, wall_exclude=("Thread",),
-                          display_shape=display.val().clean(), **simple)]
+                          display_shape=display.val().clean(), mesh_splits=mesh_splits(tl / P), **simple)]
 
     def feature_tree(self, p):
         t, td = self._t(p)

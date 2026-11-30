@@ -49,8 +49,9 @@ BUILDS = [
     ("Bracket (default)", {"template": "bracket", "params": {}}, "baseline"),
     ("M3 threaded rod, 26 mm (52 turns, the cap)", {"template": "threaded_fastener",
      "params": {"kind": "threaded_rod", "size": "m3", "length": 26}}, "threads.MAX_TURNS"),
-    # 40 turns of M8: OpenCascade's mesher makes 711,000 triangles of this one length (335,000 at
-    # 45 mm, 461,000 at 55 mm); 45-48 s on the development Mac (docs/streams/d-judge-pass-log.md #63)
+    # 40 turns of M8: meshed whole, OpenCascade's mesher made 711,000 triangles of this one length
+    # (45-48 s on the development Mac); cut into strips since 2026-11-30, 241,000 triangles and
+    # 11-18 s there while busy (docs/streams/d-judge-pass-log.md #63)
     ("M8 hex bolt, 50 mm (the slowest bolt measured)", {"template": "threaded_fastener",
      "params": {"kind": "hex_bolt", "size": "m8", "length": 50}}, "judge-pass log #63"),
     ("Gear pair 130:392, 8° helix, 59 mm face", {"template": "gear_pair", "params": GEAR_130_392}, "sweep-older"),

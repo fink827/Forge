@@ -41,6 +41,9 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
             return "ok", to_step.mesh_to_step(*args)
         if kind == "build":
             return "ok", engine.build_design(*args)
+        if kind == "review_fix":
+            from . import review
+            return "ok", review.run(*args)
         if kind == "export":
             return "ok", engine.export_bytes(*args)
         if kind == "drawing":

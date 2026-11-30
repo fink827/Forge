@@ -671,7 +671,10 @@ def analyse(rd, comps: list[Component], meshes: list[dict]) -> dict:
     if getattr(rd.template, "supports_features", False):
         checks += [c.to_json() for c in rd.template.checks_features(rd.params, rd.features)]
     if wt:
-        status = "pass" if wt["min"] >= 1.2 else "warn" if wt["min"] >= 0.8 else "fail"
+        # judged to the micrometre: the ray starts 0.1 µm inside the surface and mesh coordinates are
+        # 32-bit, so a wall of exactly 1.2 mm measures 1.1999 and would fail the limit it meets
+        wmin = round(wt["min"], 3)
+        status = "pass" if wmin >= 1.2 else "warn" if wmin >= 0.8 else "fail"
         checks.append({"id": "wall_raycast", "title": "Measured minimum wall (ray-cast)",
                        "status": status,
                        "detail": f"min {wt['min']:.2f} mm, 5th pct {wt['p05']:.2f} mm, median "
@@ -801,8 +804,15 @@ def build_design(spec: dict) -> dict:
     from .report import bom_rows  # local import: report pulls in reportlab
 
     bom = bom_rows({"spec": rd.canonical(), "analysis": analysis})
+    try:  # what can be done about the warnings and failures (forge/review.py); never fails a build
+        from .review import review
+
+        rev = review(rd.canonical(), analysis["checks"])
+    except Exception:  # noqa: BLE001
+        rev = None
     return {
         "bom": bom,
+        "review": rev,
         "spec": rd.canonical(),
         "spec_hash": spec_hash(rd.canonical()),
         "components": [{"name": c.name, "material": mats[c.name],

@@ -101,6 +101,7 @@ async def _timeout(_: Request, e: CadTimeout):
 
 # ----------------------------------------------------------------------------- routes
 from .routes import chat, export, fea, generative, meta, parts, projects, share  # noqa: E402
+from .routes import review as review_routes  # noqa: E402
 from .routes.common import MAX_PROJECTS, client_id  # noqa: E402,F401  (re-exported)
 
 __all__ = ["app", "client_id", "client_ip", "MAX_PROJECTS"]
@@ -109,6 +110,7 @@ for _r in (meta.router, parts.router, fea.router, export.router, chat.router, pr
     app.include_router(_r)
 app.include_router(generative.router)
 app.include_router(share.router)
+app.include_router(review_routes.router)
 
 # The downloadable app (desktop/) serves the exported frontend from this same port. Last, so
 # every API route above is matched first.

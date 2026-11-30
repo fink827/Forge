@@ -8,9 +8,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import ai, db
+from .. import ai, db, review
 from ..engine import DesignError
 from .common import (_build, _head_spec, _project_or_404, _user_key, client_id)
+from .review import FixRequest, fix_project
 
 log = logging.getLogger("forge.api")
 router = APIRouter()
@@ -43,6 +44,9 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
     user_key = _user_key(x_anthropic_key)
     p = _project_or_404(pid, owner)
     current = _head_spec(p)
+    if current is not None and review.is_fix_request(req.message):
+        # "fix the warnings", "make it printable": the design review's rules, not an interpreter
+        return await fix_project(pid, p, FixRequest(), said=req.message)
     history = db.recent_messages(pid, 10)
     db.add_message(pid, "user", req.message)
     asked = ai.measurement_question(req.message) if current else []

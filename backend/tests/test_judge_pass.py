@@ -401,3 +401,25 @@ def test_updated_replies_read_switches_and_choices_in_words():
     # numbers are untouched (the demo's shot 2)
     assert rules.interpret("Make it 18 mm wide and add traction grooves", _wheel(), []).action.explanation == \
         "Updated Width 15.0 → 18.0 mm; Traction grooves 0 → 24."
+
+
+@pytest.mark.parametrize("tid,msg,param,factor", [
+    ("snap_fit", "make it thicker", "thickness", 1.25),
+    ("snap_fit", "make it 20% wider", "width", 1.2),
+    ("hinge", "make it longer", "length", 1.25),
+    ("hinge", "make the leaves 10% thicker", "thickness", 1.1),
+    ("standoff", "make it 50% taller", "length", 1.5),
+    ("sheet_metal_bracket", "make it wider", "width", 1.25),
+    ("motor_mount", "make it thicker", "plate_thickness", 1.25),
+    ("threaded_fastener", "make it 10% longer", "length", 1.1),
+])
+def test_thicker_wider_longer_on_the_newer_part_types(tid, msg, param, factor):
+    """These answered "I couldn't identify a supported change" (no entry in DIM_MAP)."""
+    from forge.spec import default_spec
+
+    cur = default_spec(tid)
+    r = RuleInterpreter().interpret(msg, cur, [])
+    assert r.action.action == "modify" and r.errors == [], (r.action.explanation, r.errors)
+    assert r.spec["params"][param] == pytest.approx(cur["params"][param] * factor)
+    changed = [k for k in cur["params"] if r.spec["params"][k] != cur["params"][k]]
+    assert changed == [param]  # nothing else moved

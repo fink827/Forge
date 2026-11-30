@@ -410,6 +410,13 @@ DIM_MAP = {
     "timing_pulley": {"width": "belt_width", "thickness": "hub_length",
                       "length": "hub_length", "height": "hub_length"},
     "bearing_housing": {"thickness": "wall", "width": "wall", "size": "wall"},
+    "snap_fit": {"thickness": "thickness", "width": "width", "length": "length"},
+    "hinge": {"length": "length", "width": "leaf_width", "thickness": "thickness"},
+    "standoff": {"length": "length", "height": "length"},
+    "sheet_metal_bracket": {"width": "width", "thickness": "thickness"},
+    "motor_mount": {"thickness": "plate_thickness", "width": "width"},
+    "threaded_fastener": {"length": "length"},
+    "belt_drive": {"width": "belt_width"},
 }
 SCALE_ALL = {
     "bracket": ("base_length", "upright_height", "width"),
@@ -1645,7 +1652,13 @@ class RuleInterpreter:
                 continue
             pm = re.search(rf"{NUM}\s*(?:%|percent)\s*{word}", t)
             am = re.search(rf"{NUM}{UNIT}\s*{word}", t)
-            target = _named_target(tpl, t, word) or DIM_MAP.get(tid, {}).get(dim)
+            named, mapped = _named_target(tpl, t, word), DIM_MAP.get(tid, {}).get(dim)
+            # "make the leaves thicker": the leaves are named, but their WIDTH can't be made thicker;
+            # the part's own thickness is what is meant
+            if named and mapped and dim in mapped and dim not in named and any(
+                    d in named for d in ("width", "length", "height", "diameter", "depth", "thickness")):
+                named = None
+            target = named or mapped
             if not target:
                 continue
             names = SCALE_ALL.get(tid, ()) if target == "*" else (target,)

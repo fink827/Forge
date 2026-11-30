@@ -423,3 +423,59 @@ def test_thicker_wider_longer_on_the_newer_part_types(tid, msg, param, factor):
     assert r.spec["params"][param] == pytest.approx(cur["params"][param] * factor)
     changed = [k for k in cur["params"] if r.spec["params"][k] != cur["params"][k]]
     assert changed == [param]  # nothing else moved
+
+
+# ---- two requests at once: a job that overruns must not fail the one beside it (log #62) ----
+
+def test_a_job_stopped_by_someone_elses_timeout_is_run_again():
+    """A process pool can't stop one task: when a job overruns its limit every worker is killed.
+    The job beside it used to fail with "CAD worker crashed: A process in the process pool was
+    terminated abruptly" (seen in the app: a bolt build hit 45 s while a finite-element run was
+    going). It did nothing wrong, so it is run again in the new pool."""
+    import threading
+    import time
+
+    from forge import worker
+    from forge.spec import default_spec
+
+    pool = worker.CadPool(2)
+    try:
+        pool.warm()  # both workers are up, so the slow job is really running when the other overruns
+        out: dict = {}
+
+        def bystander() -> None:
+            try:
+                out["build"] = pool.run_sync("build", default_spec("gear_pair"), timeout=120)  # takes seconds
+            except Exception as e:  # noqa: BLE001
+                out["error"] = e
+
+        t = threading.Thread(target=bystander)
+        t.start()
+        time.sleep(0.4)
+        with pytest.raises(worker.CadTimeout):
+            pool.run_sync("build", default_spec("spur_gear"), timeout=0.01)  # someone else's job overruns
+        t.join(120)
+        assert "error" not in out, out.get("error")
+        assert [c["name"] for c in out["build"]["analysis"]["components"]] == ["Pinion", "Gear", "Base plate"]
+        # and the next request finds a working pool
+        assert pool.run_sync("build", default_spec("bracket"))["analysis"]["totals"]["mass_g"] == pytest.approx(11.34, abs=0.01)
+    finally:
+        pool.shutdown()
+
+
+def test_a_bystanders_cleanup_leaves_the_new_pool_alone():
+    """The stopped job's own error handling called `_reset()`, which killed whatever pool was
+    current by then: the new one, with the next visitor's job in it."""
+    from forge import worker
+    from forge.spec import default_spec
+
+    pool = worker.CadPool(1)
+    try:
+        first = pool._get()
+        pool._reset(first, timed_out=True)  # killed for a job that overran
+        second = pool._get()                # the next request has started a new pool
+        pool._reset(first)                  # a job of the first pool cleans up after itself
+        assert pool._pool is second
+        assert pool.run_sync("build", default_spec("bracket"))["spec"]["template"] == "bracket"
+    finally:
+        pool.shutdown()

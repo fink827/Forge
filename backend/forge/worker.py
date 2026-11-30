@@ -91,27 +91,51 @@ class CadPool:
                                                  mp_context=mp.get_context("spawn"))
             return self._pool
 
-    def _reset(self) -> None:
+    def _reset(self, pool: ProcessPoolExecutor | None = None, timed_out: bool = False) -> None:
+        """Kill `pool` (default: the current one) with every job in it; the next job starts a new
+        one. Only the pool a job really ran in is replaced: a job that failed because its pool had
+        already been killed must not kill the fresh pool and the jobs in it as well. `timed_out`
+        marks the pool as killed for a job that overran, so its other jobs know they did nothing
+        wrong (see `run_sync`)."""
         with self._lock:
-            pool, self._pool = self._pool, None
-        if pool is not None:
-            for p in list(getattr(pool, "_processes", {}).values()):
-                try:
-                    p.kill()
-                except Exception:
-                    pass
-            pool.shutdown(wait=False, cancel_futures=True)
+            pool = pool or self._pool
+            if pool is None:
+                return
+            if timed_out:
+                pool._forge_timed_out = True  # type: ignore[attr-defined]
+            if self._pool is pool:
+                self._pool = None
+        for p in list((getattr(pool, "_processes", None) or {}).values()):  # None once it is shut down
+            try:
+                p.kill()
+            except Exception:
+                pass
+        pool.shutdown(wait=False, cancel_futures=True)
 
     def run_sync(self, kind: str, *args: Any, timeout: float = TIMEOUT_S) -> Any:
-        fut = self._get().submit(_job, kind, args)
-        try:
-            status, payload = fut.result(timeout=timeout)
-        except FutTimeout:
-            self._reset()
-            raise CadTimeout(f"CAD operation exceeded {timeout:.0f} s and was terminated.")
-        except Exception as e:  # BrokenProcessPool etc.
-            self._reset()
-            raise engine.DesignError(f"CAD worker crashed: {e}") from e
+        # A process pool can't stop one task, so a job that overruns its limit takes the pool's other
+        # jobs down with it. Those are run once more in the new pool instead of failing with
+        # "CAD worker crashed" (found with two requests at once: a bolt build hit 45 s and a
+        # finite-element run beside it was lost). Every job kind here is a pure function of its
+        # arguments, so running it again is safe.
+        for attempt in (1, 2):
+            pool = self._get()
+            try:
+                fut = pool.submit(_job, kind, args)
+                status, payload = fut.result(timeout=timeout)
+            except FutTimeout:
+                self._reset(pool, timed_out=True)
+                raise CadTimeout(f"CAD operation exceeded {timeout:.0f} s and was terminated.")
+            except Exception as e:  # BrokenProcessPool, a cancelled or refused future
+                bystander = bool(getattr(pool, "_forge_timed_out", False))
+                self._reset(pool)
+                if bystander and attempt == 1:
+                    continue
+                if bystander:
+                    raise engine.DesignError("The CAD workers were restarted twice because other requests ran over their "
+                                             "time limit, and this one was stopped with them. Please try again.") from e
+                raise engine.DesignError(f"CAD worker crashed: {e}") from e
+            break
         if status == "ok":
             return payload
         errors, msg = payload
@@ -132,9 +156,10 @@ class CadPool:
         (the client disconnected or pressed Cancel), so a long run doesn't keep a worker busy."""
         q = self._queue()
         cancel = self._manager.Event() if cancellable else None
-        fut = self._get().submit(_job, kind, args, q, cancel)
+        pool = self._get()
+        fut = pool.submit(_job, kind, args, q, cancel)
         try:
-            async for ev in self._relay(fut, q, timeout):
+            async for ev in self._relay(fut, q, timeout, pool):
                 yield ev
         finally:
             if cancel is not None and not fut.done():
@@ -143,7 +168,7 @@ class CadPool:
                 except Exception:  # noqa: BLE001 — the manager may already be shutting down
                     pass
 
-    async def _relay(self, fut: Any, q: Any, timeout: float) -> AsyncIterator[dict]:
+    async def _relay(self, fut: Any, q: Any, timeout: float, pool: ProcessPoolExecutor | None = None) -> AsyncIterator[dict]:
         deadline = time.monotonic() + timeout
 
         def drain(block: bool) -> list:
@@ -158,7 +183,7 @@ class CadPool:
 
         while not fut.done():
             if time.monotonic() > deadline:
-                self._reset()
+                self._reset(pool, timed_out=True)
                 yield {"type": "error", "message": f"CAD operation exceeded {timeout:.0f} s and was terminated.",
                        "errors": []}
                 return
@@ -169,7 +194,7 @@ class CadPool:
         try:
             status, payload = fut.result()
         except Exception as e:  # BrokenProcessPool etc.
-            self._reset()
+            self._reset(pool)
             yield {"type": "error", "message": f"CAD worker crashed: {e}", "errors": []}
             return
         if status == "ok":

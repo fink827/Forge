@@ -118,7 +118,10 @@ function FitAdvisor() {
     setErr(null);
     api.fit(text).then(setRes).catch((e) => { setRes(null); setErr(String(e.message || e)); });
   };
-  const um = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 1000).toFixed(v * 1000 % 1 ? 1 : 0)}`;
+  // mm → µm to 0.1 µm (ISO 286 deviations are whole or half micrometres): 0.019 mm is "19", not "19.0"
+  const mag = (v: number) => { const r = Math.round(Math.abs(v) * 10000) / 10; return r.toFixed(Number.isInteger(r) ? 0 : 1); };
+  const um = (v: number) => `${v >= 0 ? "+" : "−"}${mag(v)}`;
+  const sgn = (v: number) => `${v < 0 && mag(v) !== "0" ? "−" : ""}${mag(v)}`;
   const tone = res?.kind === "clearance" ? "text-emerald-300" : res?.kind === "interference" ? "text-sky-300" : "text-amber-300";
   return (
     <div className="mt-4" data-testid="fit-advisor">
@@ -138,8 +141,8 @@ function FitAdvisor() {
             <dt className="font-sans text-slate-500">Shaft {res.shaft.code}</dt><dd>{res.shaft.min_mm.toFixed(3)} to {res.shaft.max_mm.toFixed(3)} mm ({um(res.shaft.lower_mm)} / {um(res.shaft.upper_mm)} µm)</dd>
             <dt className="font-sans text-slate-500">{res.kind === "interference" ? "Interference" : "Clearance"}</dt>
             <dd>{res.kind === "interference"
-              ? `${(-res.max_clearance_mm * 1000).toFixed(0)} to ${(-res.min_clearance_mm * 1000).toFixed(0)} µm`
-              : `${(res.min_clearance_mm * 1000).toFixed(res.min_clearance_mm * 1000 % 1 ? 1 : 0)} to ${(res.max_clearance_mm * 1000).toFixed(res.max_clearance_mm * 1000 % 1 ? 1 : 0)} µm`}</dd>
+              ? `${sgn(-res.max_clearance_mm)} to ${sgn(-res.min_clearance_mm)} µm`
+              : `${sgn(res.min_clearance_mm)} to ${sgn(res.max_clearance_mm)} µm`}</dd>
           </dl>
           {res.use && <div className="mt-1.5 text-slate-400">{res.use.charAt(0).toUpperCase() + res.use.slice(1)}.</div>}
           <div className="mt-1 text-[10.5px] leading-snug text-slate-500">{res.printing_note}</div>

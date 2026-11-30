@@ -78,7 +78,7 @@ export default function Toolbar() {
   }
 
   const items = [
-    { fmt: "step", label: "STEP (AP214)", sub: "CAD interchange · assembly", icon: FileBox },
+    { fmt: "step", label: "STEP (AP214)", sub: `CAD interchange · ${(build?.components.length ?? 1) > 1 ? "assembly" : "solid"}`, icon: FileBox },
     { fmt: "stl", label: "STL", sub: "3D printing · binary mesh", icon: FileBox },
     { fmt: "3mf", label: "3MF", sub: "Modern slicers", icon: FileBox },
     ...(build?.flat_pattern ? [{ fmt: "dxf", label: "DXF flat pattern", sub: "Laser / waterjet cutting · bend line", icon: FileBox }] : []),

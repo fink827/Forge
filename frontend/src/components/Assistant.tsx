@@ -19,6 +19,11 @@ const SUGGEST: Record<string, string[]> = {
   bearing_housing: ["Make it a pillow block", "Use a 6001 bearing", "Thicker walls", "Will it hold 300 N?"],
   threaded_fastener: ["Make it M6", "Make it a nut", "Make it 40 mm long", "Use nominal size, no clearance"],
   custom: ["Add a 2 mm chamfer", "Make it 30 mm tall", "Add an M5 tapped hole", "Will it hold 10 kg?"],
+  motor_mount: ["Use a 6 mm plate", "Remove the gussets", "Make the shaft 100 mm long", "Use a 5 mm shaft"],
+  sheet_metal_bracket: ["Make it a U-channel", "Make it 1.5 mm thick", "Make it 80 mm wide"],
+  snap_fit: ["Make it 25 mm long", "Make the hook 2 mm deep", "Make it thicker"],
+  hinge: ["Use 7 knuckles", "Make the leaves thicker", "Make it 60 mm long", "Use a 4 mm pin"],
+  standoff: ["Make it 20 mm long", "Make it M4", "Make it round", "Make it a spacer"],
 };
 
 /** Honest progress: elapsed seconds since the indicator appeared. */

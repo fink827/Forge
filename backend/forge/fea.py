@@ -553,9 +553,12 @@ def _component(spec: dict, setup: dict):
     if comp is None:
         raise DesignError(f"No component named '{name}'.")
     if comp.mesh_scale > 1:
-        raise DesignError("FEA isn't available for parts with real threads: resolving the thread "
-                          "teeth would need around a million elements. Analyse an unthreaded variant.")
+        raise DesignError(NO_FEA_ON_THREADS)
     return rd, comp
+
+
+NO_FEA_ON_THREADS = ("FEA isn't available for parts with real threads: resolving the thread "
+                     "teeth would need around a million elements. Analyse an unthreaded variant.")
 
 
 def _mesh_for(shape: cq.Shape, quality: str, table: dict | None = None, min_curvature: int = 10,
@@ -939,6 +942,8 @@ def suggest(spec: dict) -> dict:
     which faces are fixed, which carry the load, the direction, and a sentence saying so."""
     rd, comps = build_components(spec)
     c = comps[0]
+    if c.mesh_scale > 1:  # say so now, not after proposing faces that Run then refuses (judge-pass log #51)
+        raise DesignError(NO_FEA_ON_THREADS)
     fs = _faces_info(c.shape)
     t = rd.spec.template
     p = rd.params

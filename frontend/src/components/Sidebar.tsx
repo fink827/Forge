@@ -102,7 +102,7 @@ export default function Sidebar() {
                     {v.summary && <div className="pl-3.5 font-mono text-[10px] text-slate-500">{(v.summary.volume_mm3 / 1000).toFixed(2)} cm³ · {v.summary.mass_g.toFixed(1)} g</div>}
                   </button>
                   {!isHead && (
-                    <div className="mt-1 flex gap-3 pl-3.5 lg:hidden lg:group-hover:flex lg:group-focus-within:flex">
+                    <div className="mt-1 flex gap-3 pl-3.5 lg:opacity-60 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
                       <button onClick={() => s.startCompare(v.id)} className="flex items-center gap-1 text-[10.5px] text-sky-300 hover:underline">
                         <GitCompare size={10} />Compare with current
                       </button>

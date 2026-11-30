@@ -11,6 +11,9 @@ function fv(v: ParamValue | undefined) {
   return String(v ?? "—").replace(/_/g, " ");
 }
 
+/** Equal up to the kernel's own noise (a box measured 13.0000002 → 13.0000003 mm is unchanged). */
+const same = (a: number, b: number) => Math.abs(b - a) <= 1e-6 * Math.max(1, Math.abs(a));
+
 function Delta({ a, b, fmt }: { a: number; b: number; fmt: (n: number) => string }) {
   const d = b - a;
   const pct = a ? (d / a) * 100 : 0;
@@ -18,7 +21,7 @@ function Delta({ a, b, fmt }: { a: number; b: number; fmt: (n: number) => string
     <span className="font-mono">
       {fmt(a)} → {fmt(b)}{" "}
       <span className={clsx(Math.abs(pct) < 0.05 ? "text-slate-500" : d > 0 ? "text-amber-300" : "text-emerald-300")}>
-        ({d >= 0 ? "+" : ""}{pct.toFixed(1)} %)
+        {same(a, b) ? "(no change)" : Math.abs(pct) < 0.05 ? `(${d > 0 ? "+" : "−"}<0.1 %)` : `(${d > 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)} %)`}
       </span>
     </span>
   );
@@ -61,7 +64,7 @@ export default function ComparePanel() {
           <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11.5px]">
             <span className="text-slate-500">Volume</span><Delta a={A.volume_mm3} b={B.volume_mm3} fmt={(n) => fmtVol(n, units)} />
             <span className="text-slate-500">Mass</span><Delta a={A.mass_g} b={B.mass_g} fmt={(n) => `${n.toFixed(2)} g`} />
-            {(["X", "Y", "Z"] as const).map((ax, i) => (A.bbox_size[i] !== B.bbox_size[i] || i === 2) && (
+            {(["X", "Y", "Z"] as const).map((ax, i) => (!same(A.bbox_size[i], B.bbox_size[i]) || i === 2) && (
               <span key={ax} className="contents"><span className="text-slate-500">Size {ax}</span><Delta a={A.bbox_size[i]} b={B.bbox_size[i]} fmt={(n) => fmtLen(n, units, 2)} /></span>
             ))}
           </div>

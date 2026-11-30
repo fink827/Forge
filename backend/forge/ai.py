@@ -523,7 +523,7 @@ _UNITS_1 = {w: i for i, w in enumerate("zero one two three four five six seven e
                                        "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _TENS = {w: 10 * i for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()) if i >= 2}
 _AFTER_NUMBER = (r"(?=[\s-]+(?:tooth|teeth|t\b|holes?|knuckles?|slots?|screws?|bolts?|grooves?|spokes?|vents?|bosses|"
-                 r"mm\b|millimet|cm\b|inch|inches|degrees?|°|percent|%|kg\b|kilo|newtons?|n\b|lbs?\b|pounds?))")
+                 r"mm\b|millimet|cm\b|inch|inches|feet\b|foot\b|ft\b|degrees?|°|percent|%|kg\b|kilo|newtons?|n\b|lbs?\b|pounds?))")
 
 
 def _spelled_numbers(t: str) -> str:
@@ -797,6 +797,9 @@ class RuleInterpreter:
         t = re.sub(r"(\d),(\d)", r"\1.\2", t)
         t = _fractions(t)
         t = _spelled_numbers(t)
+        # feet ("3 feet", "2 ft", "a 1-foot plate") as inches, so the size is read (and one past the
+        # part's limit is refused with that limit) instead of being listed as not understood
+        t = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)[\s-]*(?:feet|foot|ft)\b", lambda m: f"{float(m.group(1)) * 12:g} inch", t)
         # "remove the vents", "get rid of all the holes", "without any fillets" → "no vents" …
         t = re.sub(r"\b(?:remove|delete|drop|eliminate|get rid of|take (?:off|away|out)|without)\s+"
                    r"(?:all\s+)?(?:the\s+|any\s+|its\s+)?", "no ", t)
@@ -965,14 +968,17 @@ class RuleInterpreter:
             if m:
                 setp("bore_diameter", _to_mm(float(m.group(1)), m.group(2)))
                 t = t.replace(m.group(0), " ")
-            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(tire|tyre)\s+groove", t):
+            # "no groove" is the tire groove (a wheel's other grooves are named: traction, tread);
+            # "no grooves" is both
+            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(tire|tyre)\s+groove|\bno\s+grooves?\b", t):
                 setp("tire_groove", False)
             elif re.search(r"(tire|tyre|o-?ring|rubber)", t) and re.search(r"groove|recess|channel|seat", t):
                 setp("tire_groove", True)
                 m = re.search(rf"groove\s*(?:\w+\s+){{0,3}}?{NUM}{UNIT}\s*deep", t)
                 if m:
                     setp("tire_groove_depth", _to_mm(float(m.group(1)), m.group(2)))
-            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(traction|tread)", t):
+            if re.search(r"(no|remove|without|delete)\s+(the\s+)?(traction|tread)", t) or (
+                    re.search(r"\bno\s+grooves\b", t) and base.get("traction_grooves")):
                 setp("traction_grooves", 0)
             elif re.search(r"traction|treads?\b|grip", t):
                 n = _count(t, r"(?:traction|tread|grooves)")

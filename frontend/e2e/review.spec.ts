@@ -97,3 +97,28 @@ test("design review: “fix the warnings” in the chat reshapes a wheel; a fix 
   }));
   expect(clipped).toEqual([]);
 });
+
+test("design review: a load the bracket carries with too little margin is sized from the review card", async ({ page }) => {
+  test.setTimeout(420_000);
+  await page.goto("/");
+  await page.getByText("L-Bracket", { exact: true }).click();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  const box = page.getByPlaceholder(/Describe a change/);
+  await box.fill("Will it hold 15 kg on the shelf?");
+  await box.press("Enter");
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 150_000 });               // a real finite-element run
+  await page.getByRole("button", { name: "Analysis", exact: true }).click();
+  const strength = page.getByTestId("review-strength");
+  await expect(strength).toContainText(/Strength under 147 N: safety factor 1\.\d\d/);           // 5.1 at 49 N, so about 1.7 at 147 N
+  await expect(page.getByTestId("review-summary")).toHaveText("No check has a warning or failure; the load you analysed is below.");
+  await strength.getByTestId("fix-strength").click();
+  // the existing sizing search: repeated FEA, the result confirmed on the fine mesh, saved as a version
+  await expect(page.getByTestId("opt-result")).toContainText(/Thickness 4 → 4\.\d mm/, { timeout: 360_000 });   // thicker, not lighter
+  await expect(page.getByTestId("opt-result")).toContainText(/SF 2\.\d\d/);
+  await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByText(/Sized for 147 N at safety factor ≥ 2: thickness 4 → 4\.\d mm/)).toBeVisible();
+  await expect(page.getByText(/safety factor 2\.\d\d ≥ 2 under 147 N/)).toBeVisible();
+  await expect(page.getByText(/confirmed on the fine mesh/).first()).toBeVisible();
+});

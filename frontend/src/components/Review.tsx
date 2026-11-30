@@ -98,15 +98,57 @@ export function ReviewStrip() {
   );
 }
 
+/** Part types the sizing search works on, and the dimension it moves (backend/forge/fea.py, SIZING). */
+const SIZED: Record<string, string> = { bracket: "thickness", mounting_plate: "thickness", bearing_housing: "wall", enclosure: "wall", custom: "height" };
+
+/** Strength, when an FEA run exists for exactly this design: the same "fix, then verify" for a
+ *  load. The fix is the existing sizing search (repeated FEA, confirmed on the fine mesh). */
+function useStrength() {
+  const { build, sim } = useForge();
+  if (!build || !sim.result || sim.resultHash !== build.spec_hash) return null;
+  const sf = sim.result.envelope?.safety_factor_p99 ?? sim.result.results.safety_factor_p99;
+  const load = Math.abs(sim.load.force_n);
+  if (!(sf < 2) || !(load > 0)) return null;
+  return { sf, load, cases: !!sim.result.cases?.length, dim: SIZED[build.spec.template] as string | undefined };
+}
+
+function StrengthItem({ s }: { s: NonNullable<ReturnType<typeof useStrength>> }) {
+  const { project, busy, sim, optimizeFromChat } = useForge();
+  const can = !!s.dim && !s.cases;
+  return (
+    <div data-testid="review-strength">
+      <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-200">
+        {s.sf < 1.2 ? <XCircle size={12} className="shrink-0 text-red-400" /> : <AlertTriangle size={12} className="shrink-0 text-amber-400" />}
+        Strength under {s.load.toFixed(0)} N: safety factor {s.sf.toFixed(2)}
+      </div>
+      <div className="mt-1.5 flex items-start gap-2 pl-5">
+        {can && (
+          <button disabled={!project || !!busy || sim.opt?.running} onClick={() => project && optimizeFromChat(project.id, s.load, 2)} data-testid="fix-strength"
+            className="mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-[#ff6b2c] px-2 text-[11px] font-semibold text-black transition hover:bg-[#ff7d45] disabled:opacity-40">
+            <Wrench size={11} />Size it
+          </button>
+        )}
+        <div className="min-w-0 text-[10.5px] leading-snug text-slate-500">
+          From your finite-element run on this design (99th-percentile stress); under 2 is a thin margin{s.sf < 1.2 ? ", under 1.2 is likely to fail" : ""}.{" "}
+          {can ? `Sizing finds the lightest ${s.dim} with a safety factor of 2 or more by repeated FEA, confirms it on the fine mesh and saves it as a new version.`
+            : s.cases ? "Sizing works on one load at a time: size it for the governing case in the FEA tab."
+            : "This part type has no sizing dimension: strengthen it yourself and run the FEA again."}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The design review at the top of the Analysis tab: every warning and failure with its fixes,
  *  "Fix all", and what the last fix run measured. */
 export function ReviewCard() {
   const { build, project, busy, fixing, fixChecks, lastFix } = useForge();
+  const strength = useStrength();
   const r = build?.review;
   if (!build || !r) return null;
   // shown until the design moves on (another edit, undo, a different version)
   const last = lastFix && project && lastFix.projectId === project.id && lastFix.head === project.head_version_id ? lastFix : null;
-  if (!r.issues && !last) return null;
+  if (!r.issues && !last && !strength) return null;
   const decide = r.items.filter((i) => i.options.length > 0 && !i.auto).length;
   const follows = r.items.filter((i) => i.follows).length;
   const none = r.items.filter((i) => !i.options.length && !i.follows).length;
@@ -119,13 +161,13 @@ export function ReviewCard() {
   return (
     <div className="mb-3 rounded-lg bg-white/[0.03] p-2.5 ring-1 ring-white/[0.08]" data-testid="review-card">
       <div className="flex items-center gap-2">
-        <ShieldCheck size={13} className={r.issues ? "text-amber-400" : "text-emerald-400"} />
+        <ShieldCheck size={13} className={r.issues || strength ? "text-amber-400" : "text-emerald-400"} />
         <span className="text-[12px] font-semibold text-slate-100">Design review</span>
         <span className="ml-auto rounded bg-violet-500/10 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-violet-300 ring-1 ring-violet-500/25"
           title="Deterministic engineering rules and a search over one dimension; every fix is confirmed by rebuilding the part">Rules, verified</span>
       </div>
       <div className="mt-1.5 text-[11.5px] leading-snug text-slate-300" data-testid="review-summary">
-        {r.issues === 0 ? "No warnings or failures are left."
+        {r.issues === 0 ? (strength ? "No check has a warning or failure; the load you analysed is below." : "No warnings or failures are left.")
           : `${r.issues} check${r.issues === 1 ? " needs" : "s need"} attention: ${parts.join(", ")}.`}
       </div>
       {r.auto > 0 && (
@@ -135,8 +177,9 @@ export function ReviewCard() {
           {fixing === "*" ? "Fixing, rebuilding, re-checking…" : `Fix ${r.auto === 1 ? "it" : `all ${r.auto}`} and re-check`}
         </button>
       )}
-      {r.items.length > 0 && (
+      {(r.items.length > 0 || strength) && (
         <div className="mt-2.5 space-y-2.5 border-t border-white/[0.06] pt-2.5">
+          {strength && <StrengthItem s={strength} />}
           {r.items.map((i) => (
             <div key={i.id} data-testid={`review-item-${i.id}`}>
               <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-200">

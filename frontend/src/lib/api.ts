@@ -1,4 +1,4 @@
-import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, ShareLink, SharedDesign, Spec, StepImportResult, TemplateDef, Version, Views } from "./types";
+import type { Build, ConvergenceEvent, ConvergenceResult, ConvergenceRow, FeaLoad, FeaResult, FitResult, FixOutcome, GenEvent, GenRequest, GenResult, Health, OptimizeEvent, OptimizeResult, Material, Message, ModalResult, Project, ProjectSummary, SavedComponent, ShareLink, SharedDesign, Spec, StepImportResult, TemplateDef, Version, Views } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, public errors: string[] = [], public status = 0) { super(message); }
@@ -179,6 +179,9 @@ export const api = {
     post<{ project: Project; version: Version; build: Build }>(`/projects/${id}/restore/${versionId}`),
   chat: (id: string, message: string) =>
     post<{ project: Project; reply: Message; build: Build | null; version: Version | null }>(`/projects/${id}/chat`, { message }, true),
+  /** Design review: fix every warning that needs no decision, or one option of one check. */
+  fix: (id: string, body: { check_id?: string; option?: number }) =>
+    post<{ project: Project; reply: Message; build: Build | null; version: Version | null; outcome: FixOutcome }>(`/projects/${id}/fix`, body),
   checkKey: () => post<{ ok: boolean; model?: string; error?: string }>("/llm/check", {}, true),
   components: () => req<SavedComponent[]>("/components"),
   saveComponent: (name: string, spec: Spec) => post<SavedComponent>("/components", { name, spec }),

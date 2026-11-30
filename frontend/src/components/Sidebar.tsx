@@ -14,7 +14,7 @@ function ago(t: number) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-const SOURCE_LABEL: Record<string, string> = { llm: "AI", rules: "Parser", manual: "Edit", template: "Template", restore: "Restore", import: "Import" };
+const SOURCE_LABEL: Record<string, string> = { llm: "AI", rules: "Parser", manual: "Edit", template: "Template", restore: "Restore", import: "Import", fix: "Review" };
 
 export function Logo() {
   return (

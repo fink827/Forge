@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useForge } from "@/lib/store";
 import ApiKeySettings from "./ApiKeySettings";
 import type { Change, Message, ParamValue } from "@/lib/types";
+import { FixTable, ReviewStrip } from "./Review";
 
 const SUGGEST: Record<string, string[]> = {
   wheel: ["Make the wheel 20% wider", "Add traction grooves", "Change the shaft hole to 6 mm", "Add six evenly spaced mounting holes", "Round the outer edges", "Print it without supports"],
@@ -78,6 +79,7 @@ function Bubble({ m }: { m: Message }) {
         user ? "bg-white/[0.07] text-slate-100" : "bg-[#151a20] text-slate-200 ring-1 ring-white/[0.06]", m.pending && "opacity-70")}>
         <div className="whitespace-pre-wrap">{m.content}</div>
         {meta?.changes && <ChangeChips changes={meta.changes} />}
+        {meta?.review && <FixTable outcome={meta.review} compact />}
         {!!meta?.assumptions?.length && (
           <ul className="mt-2 space-y-0.5 text-[11px] text-slate-400">
             {meta.assumptions.map((a, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-600">•</span>{a}</li>)}
@@ -97,7 +99,7 @@ function Bubble({ m }: { m: Message }) {
           <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500">
             <span className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5">
               {meta.engine === "llm" ? <Sparkles size={9} /> : <Cpu size={9} />}
-              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine === "import" ? "STEP import · OpenCascade" : meta.engine === "measure" ? "Measured · OpenCascade B-rep" : meta.engine}
+              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine === "import" ? "STEP import · OpenCascade" : meta.engine === "measure" ? "Measured · OpenCascade B-rep" : meta.engine === "review" ? "Design review · rules, verified by rebuild" : meta.engine}
             </span>
             {meta.action && <span className="uppercase tracking-wide">{meta.action}</span>}
             {(meta.attempts || 1) > 1 && <span>{meta.attempts} attempts (validated repair)</span>}
@@ -226,6 +228,7 @@ export default function Assistant() {
         <div ref={end} />
       </div>
       <div className="border-t border-white/[0.06] p-3">
+        <ReviewStrip />
         {sugg.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1">
             {sugg.slice(0, 6).map((s) => (

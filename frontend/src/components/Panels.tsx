@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { api } from "@/lib/api";
 import { fmtArea, fmtLen, fmtVol, useForge } from "@/lib/store";
 import type { AssemblyMate, Check, FitResult, FlatPattern, Views } from "@/lib/types";
+import { ReviewCard } from "./Review";
 
 const KIND: Record<Check["kind"], { label: string; cls: string; tip: string }> = {
   geometric: { label: "Measured", cls: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/25", tip: "Computed from the actual B-rep / mesh geometry" },
@@ -163,6 +164,7 @@ export function AnalysisPanel() {
   const counts = a.checks.reduce((m, c) => ({ ...m, [c.status]: (m[c.status] || 0) + 1 }), {} as Record<string, number>);
   return (
     <div className="h-full overflow-y-auto px-3 py-3">
+      <ReviewCard />
       <div className="mb-2 flex items-center gap-2"><h4 className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Geometry</h4><Kind k="geometric" /></div>
       <div className="grid grid-cols-2 gap-1.5">
         <Stat label="Size X × Y × Z" value={t.bbox_size.map((v) => (units === "in" ? v / 25.4 : v).toFixed(units === "in" ? 3 : 2)).join(" × ")} sub={units} />
@@ -243,7 +245,7 @@ export function AnalysisPanel() {
         {checks.map((c) => {
           const S = STATUS[c.status];
           return (
-            <div key={c.id} className="rounded-lg bg-white/[0.025] p-2.5 ring-1 ring-white/[0.06]">
+            <div key={c.id} className="rounded-lg bg-white/[0.025] p-2.5 ring-1 ring-white/[0.06]" data-testid={`check-${c.id}`} data-status={c.status}>
               <div className="flex items-center gap-2">
                 <S.icon size={13} className={S.cls} />
                 <span className="text-[12px] font-medium text-slate-200">{c.title}</span>

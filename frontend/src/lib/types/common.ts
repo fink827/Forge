@@ -89,6 +89,8 @@ export interface Build {
   explode?: { component: string; direction: number[]; distance: number }[];
   assembly?: AssemblyReport | null;
   flat_pattern?: FlatPattern | null;
+  /** fixes for the warnings and failures (design review) */
+  review?: import("./agent").Review | null;
 }
 export interface Version {
   id: string; project_id: string; parent_id: string | null; number: number; spec: Spec;
@@ -102,6 +104,8 @@ export interface Message {
     engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
     errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
     load_n?: number; target_sf?: number; max_deflection_mm?: number;
+    /** a design-review fix: every check before → after */
+    review?: import("./agent").FixOutcome;
   } | null;
   created_at: number;
   pending?: boolean;

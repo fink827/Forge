@@ -277,9 +277,14 @@ export default function Workspace() {
             <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-white/[0.06] px-1">
               {TABS.map((t) => (
                 <button key={t.id} onClick={() => s.setRightTab(t.id)} aria-label={t.label} title={t.label}
-                  className={clsx("flex h-7 flex-auto items-center justify-center gap-[3px] whitespace-nowrap rounded-md px-0.5 text-[11px] font-medium transition",
+                  className={clsx("relative flex h-7 flex-auto items-center justify-center gap-[3px] whitespace-nowrap rounded-md px-0.5 text-[11px] font-medium transition",
                     s.rightTab === t.id ? "bg-white/[0.08] text-slate-100" : "text-slate-500 hover:text-slate-300")}>
                   <t.icon size={12} className="shrink-0 md:max-xl:hidden" /><span className="hidden min-[400px]:inline">{t.label}</span>
+                  {/* design review: how many checks need attention; absolute, so the six labels keep their width */}
+                  {t.id === "analysis" && !!s.build?.review?.issues && (
+                    <span data-testid="review-badge" title={`${s.build.review.issues} check${s.build.review.issues === 1 ? "" : "s"} with a warning or failure`}
+                      className="pointer-events-none absolute right-0 top-0 grid h-[11px] min-w-[11px] place-items-center rounded-full bg-amber-400 px-[2px] font-mono text-[8px] font-bold leading-none text-black">{s.build.review.issues}</span>
+                  )}
                 </button>
               ))}
             </div>

@@ -185,7 +185,9 @@ class WheelTemplate(Template):
             (-r["R"] - 1, -r["R"] - 1, -W / 2 - 0.01), (r["R"] + 1, r["R"] + 1, W / 2 + 0.01)
         )
         if p["edge_fillet"] or p["edge_chamfer"]:
-            body = body.edges(cq.selectors.RadiusNthSelector(0, directionMax=True)).edges(
+            # the two circles of the largest radius: the rim's outer edges. (`directionMax=True`
+            # is CadQuery's default and picks the SMALLEST radius, which here is the hub.)
+            body = body.edges(cq.selectors.RadiusNthSelector(0, directionMax=False)).edges(
                 outer_sel)
             body = (body.fillet(p["edge_fillet"]) if p["edge_fillet"]
                     else body.chamfer(p["edge_chamfer"]))
@@ -234,8 +236,8 @@ class WheelTemplate(Template):
                     .circle(r["R"] - p["tire_groove_depth"]).extrude(gw)
                     .translate((0, 0, -gw / 2)))
             if p["tire_thickness"] > 1.0:
-                tire = tire.faces(">Z or <Z").edges(
-                    cq.selectors.RadiusNthSelector(0, directionMax=True)).fillet(
+                tire = tire.faces(">Z or <Z").edges(  # its outer edges (largest radius)
+                    cq.selectors.RadiusNthSelector(0, directionMax=False)).fillet(
                     min(p["tire_thickness"], gw) * 0.3)
             comps.append(Component("Tire", tire.val().clean(), material="tpu", feature="Tire (TPU)"))
         return comps

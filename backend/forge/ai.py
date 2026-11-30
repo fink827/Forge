@@ -435,16 +435,33 @@ GENERIC_DIM_WORDS = {"width", "wide", "thick", "thickness", "height", "tall", "l
                      "diameter", "deep", "depth", "thicker", "thinner", "rounded", "round", "od"}
 
 
-def _named_target(tpl, t: str, word: str) -> str | None:
-    """'make the HUB bigger' / 'a deeper TIRE GROOVE' → the float parameter that phrase names."""
+# The parameter-name endings each relative word's dimension can change ("hub_extension" is a
+# length, "gusset_thickness" a thickness, "hub_diameter" neither: "make the hub longer" changed the
+# hub's diameter, and "make the gusset thicker" the plate's thickness, judge-pass log #68). A round
+# thing made wider or thicker gets a bigger diameter ("make the hub wider", "a thicker shaft").
+DIM_ENDINGS = {"width": ("width", "diameter"), "thickness": ("thickness", "wall", "diameter"),
+               "height": ("height", "length", "extension"), "length": ("length", "extension", "height"),
+               "depth": ("depth",)}
+SIZE_ENDINGS = ("width", "thickness", "wall", "height", "length", "extension", "depth", "diameter")
+
+
+def _named_target(tpl, t: str, word: str, dim: str | None = None) -> str | None:
+    """'make the HUB bigger' / 'a deeper TIRE GROOVE' → the float parameter that phrase names.
+    With the word's `dim` ("length" for "longer"), a size of another kind is never chosen, and a
+    parameter named "<part> <dim>" is found by its part alone ("the gusset" → gusset_thickness)."""
     m = re.search(rf"\b{word}\b", t)
     before = re.split(r"\b(?:and|with|make|it|by|is|so)\b|[.,;]", t[max(0, m.start() - 40):m.start()])[-1]
     after = re.split(r"\b(?:and|with|than|by|so)\b|[.,;]", t[m.end():m.end() + 30])[0]
     best = None
+    want = DIM_ENDINGS.get(dim or "")
     for p in tpl.params:
         if p.kind != "float":
             continue
-        for alias in (p.name.replace("_", " "), *p.aliases):
+        parts = p.name.split("_")
+        if want and parts[-1] in SIZE_ENDINGS and parts[-1] not in want:
+            continue
+        own = [" ".join(parts[:-1])] if want and parts[-1] in want and len(parts) > 1 else []
+        for alias in (p.name.replace("_", " "), *p.aliases, *own):
             if alias in GENERIC_DIM_WORDS or len(alias) < 3:
                 continue
             for seg in (before, after):
@@ -1653,17 +1670,15 @@ class RuleInterpreter:
                     t = t.replace(cm.group(0), " chamfer ")
 
         # --- relative changes: "20% wider", "make it thicker", "increase width by 5 mm"
+        zero_note = None
         for word, (dim, sign) in SCALE_WORDS.items():
             if not re.search(rf"\b{word}\b", t):
                 continue
             pm = re.search(rf"{NUM}\s*(?:%|percent)\s*{word}", t)
             am = re.search(rf"{NUM}{UNIT}\s*{word}", t)
-            named, mapped = _named_target(tpl, t, word), DIM_MAP.get(tid, {}).get(dim)
-            # "make the leaves thicker": the leaves are named, but their WIDTH can't be made thicker;
-            # the part's own thickness is what is meant
-            if named and mapped and dim in mapped and dim not in named and any(
-                    d in named for d in ("width", "length", "height", "diameter", "depth", "thickness")):
-                named = None
+            # "make the leaves thicker": the leaves are named, but their WIDTH can't be made thicker, so
+            # `_named_target` passes over leaf_width and the part's own thickness is what changes
+            named, mapped = _named_target(tpl, t, word, dim), DIM_MAP.get(tid, {}).get(dim)
             target = named or mapped
             if not target:
                 continue
@@ -1672,6 +1687,11 @@ class RuleInterpreter:
                 if nm in updates or nm not in pnames:
                     continue
                 cur = float(base[nm])
+                if cur == 0 and not am:  # a share of nothing is nothing: ask for an amount
+                    zero_note = (f"{tpl.param(nm).label} is 0 mm now, so a percentage of it is still 0: set "
+                                 f"{tpl.param(nm).label} in Params ({tpl.param(nm).description[:1].lower()}"
+                                 f"{tpl.param(nm).description[1:]}).")
+                    continue
                 if pm:
                     new = cur * (1 + sign * float(pm.group(1)) / 100)
                 elif am:
@@ -1739,7 +1759,8 @@ class RuleInterpreter:
         if action == "modify" and not updates and not material and feats in (None, (current or {}).get("features")):
             return Interpretation(DesignAction(
                 action="clarify",
-                explanation=("I couldn't identify a supported change in that request. Try e.g. "
+                explanation=((zero_note + " (Offline rule-based parser.)") if zero_note else
+                             "I couldn't identify a supported change in that request. Try e.g. "
                              "'make it 20% wider', 'change the shaft hole to 6 mm', 'add six "
                              "mounting holes', 'add a 1 mm chamfer'. (Offline rule-based parser — "
                              "add your Anthropic API key in Settings for full natural-language understanding.)")),

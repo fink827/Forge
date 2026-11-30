@@ -83,3 +83,33 @@ def test_the_new_chips_build_without_a_failed_check(tid):
         b = build_design(r.spec)
         fails = [c["title"] for c in b["analysis"]["checks"] if c["status"] == "fail"]
         assert not fails, (chip, fails)
+
+
+@pytest.mark.parametrize("tid,msg,param", [
+    ("wheel", "make the hub wider", "hub_diameter"),          # a wider round hub: a bigger diameter
+    ("wheel", "make the hub thicker", "hub_diameter"),
+    ("wheel", "make the web thicker", "web_thickness"),
+    ("bracket", "make the gusset thicker", "gusset_thickness"),  # was the plate's thickness (log #68)
+    ("motor_mount", "make the gussets thicker", "gusset_thickness"),
+    ("motor_mount", "make the shaft thicker", "shaft_diameter"),
+    ("motor_mount", "make the shaft longer", "shaft_length"),
+    ("hinge", "make the pin thicker", "pin_diameter"),
+    ("hinge", "make the leaves thicker", "thickness"),         # not the leaf WIDTH
+    ("timing_pulley", "make the hub longer", "hub_length"),
+    ("standoff", "make the stud longer", "stud_length"),
+])
+def test_a_named_part_changes_the_size_the_word_is_about(tid, msg, param):
+    u, r = updates(msg, default_spec(tid))
+    changed = {k for k in u if k != "gusset"}  # "the gusset" on a bracket without one also turns it on
+    assert changed == {param}, (msg, u, r.action.explanation)
+
+
+def test_make_the_hub_longer_changes_the_hub_extension_not_its_diameter():
+    """It grew the hub's DIAMETER by 25 % (judge-pass log #68)."""
+    cur = default_spec("wheel")
+    u, r = updates("make the hub longer", cur)
+    assert u == {} and r.action.action == "clarify"           # 25 % of 0 mm is still 0: say so
+    assert "Hub extension is 0 mm" in r.action.explanation and "Params" in r.action.explanation
+    cur["params"]["hub_extension"] = 4.0
+    u, _ = updates("make the hub longer", cur)
+    assert u == {"hub_extension": 5.0}

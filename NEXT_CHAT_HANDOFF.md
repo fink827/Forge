@@ -197,6 +197,8 @@ one big feature (suggested: design review with one-click verified fixes); patche
 push before the freeze. Restart only your own server by port (`pkill -f "forge.api:app --host 127.0.0.1
 --port 8000"`), never the bare `pkill -f "uvicorn forge.api"`, while it runs.
 
+**Update 2026-11-30 (night).** **Measured answers** (judge-pass log #22): a question about the current design ("what is the mass?", "how big is it?", volume, surface area, material, filament) is answered from that design's own build (`forge.ai.measurement_question`, `routes/chat.py` `_measured_answer`), shown as "Measured · OpenCascade B-rep"; no version is added. Edits and other questions ("make it lighter", "Will it hold 5 kg?", "what size bolt do I need?") go where they did before; a question before any design goes to the interpreter. Backend 935/935, browser 37/37 (load average 291 when the browser run ended, with the parallel session running). The Mac app is still the `80dd7ce` build: it lacks the parser changes since and this; rebuild after integrating the parallel session's patches.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

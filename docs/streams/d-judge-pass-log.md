@@ -93,6 +93,11 @@ P1 or P2 is open and listed in the return brief.
   2560, Raspberry Pi 4/5, Zero, Pico (sizes from the makers' pages, listed in `forge.ai.BOARDS`).
   The reply says the height is unchanged and connector openings are the user's. A test builds the
   box and checks a board-sized slab on its floor touches nothing, and one 2.1 mm larger a side does.
+- **#22 (questions):** "what is the mass?", "how big is it?", "what's the volume / surface area /
+  material?", "how much filament will it use?" are answered from the current design's own build
+  (exact volume, mass = volume × density, exact bounding box; the filament figure is the Make tab's
+  estimate and says so), shown as "Measured · OpenCascade B-rep", with no new version. Requests that
+  ask for a change are never taken as questions. `tests/test_measured_answers.py`.
 - **#68:** a named part changes the size the word is about: "make the hub longer" no longer grows
   the hub's diameter (it changes the hub extension, and says so when that is 0 mm and a percentage
   can't grow it), "make the gusset thicker" changes the gusset's thickness, not the plate's; "make

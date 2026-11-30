@@ -1,8 +1,8 @@
 # Recording the demo video (Matthew)
 
 You drive the app and talk; this is the shot list. Target **about 3 minutes** (the rules ask for
-2–4). Every sentence below was checked against the offline interpreter on 2026-11-27: it reads
-each one as intended. The clicks were walked once in the app on 2026-11-27 (all 7 shots work; shot 7's
+2–4). Every sentence below was checked against the offline interpreter on 2026-11-27, and again
+after each parser change on 2026-11-30 (same designs, same replies): it reads each one as intended. The clicks were walked once in the app on 2026-11-27 (all 7 shots work; shot 7's
 file picker is covered by the browser tests).
 
 ## Before you record

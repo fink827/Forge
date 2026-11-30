@@ -88,6 +88,11 @@ P1 or P2 is open and listed in the return brief.
   both kinds. `tests/test_parser_feet_grooves.py`.
 - **#51:** FEA Suggest on a part with real threads says FEA isn't available, instead of proposing
   faces that Run then refused.
+- **#68:** a named part changes the size the word is about: "make the hub longer" no longer grows
+  the hub's diameter (it changes the hub extension, and says so when that is 0 mm and a percentage
+  can't grow it), "make the gusset thicker" changes the gusset's thickness, not the plate's; "make
+  the hub wider", "make the shaft thicker" and "make the pin thicker" now grow those diameters. The
+  parser eval sets score exactly as before (`docs/evidence/parser`).
 - **#38 and the P2 UI list:** Compare / Restore are always shown in Design History (dimmed until
   hover); the Export menu says "assembly" only for multi-part designs ("solid" otherwise); the
   compare panel says "(no change)" for an unchanged size instead of "+0.0 %"; the fit lookup

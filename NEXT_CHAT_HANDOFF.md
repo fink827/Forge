@@ -173,6 +173,11 @@ load cases, three generative runs) passed when re-run on their own (4.4 min). Sc
 on `68994b0`: 522 MB (the `a442b90` build was 518 MB; a rebuild reusing that build's Python also gave
 522, so the 4 MB is not leftover caches; not pinned down), smoke PASS (start 15 s, Draft generative
 35 s), and the 140 thread, standoff and follow-up tests pass on its own Python 3.12.
+Then `1ec544e`: a named part changes the size the word is about ("make the hub longer" grew the
+hub's diameter, "make the gusset thicker" the plate; judge-pass log #68); parser eval sets
+unchanged (27/27, 54/54, 46/46, 57/59, 60/61, 62/62); backend 897 passed; browser 36 of 37 in the
+full run (iCloud load 24–28), the generative test that timed out passed alone. CI: green on
+`08e04dc` and `be172e1` (Matthew read Actions); the red runs before `08e04dc` were the lint error.
 
 The state on 2026-11-12, for history:
 

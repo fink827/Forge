@@ -143,14 +143,18 @@ test("guided demo tour drives the real app end to end", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Run the 2-minute guided demo/ }).click();
   const cap = page.getByTestId("tour-caption");
-  await expect(cap).toContainText("1/7");
-  await expect(cap).toContainText("2/7", { timeout: 60_000 });
+  await expect(cap).toContainText("1/8");
+  await expect(cap).toContainText("2/8", { timeout: 60_000 });
   await expect(page.getByText("Z 18.00 mm")).toBeVisible({ timeout: 60_000 });       // the edit really happened
-  await expect(cap).toContainText("5/7", { timeout: 60_000 });
+  await expect(cap).toContainText("4/8", { timeout: 60_000 });
+  // design review: the centred web's overhang warning is fixed and the rebuilt wheel passes
+  await expect(page.getByTestId("review-last")).toContainText(/Print orientation\s*warn\s*pass/, { timeout: 60_000 });
+  await expect(page.getByTestId("review-last")).toContainText("Web position center → flush");
+  await expect(cap).toContainText("6/8", { timeout: 60_000 });
   await expect(page.getByTestId("motion-rpm")).toContainText("Driven pulley 10 rpm", { timeout: 60_000 });
-  await expect(cap).toContainText("6/7", { timeout: 60_000 });
+  await expect(cap).toContainText("7/8", { timeout: 60_000 });
   await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 120_000 });   // real FEA ran
-  await expect(cap).toContainText("7/7", { timeout: 90_000 });
+  await expect(cap).toContainText("8/8", { timeout: 90_000 });
   // a real optimiser run on the same bracket and load, verified by the separate FEA
   await expect(page.getByTestId("gen-result")).toBeVisible({ timeout: 150_000 });
   await expect(page.getByTestId("gen-verified")).toContainText("Checked by a different solver");

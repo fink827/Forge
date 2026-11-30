@@ -118,6 +118,12 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
         await wait(4500);
         get().setView({ thinWalls: false });
       }],
+      // design review (lib/store/agent.ts): the wheel's centred web hangs in mid-air when printed flat
+      ["Design review: the print warning is cured by one dimension, and the rebuilt part is measured again", async () => {
+        set({ rightTab: "analysis" });
+        await get().fixChecks();
+        await wait(5500);
+      }],
       ["Features map to faces: the traction grooves, traced through the build history", async () => {
         set({ rightTab: "features", featureFocus: "Traction grooves" });
         await wait(4000);

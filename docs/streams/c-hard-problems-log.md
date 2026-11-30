@@ -288,6 +288,14 @@ Open for Matthew (no action needed unless wanted): raising the cap for the high 
 would make the hero about 7 % stiffer for about 2.6× the optimiser time, and would change every
 hero number. Not recommended before the deadline.
 
+**Update 2026-11-29.** The table above is from `81f6773`. `convergence.md` was regenerated on
+`148a1b4` (the design kept inside the part by an exact distance, 2026-11-28). The direction
+holds and the spread is wider: the verified safety factor moves by −0.8 % to +9.5 % when run on
+(the hero: 21.60 → 23.65, deflection −8.2 %, mass +0.09 %, still not settled at the cap and
+still short of the tolerance at 300 iterations); the part-only bracket now settles at 102
+iterations and moves by −0.4 %. Every deflection is again lower when run on (−0.2 % to −8.2 %),
+so the stiffness numbers quoted from the capped runs remain on the low side. Cap kept.
+
 ## Task 3 · Exact GT2 pulley volume, cheaply
 
 Branch `matthew/gt2-volume`.

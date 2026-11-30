@@ -7,114 +7,114 @@
    "cap": {
     "iterations": 105,
     "converged": false,
-    "change": 0.06568117259527956,
-    "compliance": 1.4065422447125833,
-    "gray_level": 0.03753581128056577,
+    "change": 0.0478819949451198,
+    "compliance": 1.4114283661641969,
+    "gray_level": 0.037750309208536094,
     "settle": {
      "window": 10,
      "voxels": 98838,
      "tol": 0.01,
-     "compliance_change": 0.006577017903362393,
-     "moving": 432,
-     "moving_share": 0.00437078856310326,
+     "compliance_change": 0.0070664184791060505,
+     "moving": 438,
+     "moving_share": 0.0044314939598130276,
      "settled": false
     },
     "tail": [
      {
       "i": 94,
-      "compliance": 1.4168864050496257,
-      "change": 0.07398697879742144,
-      "moving": 444
+      "compliance": 1.4224213129438603,
+      "change": 0.07526827254783336,
+      "moving": 410
      },
      {
       "i": 95,
-      "compliance": 1.4157930982378935,
-      "change": 0.06594984001710041,
-      "moving": 461
+      "compliance": 1.421402109652794,
+      "change": 0.05624235707548936,
+      "moving": 410
      },
      {
       "i": 96,
-      "compliance": 1.4147402872703014,
-      "change": 0.06088300233846278,
-      "moving": 432
+      "compliance": 1.4204630562219192,
+      "change": 0.06642536270104113,
+      "moving": 408
      },
      {
       "i": 97,
-      "compliance": 1.413758385193191,
-      "change": 0.058005054540698875,
-      "moving": 391
+      "compliance": 1.4195368483090416,
+      "change": 0.06368135936574248,
+      "moving": 434
      },
      {
       "i": 98,
-      "compliance": 1.4128680485180742,
-      "change": 0.04844169685288613,
-      "moving": 348
+      "compliance": 1.4185474131109794,
+      "change": 0.0665363986746334,
+      "moving": 438
      },
      {
       "i": 99,
-      "compliance": 1.4120323014664062,
-      "change": 0.04524637630190825,
-      "moving": 339
+      "compliance": 1.4175555247432925,
+      "change": 0.07104989925073213,
+      "moving": 418
      },
      {
       "i": 100,
-      "compliance": 1.4112470433738717,
-      "change": 0.04661499251847051,
-      "moving": 334
+      "compliance": 1.4165913017636187,
+      "change": 0.06846025967297514,
+      "moving": 371
      },
      {
       "i": 101,
-      "compliance": 1.4104385867995677,
-      "change": 0.04718581447903941,
-      "moving": 313
+      "compliance": 1.415700130035206,
+      "change": 0.06787623094940198,
+      "moving": 327
      },
      {
       "i": 102,
-      "compliance": 1.4096514875259316,
-      "change": 0.04789245344658588,
-      "moving": 283
+      "compliance": 1.4148597455937233,
+      "change": 0.06577396926874352,
+      "moving": 323
      },
      {
       "i": 103,
-      "compliance": 1.4088615031167666,
-      "change": 0.049648228080071244,
-      "moving": 279
+      "compliance": 1.4140056615330439,
+      "change": 0.0598311337710678,
+      "moving": 331
      },
      {
       "i": 104,
-      "compliance": 1.4080570938949932,
-      "change": 0.05535902040279089,
-      "moving": 261
+      "compliance": 1.4131088913189958,
+      "change": 0.050122361894508916,
+      "moving": 328
      },
      {
       "i": 105,
-      "compliance": 1.4073004848564947,
-      "change": 0.06568117259527956,
-      "moving": 250
+      "compliance": 1.4122306893843288,
+      "change": 0.0478819949451198,
+      "moving": 301
      }
     ],
     "voxels": 98838,
-    "mass_g": 6.647759565176725,
-    "safety_factor_p99": 21.73146540036773,
-    "p99_von_mises_mpa": 2.3008112466798454,
-    "max_displacement_mm": 0.05452873531794165,
+    "mass_g": 6.648284490834134,
+    "safety_factor_p99": 21.60240611020305,
+    "p99_von_mises_mpa": 2.314556987074901,
+    "max_displacement_mm": 0.05454463713308761,
     "method": "p2-tet",
-    "optimise_s": 208.41,
+    "optimise_s": 514.56,
     "notes": [
-     "The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.066)."
+     "The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.048)."
     ]
    },
    "long": {
     "iterations": 300,
     "converged": false,
-    "change": 0.028733303339451455,
-    "compliance": 1.34655848947765,
-    "gray_level": 0.03934982633334735,
+    "change": 0.02587163625204364,
+    "compliance": 1.3514824226128788,
+    "gray_level": 0.039497818251384056,
     "settle": {
      "window": 10,
      "voxels": 98838,
      "tol": 0.01,
-     "compliance_change": 0.0010588187918003072,
+     "compliance_change": 0.0009770479460678044,
      "moving": 29,
      "moving_share": 0.0002934094174305429,
      "settled": true
@@ -122,86 +122,86 @@
     "tail": [
      {
       "i": 289,
-      "compliance": 1.3481152308705249,
-      "change": 0.027590414854499756,
-      "moving": 25
-     },
-     {
-      "i": 290,
-      "compliance": 1.347984250910567,
-      "change": 0.030106932212031645,
-      "moving": 25
-     },
-     {
-      "i": 291,
-      "compliance": 1.347850714915208,
-      "change": 0.026170897746298882,
-      "moving": 25
-     },
-     {
-      "i": 292,
-      "compliance": 1.3477205883004029,
-      "change": 0.020819940761272998,
+      "compliance": 1.3529337474504843,
+      "change": 0.029245736072528006,
       "moving": 24
      },
      {
-      "i": 293,
-      "compliance": 1.3476033270815444,
-      "change": 0.02621383145386863,
-      "moving": 27
+      "i": 290,
+      "compliance": 1.3528028857380394,
+      "change": 0.030580902084716588,
+      "moving": 21
      },
      {
-      "i": 294,
-      "compliance": 1.3474749078309016,
-      "change": 0.03213965031296634,
-      "moving": 27
-     },
-     {
-      "i": 295,
-      "compliance": 1.3473392003121418,
-      "change": 0.0287526335078504,
-      "moving": 20
-     },
-     {
-      "i": 296,
-      "compliance": 1.3472094686548501,
-      "change": 0.01983281826596664,
-      "moving": 18
-     },
-     {
-      "i": 297,
-      "compliance": 1.3470881920486404,
-      "change": 0.02803254243080061,
-      "moving": 23
-     },
-     {
-      "i": 298,
-      "compliance": 1.3469486674951412,
-      "change": 0.03178351457537906,
-      "moving": 28
-     },
-     {
-      "i": 299,
-      "compliance": 1.3468046688445316,
-      "change": 0.026385825261097062,
+      "i": 291,
+      "compliance": 1.3526697182840115,
+      "change": 0.035660013862568785,
       "moving": 29
      },
      {
-      "i": 300,
-      "compliance": 1.3466694508711665,
-      "change": 0.028733303339451455,
+      "i": 292,
+      "compliance": 1.3525251260593552,
+      "change": 0.02658159725506326,
+      "moving": 21
+     },
+     {
+      "i": 293,
+      "compliance": 1.3524033707357646,
+      "change": 0.03037955431992001,
+      "moving": 26
+     },
+     {
+      "i": 294,
+      "compliance": 1.3522912131847928,
+      "change": 0.022072995599071832,
       "moving": 25
+     },
+     {
+      "i": 295,
+      "compliance": 1.3521756673671783,
+      "change": 0.02704815930933721,
+      "moving": 25
+     },
+     {
+      "i": 296,
+      "compliance": 1.3520569904095945,
+      "change": 0.0334379970642627,
+      "moving": 24
+     },
+     {
+      "i": 297,
+      "compliance": 1.3519382272038543,
+      "change": 0.02308959660318155,
+      "moving": 21
+     },
+     {
+      "i": 298,
+      "compliance": 1.3518232307017974,
+      "change": 0.02251922567665182,
+      "moving": 21
+     },
+     {
+      "i": 299,
+      "compliance": 1.3517077990064574,
+      "change": 0.0215327624007306,
+      "moving": 12
+     },
+     {
+      "i": 300,
+      "compliance": 1.3516056427770589,
+      "change": 0.02587163625204364,
+      "moving": 21
      }
     ],
     "voxels": 98838,
-    "mass_g": 6.654495726556745,
-    "safety_factor_p99": 22.45563650940145,
-    "p99_von_mises_mpa": 2.2266124578150617,
-    "max_displacement_mm": 0.05063873990313608,
+    "mass_g": 6.654383054853036,
+    "safety_factor_p99": 23.649532289366167,
+    "p99_von_mises_mpa": 2.1142067161506666,
+    "max_displacement_mm": 0.05008208505671239,
     "method": "p2-tet",
-    "optimise_s": 539.09,
+    "optimise_s": 911.38,
     "notes": [
-     "The optimiser ran its full 300 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.11 % and at most 29 of 98,838 voxels (0.03 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.029)."
+     "The optimiser ran its full 300 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.10 % and at most 29 of 98,838 voxels (0.03 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.026)."
     ]
    }
   },
@@ -210,201 +210,201 @@
    "resolution": "high",
    "verify_quality": "fine",
    "cap": {
-    "iterations": 105,
+    "iterations": 102,
     "converged": false,
-    "change": 0.03256207179430537,
-    "compliance": 34.729814561469034,
-    "gray_level": 0.0641140102071596,
+    "change": 0.032938186079711884,
+    "compliance": 34.76367697986666,
+    "gray_level": 0.06424182333299847,
     "settle": {
      "window": 10,
      "voxels": 71680,
      "tol": 0.01,
-     "compliance_change": 0.0007287463358026913,
-     "moving": 216,
-     "moving_share": 0.0030133928571428573,
+     "compliance_change": 0.0007696600816637078,
+     "moving": 230,
+     "moving_share": 0.003208705357142857,
      "settled": true
     },
     "tail": [
      {
+      "i": 91,
+      "compliance": 34.7923934509999,
+      "change": 0.0224622056699193,
+      "moving": 160
+     },
+     {
+      "i": 92,
+      "compliance": 34.790433194329914,
+      "change": 0.026171316598226357,
+      "moving": 191
+     },
+     {
+      "i": 93,
+      "compliance": 34.78823671163026,
+      "change": 0.03348162377907582,
+      "moving": 198
+     },
+     {
       "i": 94,
-      "compliance": 34.75709194030048,
-      "change": 0.025012380977653292,
-      "moving": 172
+      "compliance": 34.78582439539423,
+      "change": 0.04203489939910543,
+      "moving": 195
      },
      {
       "i": 95,
-      "compliance": 34.75512378657381,
-      "change": 0.027516051316089474,
-      "moving": 167
+      "compliance": 34.78332363298874,
+      "change": 0.05841080209184163,
+      "moving": 229
      },
      {
       "i": 96,
-      "compliance": 34.75303771788365,
-      "change": 0.033651550953304854,
-      "moving": 194
+      "compliance": 34.78045842471973,
+      "change": 0.06196010571818583,
+      "moving": 230
      },
      {
       "i": 97,
-      "compliance": 34.75076603523498,
-      "change": 0.03956987698298148,
-      "moving": 216
+      "compliance": 34.77750611465894,
+      "change": 0.0711518584357369,
+      "moving": 217
      },
      {
       "i": 98,
-      "compliance": 34.74826389596486,
-      "change": 0.05807129491112023,
+      "compliance": 34.7745167237936,
+      "change": 0.05557699006891631,
       "moving": 201
      },
      {
       "i": 99,
-      "compliance": 34.74551420820871,
-      "change": 0.060541291700125566,
-      "moving": 167
+      "compliance": 34.77184254935235,
+      "change": 0.029969836300675123,
+      "moving": 185
      },
      {
       "i": 100,
-      "compliance": 34.74286171686784,
-      "change": 0.07023896804328023,
-      "moving": 182
+      "compliance": 34.76966539076126,
+      "change": 0.022783937338176408,
+      "moving": 184
      },
      {
       "i": 101,
-      "compliance": 34.74002053401502,
-      "change": 0.051680177600119226,
-      "moving": 186
+      "compliance": 34.76760699058301,
+      "change": 0.02392613459427373,
+      "moving": 142
      },
      {
       "i": 102,
-      "compliance": 34.73744693629701,
-      "change": 0.034493609462548536,
-      "moving": 166
-     },
-     {
-      "i": 103,
-      "compliance": 34.73536326889678,
-      "change": 0.022260189315650325,
-      "moving": 113
-     },
-     {
-      "i": 104,
-      "compliance": 34.73360159593648,
-      "change": 0.023183838894176467,
-      "moving": 104
-     },
-     {
-      "i": 105,
-      "compliance": 34.73183018904555,
-      "change": 0.03256207179430537,
-      "moving": 130
+      "compliance": 34.76571728589375,
+      "change": 0.032938186079711884,
+      "moving": 131
      }
     ],
     "voxels": 71680,
-    "mass_g": 6.424967761651952,
-    "safety_factor_p99": 3.7726929070502067,
-    "p99_von_mises_mpa": 13.253132770643132,
-    "max_displacement_mm": 1.4053971825268174,
+    "mass_g": 6.425113966978546,
+    "safety_factor_p99": 3.786465933254056,
+    "p99_von_mises_mpa": 13.204925352921487,
+    "max_displacement_mm": 1.4044906636770742,
     "method": "p2-tet",
-    "optimise_s": 123.3,
+    "optimise_s": 183.27,
     "notes": [
-     "The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.07 % and at most 216 of 71,680 voxels (0.30 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.033)."
+     "The optimiser ran its full 102 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.08 % and at most 230 of 71,680 voxels (0.32 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.033)."
     ]
    },
    "long": {
-    "iterations": 163,
+    "iterations": 158,
     "converged": true,
-    "change": 0.009141187175063625,
-    "compliance": 34.66479886985963,
-    "gray_level": 0.0698203692491988,
+    "change": 0.008658022060134662,
+    "compliance": 34.70054192131504,
+    "gray_level": 0.06968625648432751,
     "settle": {
      "window": 10,
      "voxels": 71680,
      "tol": 0.01,
-     "compliance_change": 0.00019420314236062,
-     "moving": 26,
-     "moving_share": 0.0003627232142857143,
+     "compliance_change": 0.00019879619941838697,
+     "moving": 30,
+     "moving_share": 0.0004185267857142857,
      "settled": true
     },
     "tail": [
      {
-      "i": 152,
-      "compliance": 34.672107327798344,
-      "change": 0.012789857607823252,
-      "moving": 13
-     },
-     {
-      "i": 153,
-      "compliance": 34.671530882729456,
-      "change": 0.011940778009728925,
-      "moving": 2
-     },
-     {
-      "i": 154,
-      "compliance": 34.67106864270864,
-      "change": 0.01363660422957469,
-      "moving": 4
-     },
-     {
-      "i": 155,
-      "compliance": 34.67054980669725,
-      "change": 0.019423330990275656,
-      "moving": 9
-     },
-     {
-      "i": 156,
-      "compliance": 34.669951238227625,
-      "change": 0.027322172657968935,
+      "i": 147,
+      "compliance": 34.708025599820026,
+      "change": 0.017171432142464638,
       "moving": 19
      },
      {
-      "i": 157,
-      "compliance": 34.66928293481089,
-      "change": 0.03408809676842672,
-      "moving": 20
+      "i": 148,
+      "compliance": 34.70744025716676,
+      "change": 0.01329341839043785,
+      "moving": 10
      },
      {
-      "i": 158,
-      "compliance": 34.66856460719613,
-      "change": 0.037363559046306394,
-      "moving": 26
+      "i": 149,
+      "compliance": 34.706953739308005,
+      "change": 0.011847285551057019,
+      "moving": 6
      },
      {
-      "i": 159,
-      "compliance": 34.667787846808324,
-      "change": 0.019101168672621127,
+      "i": 150,
+      "compliance": 34.70642516851654,
+      "change": 0.016853865027539106,
+      "moving": 8
+     },
+     {
+      "i": 151,
+      "compliance": 34.705880975001705,
+      "change": 0.02371680088802869,
       "moving": 16
      },
      {
-      "i": 160,
-      "compliance": 34.66713870170906,
-      "change": 0.021216153087317613,
-      "moving": 22
+      "i": 152,
+      "compliance": 34.70525517492899,
+      "change": 0.032428432900916626,
+      "moving": 20
      },
      {
-      "i": 161,
-      "compliance": 34.666439515772154,
-      "change": 0.026672173421972145,
+      "i": 153,
+      "compliance": 34.70451278646976,
+      "change": 0.03805214529526241,
       "moving": 26
      },
      {
-      "i": 162,
-      "compliance": 34.66570482328107,
-      "change": 0.02543304981579364,
-      "moving": 12
+      "i": 154,
+      "compliance": 34.703700152984666,
+      "change": 0.036956016672822334,
+      "moving": 30
      },
      {
-      "i": 163,
-      "compliance": 34.665148095408,
-      "change": 0.009141187175063625,
+      "i": 155,
+      "compliance": 34.70286323186984,
+      "change": 0.02262281400728139,
+      "moving": 22
+     },
+     {
+      "i": 156,
+      "compliance": 34.7021363030756,
+      "change": 0.026649377124120965,
+      "moving": 24
+     },
+     {
+      "i": 157,
+      "compliance": 34.70141567501939,
+      "change": 0.01951919772276345,
+      "moving": 10
+     },
+     {
+      "i": 158,
+      "compliance": 34.70090643724947,
+      "change": 0.008658022060134662,
       "moving": 0
      }
     ],
     "voxels": 71680,
-    "mass_g": 6.439177210337762,
-    "safety_factor_p99": 3.8574350913462645,
-    "p99_von_mises_mpa": 12.961980905957317,
-    "max_displacement_mm": 1.395667622860229,
+    "mass_g": 6.438717692862987,
+    "safety_factor_p99": 3.769930084518272,
+    "p99_von_mises_mpa": 13.262845431890572,
+    "max_displacement_mm": 1.4023030717173588,
     "method": "p2-tet",
-    "optimise_s": 197.7,
+    "optimise_s": 356.5,
     "notes": []
    }
   },
@@ -415,114 +415,114 @@
    "cap": {
     "iterations": 105,
     "converged": false,
-    "change": 0.03826054331983603,
-    "compliance": 3.562249413700852,
-    "gray_level": 0.04568489463423185,
+    "change": 0.037509519140837555,
+    "compliance": 3.5626628413750323,
+    "gray_level": 0.04569004636607123,
     "settle": {
      "window": 10,
      "voxels": 98838,
      "tol": 0.01,
-     "compliance_change": 0.0029172862789096604,
-     "moving": 258,
-     "moving_share": 0.0026103320585200026,
+     "compliance_change": 0.002910565413416591,
+     "moving": 249,
+     "moving_share": 0.0025192739634553513,
      "settled": true
     },
     "tail": [
      {
       "i": 94,
-      "compliance": 3.5737843509854255,
-      "change": 0.047288065323527806,
-      "moving": 259
+      "compliance": 3.5741916520195147,
+      "change": 0.047211415817909885,
+      "moving": 256
      },
      {
       "i": 95,
-      "compliance": 3.5726415150374953,
-      "change": 0.04218560265978816,
-      "moving": 244
+      "compliance": 3.573032204620803,
+      "change": 0.04081254071706869,
+      "moving": 241
      },
      {
       "i": 96,
-      "compliance": 3.571556897503407,
-      "change": 0.04042449467724349,
-      "moving": 258
+      "compliance": 3.5719504179995547,
+      "change": 0.04061375988901755,
+      "moving": 245
      },
      {
       "i": 97,
-      "compliance": 3.5704837288260425,
-      "change": 0.037376310425197345,
-      "moving": 253
+      "compliance": 3.570877387770466,
+      "change": 0.03799195963813373,
+      "moving": 243
      },
      {
       "i": 98,
-      "compliance": 3.569454082631558,
-      "change": 0.03595664253920544,
-      "moving": 238
+      "compliance": 3.5698532786307817,
+      "change": 0.037040981248792515,
+      "moving": 236
      },
      {
       "i": 99,
-      "compliance": 3.568521368163485,
-      "change": 0.04260050264991122,
-      "moving": 247
+      "compliance": 3.568919461848382,
+      "change": 0.04046891896526961,
+      "moving": 249
      },
      {
       "i": 100,
-      "compliance": 3.567578763160957,
-      "change": 0.054793738090105015,
-      "moving": 218
+      "compliance": 3.5679791123833047,
+      "change": 0.052510069007034144,
+      "moving": 221
      },
      {
       "i": 101,
-      "compliance": 3.5666667189479044,
-      "change": 0.06058854073996889,
-      "moving": 216
+      "compliance": 3.567075052473163,
+      "change": 0.06157053158377068,
+      "moving": 215
      },
      {
       "i": 102,
-      "compliance": 3.565766099383791,
-      "change": 0.03773486738844417,
-      "moving": 226
+      "compliance": 3.566172569414138,
+      "change": 0.03796341505844275,
+      "moving": 227
      },
      {
       "i": 103,
-      "compliance": 3.564868297995625,
-      "change": 0.03620972942962847,
-      "moving": 195
+      "compliance": 3.5652707666313788,
+      "change": 0.0372726496770856,
+      "moving": 192
      },
      {
       "i": 104,
-      "compliance": 3.564002934476964,
-      "change": 0.034178449769615316,
-      "moving": 187
+      "compliance": 3.5644128350532585,
+      "change": 0.03595176037740655,
+      "moving": 185
      },
      {
       "i": 105,
-      "compliance": 3.5631257937437297,
-      "change": 0.03826054331983603,
-      "moving": 182
+      "compliance": 3.563533427322164,
+      "change": 0.037509519140837555,
+      "moving": 181
      }
     ],
     "voxels": 98838,
-    "mass_g": 6.653289382218713,
-    "safety_factor_p99": 15.195830975106553,
-    "p99_von_mises_mpa": 3.290376161850497,
-    "max_displacement_mm": 0.08080367004814033,
+    "mass_g": 6.653609633405783,
+    "safety_factor_p99": 14.971950076771698,
+    "p99_von_mises_mpa": 3.3395783277138182,
+    "max_displacement_mm": 0.08138377517607884,
     "method": "p2-tet",
-    "optimise_s": 198.39,
+    "optimise_s": 357.02,
     "notes": [
-     "The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.29 % and at most 258 of 98,838 voxels (0.26 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.038)."
+     "The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.29 % and at most 249 of 98,838 voxels (0.25 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.038)."
     ]
    },
    "long": {
     "iterations": 300,
     "converged": false,
-    "change": 0.02263536364860197,
-    "compliance": 3.4875642990999527,
-    "gray_level": 0.04710593479199994,
+    "change": 0.030786028219862815,
+    "compliance": 3.4878907270606985,
+    "gray_level": 0.047123431587322365,
     "settle": {
      "window": 10,
      "voxels": 98838,
      "tol": 0.01,
-     "compliance_change": 0.000697531136682663,
+     "compliance_change": 0.0006835353679650667,
      "moving": 19,
      "moving_share": 0.00019223375624759708,
      "settled": true
@@ -530,86 +530,86 @@
     "tail": [
      {
       "i": 289,
-      "compliance": 3.490150768035995,
-      "change": 0.015200792850223577,
-      "moving": 12
-     },
-     {
-      "i": 290,
-      "compliance": 3.4899969837897578,
-      "change": 0.017954619242678604,
-      "moving": 14
-     },
-     {
-      "i": 291,
-      "compliance": 3.4898317848381324,
-      "change": 0.021071518793193467,
-      "moving": 17
-     },
-     {
-      "i": 292,
-      "compliance": 3.4896460611864955,
-      "change": 0.018647175021059947,
-      "moving": 13
-     },
-     {
-      "i": 293,
-      "compliance": 3.4894541234823184,
-      "change": 0.021245880467333944,
-      "moving": 8
-     },
-     {
-      "i": 294,
-      "compliance": 3.4892619214182234,
-      "change": 0.036244803054682195,
+      "compliance": 3.4904183214650573,
+      "change": 0.014084365166798785,
       "moving": 11
      },
      {
+      "i": 290,
+      "compliance": 3.490274823732242,
+      "change": 0.017276758956678823,
+      "moving": 13
+     },
+     {
+      "i": 291,
+      "compliance": 3.4901167682331304,
+      "change": 0.021918833674856586,
+      "moving": 15
+     },
+     {
+      "i": 292,
+      "compliance": 3.4899447584767476,
+      "change": 0.02100749408923086,
+      "moving": 11
+     },
+     {
+      "i": 293,
+      "compliance": 3.4897660878656476,
+      "change": 0.01672251745627995,
+      "moving": 6
+     },
+     {
+      "i": 294,
+      "compliance": 3.4895974318306875,
+      "change": 0.02820299256988107,
+      "moving": 6
+     },
+     {
       "i": 295,
-      "compliance": 3.4890089069587296,
-      "change": 0.04548574323959087,
-      "moving": 14
+      "compliance": 3.4893812429842646,
+      "change": 0.044653433490298544,
+      "moving": 11
      },
      {
       "i": 296,
-      "compliance": 3.4887218258138324,
-      "change": 0.04692132719514103,
-      "moving": 19
+      "compliance": 3.489104983129761,
+      "change": 0.04638482070047101,
+      "moving": 14
      },
      {
       "i": 297,
-      "compliance": 3.4884090000088834,
-      "change": 0.040346042079176525,
-      "moving": 19
+      "compliance": 3.4888079660408424,
+      "change": 0.04741448814920268,
+      "moving": 16
      },
      {
       "i": 298,
-      "compliance": 3.488106215158452,
-      "change": 0.026387634328232046,
+      "compliance": 3.488491029877631,
+      "change": 0.024748076114361417,
       "moving": 18
      },
      {
       "i": 299,
-      "compliance": 3.487931774896388,
-      "change": 0.03431127032955089,
-      "moving": 18
+      "compliance": 3.488272943928359,
+      "change": 0.032107004778296255,
+      "moving": 19
      },
      {
       "i": 300,
-      "compliance": 3.4877437918350136,
-      "change": 0.02263536364860197,
-      "moving": 11
+      "compliance": 3.4880832184444532,
+      "change": 0.030786028219862815,
+      "moving": 19
      }
     ],
     "voxels": 98838,
-    "mass_g": 6.649824748091171,
-    "safety_factor_p99": 14.974970882872318,
-    "p99_von_mises_mpa": 3.3389046557137347,
-    "max_displacement_mm": 0.07618666148709739,
+    "mass_g": 6.649916977314952,
+    "safety_factor_p99": 14.847545588808247,
+    "p99_von_mises_mpa": 3.3675599580370306,
+    "max_displacement_mm": 0.07800127934122329,
     "method": "p2-tet",
-    "optimise_s": 479.54,
+    "optimise_s": 671.18,
     "notes": [
-     "The optimiser ran its full 300 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.07 % and at most 19 of 98,838 voxels (0.02 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.023)."
+     "The optimiser ran its full 300 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.07 % and at most 19 of 98,838 voxels (0.02 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.031)."
     ]
    }
   },
@@ -620,199 +620,199 @@
    "cap": {
     "iterations": 105,
     "converged": false,
-    "change": 0.03463051680229645,
-    "compliance": 0.11392369224657428,
-    "gray_level": 0.07212208703784803,
+    "change": 0.0323472067968672,
+    "compliance": 0.11390759853681967,
+    "gray_level": 0.07211854957707159,
     "settle": {
      "window": 10,
      "voxels": 127764,
      "tol": 0.01,
-     "compliance_change": 0.00046445242305575115,
-     "moving": 514,
-     "moving_share": 0.004023042484580946,
+     "compliance_change": 0.00047423608533187406,
+     "moving": 531,
+     "moving_share": 0.004156100309946464,
      "settled": true
     },
     "tail": [
      {
       "i": 94,
-      "compliance": 0.11398303587739267,
-      "change": 0.03314828002884507,
-      "moving": 584
+      "compliance": 0.11396818984338535,
+      "change": 0.0654050678148344,
+      "moving": 625
      },
      {
       "i": 95,
-      "compliance": 0.11397660438148166,
-      "change": 0.032072539589161564,
-      "moving": 554
+      "compliance": 0.11396161763043933,
+      "change": 0.060881978669394765,
+      "moving": 575
      },
      {
       "i": 96,
-      "compliance": 0.11397032263347318,
-      "change": 0.03317340679049674,
-      "moving": 514
+      "compliance": 0.11395548526439009,
+      "change": 0.05429945769502287,
+      "moving": 531
      },
      {
       "i": 97,
-      "compliance": 0.1139645317384683,
-      "change": 0.03719736806581819,
-      "moving": 449
+      "compliance": 0.11394968776445849,
+      "change": 0.049213924135713905,
+      "moving": 482
      },
      {
       "i": 98,
-      "compliance": 0.11395936208906646,
-      "change": 0.03316216832266827,
-      "moving": 426
+      "compliance": 0.11394415643597373,
+      "change": 0.04605489997836165,
+      "moving": 420
      },
      {
       "i": 99,
-      "compliance": 0.11395454893796321,
-      "change": 0.03408872808439234,
-      "moving": 407
+      "compliance": 0.11393912227774339,
+      "change": 0.04266088281682784,
+      "moving": 406
      },
      {
       "i": 100,
-      "compliance": 0.11394977789053236,
-      "change": 0.034629623727889636,
-      "moving": 384
+      "compliance": 0.11393409946330871,
+      "change": 0.038562597396278764,
+      "moving": 394
      },
      {
       "i": 101,
-      "compliance": 0.11394507048084472,
-      "change": 0.0342307427596919,
-      "moving": 360
+      "compliance": 0.11392925409361433,
+      "change": 0.03513593346099264,
+      "moving": 366
      },
      {
       "i": 102,
-      "compliance": 0.11394059551693392,
-      "change": 0.03349679785519449,
-      "moving": 339
+      "compliance": 0.1139246372290553,
+      "change": 0.03333699553013536,
+      "moving": 331
      },
      {
       "i": 103,
-      "compliance": 0.11393622183978622,
-      "change": 0.03309139027423913,
-      "moving": 333
+      "compliance": 0.11392035363030498,
+      "change": 0.03176983645473702,
+      "moving": 315
      },
      {
       "i": 104,
-      "compliance": 0.11393193808598637,
-      "change": 0.034079706177624014,
-      "moving": 319
+      "compliance": 0.11391615169042635,
+      "change": 0.0312853774059616,
+      "moving": 334
      },
      {
       "i": 105,
-      "compliance": 0.11392778273034043,
-      "change": 0.03463051680229645,
-      "moving": 292
+      "compliance": 0.11391185009191813,
+      "change": 0.0323472067968672,
+      "moving": 320
      }
     ],
     "voxels": 127764,
-    "mass_g": 13.359665961167345,
-    "safety_factor_p99": 114.59110170396066,
-    "p99_von_mises_mpa": 0.4363340543594043,
-    "max_displacement_mm": 0.0045027703407559076,
+    "mass_g": 13.3603023983179,
+    "safety_factor_p99": 114.44815605905227,
+    "p99_von_mises_mpa": 0.4368790352043881,
+    "max_displacement_mm": 0.004727865560509576,
     "method": "p2-tet",
-    "optimise_s": 224.45,
+    "optimise_s": 262.69,
     "notes": [
-     "The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.05 % and at most 514 of 127,764 voxels (0.40 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.035)."
+     "The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.05 % and at most 531 of 127,764 voxels (0.42 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.032)."
     ]
    },
    "long": {
-    "iterations": 260,
+    "iterations": 225,
     "converged": true,
-    "change": 0.009104278272168309,
-    "compliance": 0.11368338663185604,
-    "gray_level": 0.07565373794316062,
+    "change": 0.009652885411235657,
+    "compliance": 0.11369328919518308,
+    "gray_level": 0.0753077876639444,
     "settle": {
      "window": 10,
      "voxels": 127764,
      "tol": 0.01,
-     "compliance_change": 7.31889799741741e-05,
-     "moving": 37,
-     "moving_share": 0.0002895964434425973,
+     "compliance_change": 8.399167058318452e-05,
+     "moving": 21,
+     "moving_share": 0.0001643655489809336,
      "settled": true
     },
     "tail": [
      {
-      "i": 249,
-      "compliance": 0.1136926238712648,
-      "change": 0.024140546921611217,
-      "moving": 15
+      "i": 214,
+      "compliance": 0.11370365669799776,
+      "change": 0.01610244801996763,
+      "moving": 8
      },
      {
-      "i": 250,
-      "compliance": 0.11369170700296363,
-      "change": 0.023182210813498416,
-      "moving": 13
-     },
-     {
-      "i": 251,
-      "compliance": 0.11369078854468442,
-      "change": 0.0299260263961052,
-      "moving": 28
-     },
-     {
-      "i": 252,
-      "compliance": 0.11368970922144589,
-      "change": 0.028049217016915318,
-      "moving": 37
-     },
-     {
-      "i": 253,
-      "compliance": 0.11368853971035187,
-      "change": 0.023628795960145665,
-      "moving": 27
-     },
-     {
-      "i": 254,
-      "compliance": 0.1136874960235169,
-      "change": 0.029019512390497437,
-      "moving": 15
-     },
-     {
-      "i": 255,
-      "compliance": 0.1136867119749838,
-      "change": 0.02408076590031949,
-      "moving": 17
-     },
-     {
-      "i": 256,
-      "compliance": 0.11368600231916998,
-      "change": 0.016227310700614006,
+      "i": 215,
+      "compliance": 0.11370283848447668,
+      "change": 0.0149067015609754,
       "moving": 9
      },
      {
-      "i": 257,
-      "compliance": 0.11368533733320801,
-      "change": 0.01789938928744933,
+      "i": 216,
+      "compliance": 0.11370195978904314,
+      "change": 0.01426837161158212,
+      "moving": 10
+     },
+     {
+      "i": 217,
+      "compliance": 0.11370105668992475,
+      "change": 0.014272998131444892,
+      "moving": 6
+     },
+     {
+      "i": 218,
+      "compliance": 0.11370013329113139,
+      "change": 0.016004157309513545,
+      "moving": 17
+     },
+     {
+      "i": 219,
+      "compliance": 0.11369914548648419,
+      "change": 0.01829698785817957,
+      "moving": 21
+     },
+     {
+      "i": 220,
+      "compliance": 0.11369808311814257,
+      "change": 0.012522152199429593,
+      "moving": 1
+     },
+     {
+      "i": 221,
+      "compliance": 0.11369718428830775,
+      "change": 0.012600840147223374,
       "moving": 5
      },
      {
-      "i": 258,
-      "compliance": 0.11368483399497087,
-      "change": 0.013428726532993651,
-      "moving": 4
+      "i": 222,
+      "compliance": 0.11369632827400841,
+      "change": 0.014942745617516157,
+      "moving": 8
      },
      {
-      "i": 259,
-      "compliance": 0.11368434923294046,
-      "change": 0.01652559899325562,
-      "moving": 3
+      "i": 223,
+      "compliance": 0.11369552422856954,
+      "change": 0.017560097566790778,
+      "moving": 5
      },
      {
-      "i": 260,
-      "compliance": 0.11368385268133165,
-      "change": 0.009104278272168309,
+      "i": 224,
+      "compliance": 0.11369476066209028,
+      "change": 0.020864989583928018,
+      "moving": 8
+     },
+     {
+      "i": 225,
+      "compliance": 0.11369398924669794,
+      "change": 0.009652885411235657,
       "moving": 0
      }
     ],
     "voxels": 127764,
-    "mass_g": 13.351610149831101,
-    "safety_factor_p99": 116.96023935489507,
-    "p99_von_mises_mpa": 0.4274957051710871,
-    "max_displacement_mm": 0.004207573492104218,
+    "mass_g": 13.35260301020731,
+    "safety_factor_p99": 115.67340052896246,
+    "p99_von_mises_mpa": 0.4322514923167745,
+    "max_displacement_mm": 0.004495640158093864,
     "method": "p2-tet",
-    "optimise_s": 511.73,
+    "optimise_s": 814.39,
     "notes": []
    }
   },
@@ -913,7 +913,7 @@
      }
     ],
     "voxels": 96000,
-    "optimise_s": 141.0
+    "optimise_s": 341.6
    },
    "long": {
     "iterations": 150,
@@ -1005,7 +1005,7 @@
      }
     ],
     "voxels": 96000,
-    "optimise_s": 198.0
+    "optimise_s": 393.0
    }
   }
  },
@@ -1013,8 +1013,8 @@
   "platform": "macOS-15.6.1-arm64-arm-64bit-Mach-O",
   "cpus": 8,
   "python": "3.14.3",
-  "commit": "81f6773",
-  "written": "2026-11-12 00:35",
+  "commit": "148a1b4",
+  "written": "2026-11-29 23:19",
   "resolution": "high",
   "verify": "fine"
  }

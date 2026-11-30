@@ -110,8 +110,11 @@ worktree is removed (its branch stays). **A parallel chat is running brief 05**
 (`docs/briefs/matthew-05-judge-pass.md`: a judge's-eye bug hunt in `~/forge-wt-judge`, branch
 `matthew/judge-pass` from `6c39f97`, patches back by Wed Dec 2): when its RETURN BRIEF arrives,
 `git am -3` the patches on a branch from `main`, run both suites, apply its doc text, push.
-`convergence.md` is from `81f6773` (2026-11-12); a regeneration on the new code was started after
-this push (`scripts/convergence_evidence.py`, 1–2 h).
+`convergence.md` was regenerated on `148a1b4` (finished 23:19, 5 demos, 88 min): running on
+past the cap still lowers the deflection of every design (hero safety factor 21.60 → 23.65,
+deflection −8.2 %; two safety factors move by under −1 %), so the quoted stiffness stays on
+the low side; note added to
+`docs/streams/c-hard-problems-log.md` Task 2.
 
 The state on 2026-11-12, for history:
 

@@ -444,6 +444,34 @@ BOARDS = [
 BOARD_CLEARANCE = 2.0  # mm between the board and the walls, and between its ends and the lid-screw bosses
 
 
+# Questions about the current design ("what is the mass?", "how big is it?"): the chat route answers
+# them from the design's own measurements (the CAD kernel's exact volume, mass, bounding box), so no
+# interpreter changes or guesses anything. A request that asks for a change is never one of them.
+_QUESTION = re.compile(r"^\s*(?:what|what's|whats|how|which|tell\s+me|show\s+me|give\s+me)\b|\?\s*$")
+_EDIT_VERBS = re.compile(r"\b(?:make|change|set|add|remove|reduce|increase|decrease|lower|raise|turn|put|scale|"
+                         r"resize|lighten|thicken|cut|drill|round|chamfer|fillet|hold|holds|support|carry|withstand|"
+                         r"load|optimi[sz]e|fix|design|create|build)\b")
+MEASURE_QUESTIONS = [  # (what is asked, how it is asked)
+    ("mass", r"\bmass\b|\bweigh(?:t|s)?\b|\bhow\s+heavy\b"),
+    ("volume", r"\bvolume\b"),
+    ("size", r"\bhow\s+(?:big|large)\b|\bdimensions\b|\b(?:the|its|and)\s+(?:overall\s+)?(?:size|width|length|height)\b|"
+             r"\bwhat\s+size\s+is\s+(?:it|this)\b|"
+             r"\bhow\s+(?:tall|wide|long|high)\s+is\s+(?:it|this|the\s+(?:part|design|model|thing))\b"),
+    ("area", r"\bsurface\s+area\b"),
+    ("material", r"\b(?:what|which)\s+material\b|\bmade\s+(?:of|from)\b"),
+    ("filament", r"\bfilament\b|\bhow\s+much\s+(?:plastic|material)\b"),
+]
+
+
+def measurement_question(message: str) -> list[str]:
+    """What a question about the current design asks for ("mass", "size", …), in this order; [] when
+    it is not such a question (then it goes to the interpreter as before)."""
+    t = message.lower().strip()
+    if len(t) > 160 or not _QUESTION.search(t) or _EDIT_VERBS.search(t):
+        return []
+    return [k for k, pat in MEASURE_QUESTIONS if re.search(pat, t)]
+
+
 BORE_NOUN = (r"(?:(?:(?:d[\s-]?shaped|double[\s-]?d|hex|round|motor)\s*)*(?:d[\s-]?shaft|shaft|bore|axle)"
              r"|(?:d[\s-]?shaped|double[\s-]?d|hex|round)\s+hole)")
 

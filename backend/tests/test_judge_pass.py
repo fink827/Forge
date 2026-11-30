@@ -358,6 +358,40 @@ def test_smoothing_never_leaves_the_generated_surface_crossing_itself():
     assert c["outside_part_mm"] < 1e-9 and abs(c["volume_error_pct"]) < 0.5  # still inside the part, same volume
 
 
+def test_putting_bore_walls_on_their_cylinders_never_leaves_the_surface_crossing_itself():
+    """The second step that moves vertices after marching cubes. Shaft coupler, Suggest, Draft,
+    print direction +Z, mirror symmetry X: its two Ø2.5 set-screw holes are 2.5 cells in radius,
+    and putting their wall vertices on the exact cylinder (a move of up to half a cell) folded
+    the surface through itself in 9 places at the bore mouths. Those vertices now stay where
+    marching cubes put them. The density is that run's optimiser output
+    (tests/data/coupler_draft_density.npz)."""
+    import os
+    import numpy as np
+    from forge import fea
+    from forge.spec import default_spec
+    from forge.topopt import to_step as ts
+    from forge.topopt.problem import problem_from_part
+    from forge.topopt.reconstruct import reconstruct
+
+    spec = default_spec("shaft_coupler")
+    sg = fea.suggest(spec)
+    setup = {"component": sg["component"], "fixtures": sg["fixtures"],
+             "loads": [{"faces": sg["load_faces"], "force_n": 50.0, "direction": sg["direction"]}]}
+    pp = problem_from_part(spec, setup, {"target": {"mass_fraction": 0.6}, "min_member_mm": 2.0, "resolution": "draft",
+                                         "domain": "part", "keep_outs": [], "verify_quality": None,
+                                         "overhang": "+z", "symmetry": "x"})
+    rho = np.load(os.path.join(os.path.dirname(__file__), "data", "coupler_draft_density.npz"))["density"]
+    assert rho.shape == tuple(pp.problem.shape)
+    m = reconstruct(pp.problem, rho, pp.holes, pp.boundary())
+    c = m["checks"]
+    assert c["self_intersections_before"] > 0  # 9 on the Mac that found it
+    assert ts.self_intersections(m["P"].astype(np.float32).astype(np.float64), m["I"]) == 0
+    assert c["self_intersections"] == 0 and c["ok"] and c["exact_holes"] == 2
+    # a few of the bore-wall vertices went back (41 of 526); the rest are still on their cylinders
+    assert 0 < c["unsnapped_hole_vertices"] < 0.2 * (c["hole_vertices"] + c["unsnapped_hole_vertices"])
+    assert c["outside_part_mm"] < 1e-9
+
+
 def test_a_surface_that_did_not_cross_is_left_exactly_as_it_was():
     """The repair only acts where something crosses: on the cantilever benchmark nothing does, so
     every vertex is the smoothed one (or pinned), as before the fix."""
@@ -369,7 +403,8 @@ def test_a_surface_that_did_not_cross_is_left_exactly_as_it_was():
     p = cantilever(28, 6, 14, h=1.5, E=3500.0, nu=0.36, force=20.0, volfrac=0.4, rmin=3.0, max_iter=45)
     m = reconstruct(p, optimize(p)["density"])
     c = m["checks"]
-    assert (c["self_intersections"], c["self_intersections_before"], c["unsmoothed_vertices"]) == (0, 0, 0) and c["ok"]
+    assert (c["self_intersections"], c["self_intersections_before"], c["unsmoothed_vertices"],
+            c["unsnapped_hole_vertices"]) == (0, 0, 0, 0) and c["ok"]
     assert taubin is not None and len(m["P"]) > 1000
 
 

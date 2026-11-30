@@ -379,11 +379,16 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     if checks["min_wall_mm"] is not None and checks["min_wall_mm"] < 0.8:
         notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
                      "Raise the minimum member size for FDM.")
-    if checks.get("unsmoothed_vertices"):
-        n = checks["self_intersections_before"]
-        notes.append(f"Smoothing the surface would have pushed it through itself in {n} place{'s' if n != 1 else ''} "
-                     f"(walls only a few voxels thick): {checks['unsmoothed_vertices']} of {mesh['vertices']:,} vertices were "
-                     "left unsmoothed there, and the delivered mesh was tested again: no self-intersections.")
+    if checks.get("unsmoothed_vertices") or checks.get("unsnapped_hole_vertices"):
+        n, left = checks["self_intersections_before"], []
+        if checks.get("unsmoothed_vertices"):
+            left.append(f"{checks['unsmoothed_vertices']:,} of {mesh['vertices']:,} vertices were left unsmoothed")
+        if checks.get("unsnapped_hole_vertices"):
+            left.append(f"{checks['unsnapped_hole_vertices']:,} bore-wall vertices stay within half a cell "
+                        f"({0.5 * checks['cell_mm']:.2f} mm) of their cylinder instead of exactly on it")
+        notes.append(f"Finishing the surface would have pushed it through itself in {n} place{'s' if n != 1 else ''} "
+                     "(features only a few voxels across): " + " and ".join(left) + " there, and the delivered mesh was "
+                     "tested again: no self-intersections.")
     st = opt["settle"]
     if not opt["converged"] and st["settled"]:
         notes.append(f"The optimiser ran its full {opt['iterations']} iterations. The design had settled by then: over "

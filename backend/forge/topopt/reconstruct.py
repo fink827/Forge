@@ -467,37 +467,38 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         return X, n
 
     wall = np.zeros(len(P), bool)
+    raw = P  # exactly where marching cubes put the vertices
     if bores:
-        before = P.copy()
-        P, _ = snap(P, 0.5 * c)
-        wall = np.abs(P - before).sum(axis=1) > 0
+        P, _ = snap(raw.copy(), 0.5 * c)
+        wall = np.abs(P - raw).sum(axis=1) > 0
     exact = wall.copy()  # vertices that already lie on an exactly known surface: not smoothed
-    sd_mc = foot_mc = sd_s = foot_s = None
+    sd_mc = foot_mc = sd_s = foot_s = sd_raw = foot_raw = None
     if kind == "part":
         sd_mc, foot_mc = surf.closest(P)
         exact |= np.abs(sd_mc) < 0.3 * c
     elif kind == "box":
         exact |= ((np.abs(P - lo_bx) < 0.3 * c) | (np.abs(P - hi_bx) < 0.3 * c)).any(axis=1)
-    mc = P  # where marching cubes put the vertices (bore walls already on their cylinders)
+    mc = P  # the same with the bore walls on their cylinders
     S = taubin(mc, I, smooth_iters)
     S[exact] = mc[exact]
-    snapped = int(wall.sum())
     if kind == "part":  # the smoothed vertices have moved since they were measured
         sd_s, foot_s = sd_mc.copy(), foot_mc.copy()
         sd_s[~exact], foot_s[~exact] = surf.closest(S[~exact])
+        sd_raw, foot_raw = sd_mc.copy(), foot_mc.copy()  # and so have the bore-wall ones, if they go back
+        if wall.any():
+            sd_raw[wall], foot_raw[wall] = surf.closest(raw[wall])
 
     def place(held: np.ndarray) -> tuple[np.ndarray, dict | None]:
-        """The final vertex positions: smoothed, except the exact vertices and those in `held`,
-        which stay where marching cubes put them."""
-        still = exact | held
-        X = np.where(still[:, None], mc, S)
+        """The final vertex positions: smoothed, with the exact vertices where they were made
+        exact, except those in `held`, which are exactly where marching cubes put them."""
+        X = np.where(held[:, None], raw, np.where(exact[:, None], mc, S))
         if kind != "part":
             return X, None
         # Marching cubes interpolates linearly between samples, and where the design's own field
         # (not the part's surface) decides the inner sample, a vertex on a shared face can land
         # up to ~0.2 cell outside it: put such vertices on the face. Then measure.
-        sd = np.where(still, sd_mc, sd_s)
-        foot = np.where(still[:, None], foot_mc, foot_s)
+        sd = np.where(held, sd_raw, np.where(exact, sd_mc, sd_s))
+        foot = np.where(held[:, None], foot_raw, np.where(exact[:, None], foot_mc, foot_s))
         far = ~np.isfinite(sd)  # more than 3 cells from the part's surface: its voxel says which side
         if far.any():
             v = np.floor((X[far] - origin) / h).astype(np.int64)
@@ -512,12 +513,15 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         return X, {"before_mm": float(max(rep.max(), 0.0)), "moved_onto_part": int(on.sum()),
                    "after_mm": float(max(np.where(on, 0.0, rep).max(), 0.0))}
 
-    # Smoothing moves the free vertices and leaves the exact ones where they are. In a wall only a
-    # few cells thick that can push the surface through itself (found on the enclosure at the
-    # draft grid: 46 crossings, all made by the smoothing; marching cubes' own surface had none).
-    # So the surface is tested, and the vertices of every edge and triangle that cross go back to
-    # where marching cubes put them, with their neighbours, until nothing crosses; as a last
-    # resort nothing is smoothed. A surface that had no crossing is unchanged.
+    # Two steps move vertices after marching cubes, and both can push the surface through
+    # itself where features are only a few cells across. Smoothing moves the free vertices and
+    # leaves the exact ones where they are (the enclosure's 2 mm walls at the draft grid: 46
+    # crossings). Putting bore-wall vertices on their cylinder moves them up to half a cell (a
+    # coupler's Ø2.5 set-screw holes at the draft grid: 9). Marching cubes' own surface had none
+    # in either case. So the surface is tested, and the vertices of every edge and triangle that
+    # cross go back to exactly where marching cubes put them, with their neighbours, until
+    # nothing crosses; as a last resort every vertex does. A surface without a crossing is
+    # unchanged.
     from .to_step import crossing_vertices, self_intersections
 
     def delivered(X: np.ndarray) -> np.ndarray:
@@ -534,17 +538,18 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
             cuts_before = self_intersections(delivered(P), I) if len(bad) else 0
         if not len(bad):
             break
-        if attempt == UNCROSS_ROUNDS:  # still crossing with nothing smoothed: reported, and the result is refused
+        if attempt == UNCROSS_ROUNDS:  # still crossing with every vertex put back: reported, and the result is refused
             crossings = self_intersections(delivered(P), I)
             break
         if attempt == UNCROSS_ROUNDS - 1:
-            held = ~exact
+            held[:] = True
         else:
             ring = np.zeros(len(mc), bool)
             ring[bad] = True
             ring[I[ring[I].any(axis=1)].ravel()] = True
-            held |= ring & ~exact
+            held |= ring
         P, outside = place(held)
+    snapped = int((wall & ~held).sum())  # bore-wall vertices that are on their cylinder
 
     topo = mesh_topology(I, len(P))
     vol = mesh_signed_volume(P, I)
@@ -570,17 +575,19 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         "exact_holes": len(bores),
         "hole_vertices": snapped,
         "exact_boundary": kind or "none",
-        "boundary_vertices": int(exact.sum()) - snapped,
+        "boundary_vertices": int((exact & ~wall).sum()),
         # how far the mesh reaches outside the original part (part domain only; 0 = nowhere)
         "outside_part_mm": None if outside is None else outside["after_mm"],
         "outside_part_before_mm": None if outside is None else outside["before_mm"],
         "moved_onto_part": None if outside is None else outside["moved_onto_part"],
         # places where the surface cuts through itself as delivered (edge through triangle, in the
         # 32-bit coordinates every download is made from; 0 = nowhere), how many the smoothing had
-        # made, and how many vertices were left unsmoothed to undo them
+        # made (with putting bore walls on their cylinders), and how many vertices were left
+        # unsmoothed, or off their cylinder, to undo them
         "self_intersections": int(crossings),
         "self_intersections_before": int(cuts_before or 0),
-        "unsmoothed_vertices": int(held.sum()),
+        "unsmoothed_vertices": int((held & ~exact).sum()),
+        "unsnapped_hole_vertices": int((held & wall).sum()),
     }
     checks["ok"] = bool(checks["watertight"] and checks["oriented"] and checks["shells"] == 1
                         and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"]

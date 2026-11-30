@@ -44,6 +44,25 @@ class Fail(Exception):
     pass
 
 
+def children(pid: int) -> list[int]:
+    """The processes `pid` started (its CAD workers and their helpers); [] without pgrep (Windows)."""
+    try:
+        out = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout
+    except OSError:
+        return []
+    return [int(x) for x in out.split()]
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def check(cond: bool, what: str) -> None:
     if not cond:
         raise Fail(what)
@@ -148,6 +167,24 @@ def main() -> int:
             check(bool(events) and events[-1].get("type") == "result" and bool(verify.get("results")),
                   f"Draft generative design finished and was re-checked by the second solver "
                   f"({time.perf_counter() - t:.0f} s)")
+        # stop it the way a logout or `kill` does, and make sure nothing it started keeps running
+        kids = children(proc.pid)
+        proc.terminate()
+        try:
+            proc.wait(60)
+        except subprocess.TimeoutExpired:
+            raise Fail("the app did not stop within 60 s of SIGTERM")
+        end = time.monotonic() + 15
+        while time.monotonic() < end and any(alive(k) for k in kids):
+            time.sleep(0.5)
+        left = [k for k in kids if alive(k)]
+        for k in left:
+            os.kill(k, 9)
+        if left or proc.returncode != 0:
+            raise Fail(f"SIGTERM didn't stop it cleanly: exit {proc.returncode}, {len(left)} of the {len(kids)} "
+                       "process(es) it started were left running (now killed)")
+        check(True, "stopped cleanly by SIGTERM (exit 0); " + (
+            f"the {len(kids)} process(es) it started ended with it" if kids else "its child processes not checked here"))
         print(f"PASS in {time.perf_counter() - t0:.0f} s", flush=True)
         return 0
     except (Fail, OSError, ValueError, KeyError) as e:

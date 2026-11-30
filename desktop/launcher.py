@@ -5,6 +5,11 @@ from one origin, opens the user's browser at it, and shows a small window with "
 "Quit". Closing that window stops the server. Projects are stored in the user's app-data folder,
 never inside the app. No API key is set or needed; a user may paste their own in Settings.
 
+Every way of stopping it stops the server cleanly, so its CAD worker processes end with it: the
+Quit button, closing the window, Quit from the macOS menu or Dock (Cmd-Q), and SIGTERM/SIGHUP
+(logout, `kill`, the smoke test). A SIGTERM used to end the process at once, without the
+server's shutdown, and left the workers running (found 2026-11-30: ten left by smoke tests).
+
 It always uses the same address (port 47800) when it can: the browser keeps per-address
 settings, and a stable address can be bookmarked. If FORGE is already running there, it just
 opens the browser. The desktop app has one user, so every browser sees the same projects
@@ -16,6 +21,7 @@ for the smoke test and headless use), FORGE_DATA_DIR (where projects are kept).
 from __future__ import annotations
 
 import os
+import signal
 import socket
 import sys
 import threading
@@ -111,6 +117,13 @@ def main() -> int:
     thread = threading.Thread(target=server.run, name="forge-server", daemon=True)
     thread.start()
 
+    def stop(*_: object) -> None:  # SIGTERM/SIGHUP: the clean stop, as Quit does (see the docstring)
+        server.should_exit = True
+
+    for sig in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, sig):
+            signal.signal(getattr(signal, sig), stop)
+
     if headless:
         ok = wait_healthy(url, thread)
         print(f"FORGE {'running at ' + url if ok else 'failed to start'}", flush=True)
@@ -152,6 +165,19 @@ def run_window(url: str, server, thread: threading.Thread, log_path: str) -> int
 
     tk.Button(buttons, text="Quit", width=12, command=quit_app).pack(side="left", padx=6)
     root.protocol("WM_DELETE_WINDOW", quit_app)
+    root.createcommand("::tk::mac::Quit", quit_app)  # Cmd-Q, Quit in the Dock or menu, logout (macOS)
+
+    def on_signal(*_: object) -> None:  # SIGTERM/SIGHUP: close the window the same way
+        root.after(0, quit_app)
+
+    for sig in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, sig):
+            signal.signal(getattr(signal, sig), on_signal)
+
+    def tick() -> None:  # Python runs signal handlers only between its own steps, not inside Tk's loop
+        root.after(250, tick)
+
+    tick()
 
     result: list[bool] = []  # filled by the waiting thread; read only on Tk's own thread
     threading.Thread(target=lambda: result.append(wait_healthy(url, thread)), daemon=True).start()

@@ -1771,8 +1771,10 @@ class RuleInterpreter:
                 bits.append(f"{n_feat} feature{'s' if n_feat != 1 else ''}")
             art = "an" if tpl.name[0].lower() in "aeiou" or re.match(r"[FHLMNRSX]-", tpl.name) else "a"  # "an L-Bracket"
             return f"Created {art} {tpl.name}" + (f": {', '.join(bits)}." if bits else " with default parameters.")
-        def shown(v: Any) -> Any:  # 76.19999999999999 (3 in) reads 76.2; 15.0 stays 15.0
-            return round(v, 6) if isinstance(v, float) else v
+        def shown(v: Any) -> Any:  # 76.19999999999999 (3 in) reads 76.2; 15.0 stays 15.0; True reads "on"
+            if isinstance(v, bool):
+                return "on" if v else "off"
+            return round(v, 6) if isinstance(v, float) else v.replace("_", " ") if isinstance(v, str) else v
         parts = [f"{c['label']} {shown(c['from'])} → {shown(c['to'])}{(' ' + c['unit']) if c.get('unit') else ''}"
                  for c in changes if c.get("label") != "Features"]
         if any(c.get("label") == "Features" for c in changes) and act.features_json:

@@ -387,3 +387,17 @@ def test_a_step_refusal_says_why_and_what_still_works():
     msg = refusal("step", {"failed": ["one_solid"], "triangles": 6000})
     assert "failed its checks (one solid)" in msg and "thin walls" not in msg
     assert refusal("stl", {"ok": False}) == "Export failed verification — refusing to deliver an invalid file."
+
+
+def test_updated_replies_read_switches_and_choices_in_words():
+    """"Updated Gusset False → True." and "Style flange_round → pillow_block" (chip replies)."""
+    from forge.spec import default_spec
+
+    rules = RuleInterpreter()
+    assert rules.interpret("Add a gusset", default_spec("bracket"), []).action.explanation == "Updated Gusset off → on."
+    assert rules.interpret("Remove the base plate", default_spec("gear_pair"), []).action.explanation == "Updated Base plate on → off."
+    assert rules.interpret("Make it a pillow block", default_spec("bearing_housing"), []).action.explanation == \
+        "Updated Style flange round → pillow block."
+    # numbers are untouched (the demo's shot 2)
+    assert rules.interpret("Make it 18 mm wide and add traction grooves", _wheel(), []).action.explanation == \
+        "Updated Width 15.0 → 18.0 mm; Traction grooves 0 → 24."

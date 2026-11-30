@@ -30,6 +30,8 @@ would allow charges.
 
 1. An SSH key on the Mac: `ssh-keygen -t ed25519 -C "forge-vm"` (Enter for the default file,
    then a passphrase). The text after the key, `forge-vm`, becomes the user name on the VM.
+   **Already done** (checked 2026-11-30): `~/.ssh/id_ed25519.pub` exists on the Mac with the
+   comment `forge-vm`; skip to 2.
 2. [cloud.google.com/free](https://cloud.google.com/free) → start the free trial, then create a
    project `forge` and open Compute Engine → VM instances (enable the API when asked).
 3. **Create instance:**
@@ -75,8 +77,20 @@ once (`exit`, then `ssh` again) so `docker` works without `sudo`.
 
 ## 4. Get the code
 
-While the repository is private, give the server a read-only **deploy key** (you): on the
-server
+**While the repository is private, the simplest way: send it from the Mac** (no GitHub key on
+the server, nothing for you to add on GitHub). The images are built from `backend/`,
+`frontend/`, `deploy/` and the two Compose files only (nothing reads `docs/` or `.git` at run
+time), about 0.7 MB packed. From the Mac:
+
+```bash
+cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge" && git archive main backend frontend deploy docker-compose.yml docker-compose.prod.yml | ssh forge-vm@<ip> "mkdir -p forge && cd forge && rm -rf backend frontend deploy && tar -x && echo $(git rev-parse --short main) > DEPLOYED_COMMIT"
+```
+
+It sends exactly what is committed on `main` (not uncommitted edits) and writes the commit it
+sent to `~/forge/DEPLOYED_COMMIT`. The same command updates the server after a merge (it keeps
+`~/forge/.env`); then run step 5's `docker compose … up -d --build` again.
+
+Or, with git on the server: give it a read-only **deploy key** (you): on the server
 
 ```bash
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/forge_deploy && cat ~/.ssh/forge_deploy.pub
@@ -135,6 +149,8 @@ the UI hints change, and re-checks REVIEW decision 14's gear pair (the report's 
 ```bash
 cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
+
+(If the code was sent from the Mac, step 4's `git archive` command replaces `git pull`.)
 
 Projects, share links and stored FEA runs live in the `forge-data` volume and survive this.
 Generative design results are kept there too (the last 64, `generative/` beside the database), so

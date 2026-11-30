@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { useForge } from "@/lib/store";
 import type { ParamDef, ParamValue, Spec } from "@/lib/types";
+import { ReviewStrip } from "./Review";
 
 /** Enum ids as people write them: thread sizes become "M8×1" and "1/4-20 UNC", the rest lose their underscores. */
 function optionLabel(o: string) {
@@ -75,6 +76,8 @@ export default function Parameters() {
         <div className="text-[13px] font-medium text-slate-100">{tpl.name}</div>
         <div className="mt-0.5 text-[11px] leading-snug text-slate-500">{tpl.description}</div>
       </div>
+      {/* design review: an edit here that trips a check says so here, with its fix */}
+      <ReviewStrip />
 
       {error && error.errors.length > 0 && (
         <div className="mb-3 rounded-lg bg-red-500/[0.08] p-2.5 text-[11.5px] text-red-300 ring-1 ring-red-500/20">

@@ -180,7 +180,7 @@ export const api = {
   chat: (id: string, message: string) =>
     post<{ project: Project; reply: Message; build: Build | null; version: Version | null }>(`/projects/${id}/chat`, { message }, true),
   /** Design review: fix every warning that needs no decision, or one option of one check. */
-  fix: (id: string, body: { check_id?: string; option?: number }) =>
+  fix: (id: string, body: { check_id?: string; option?: number; expect?: string }) =>
     post<{ project: Project; reply: Message; build: Build | null; version: Version | null; outcome: FixOutcome }>(`/projects/${id}/fix`, body),
   checkKey: () => post<{ ok: boolean; model?: string; error?: string }>("/llm/check", {}, true),
   components: () => req<SavedComponent[]>("/components"),

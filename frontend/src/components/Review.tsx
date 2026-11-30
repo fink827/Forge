@@ -27,7 +27,7 @@ export function FixOptions({ item }: { item: ReviewItem }) {
         const note = verifyNote(o);
         return (
           <div key={k} className="flex items-start gap-2">
-            <button disabled={!!busy} onClick={() => fixChecks(item.id, k)} data-testid={`fix-${item.id}-${k}`}
+            <button disabled={!!busy} onClick={() => fixChecks(item.id, k, o.text)} data-testid={`fix-${item.id}-${k}`}
               title={o.ask ? "Changes how the part fits others or what it does, so “Fix all” leaves it to you" : "Apply, rebuild and re-check"}
               className={clsx("mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition disabled:opacity-40",
                 k === 0 && !o.ask ? "bg-[#ff6b2c] text-black hover:bg-[#ff7d45]" : "bg-white/[0.06] text-slate-200 ring-1 ring-white/10 hover:bg-white/[0.1]")}>

@@ -122,3 +122,20 @@ test("design review: a load the bracket carries with too little margin is sized 
   await expect(page.getByText(/safety factor 2\.\d\d ≥ 2 under 147 N/)).toBeVisible();
   await expect(page.getByText(/confirmed on the fine mesh/).first()).toBeVisible();
 });
+
+test("design review: a part started from a template says in the Params tab that a check needs attention, and fixes it there", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Motor Wheel", { exact: true }).click();                                  // opens on the Params tab
+  await expect(page.getByText("v1", { exact: true }).first()).toBeVisible();
+  const strip = page.getByTestId("review-strip");
+  await expect(strip).toContainText("1 check needs attention: 1 can be fixed now");              // the centred web's overhang
+  const web = page.locator("select").filter({ has: page.locator('option[value="flush"]') });       // the "Web position" parameter
+  await expect(web).toHaveValue("center");
+  await strip.getByTestId("strip-fix").click();
+  await expect(page.getByText("v2", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(web).toHaveValue("flush");                                                         // the parameter itself changed
+  await expect(strip).toHaveCount(0);
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await expect(page.getByTestId("review-last")).toContainText(/Print orientation\s*warn\s*pass/);
+  await expect(page.getByTestId("check-orientation")).toContainText(/Best: \+Z up \(as modelled\) — \d+ mm² of >45° overhang/);
+});

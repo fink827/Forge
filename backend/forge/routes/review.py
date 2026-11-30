@@ -20,6 +20,8 @@ class FixRequest(BaseModel):
     option of that check, as listed in the build's `review`."""
     check_id: str | None = Field(default=None, max_length=60)
     option: int | None = Field(default=None, ge=0, le=20)
+    # the option's text as it was shown: the fix is applied only if it still reads the same
+    expect: str | None = Field(default=None, max_length=300)
 
 
 class StatelessFix(FixRequest):
@@ -35,7 +37,7 @@ def _args(req: FixRequest) -> tuple[list[str] | None, int | None]:
 async def _run(spec: dict, req: FixRequest) -> dict:
     ids, option = _args(req)
     # a build before, one per fix tried, and the searches for measured checks
-    return await POOL.run("review_fix", spec, ids, option, timeout=max(TIMEOUT_S, 120))
+    return await POOL.run("review_fix", spec, ids, option, None, req.expect if ids else None, timeout=max(TIMEOUT_S, 120))
 
 
 def _outcome(out: dict) -> dict:

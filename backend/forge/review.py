@@ -211,7 +211,8 @@ MEASURED_REMEDIES: dict[str, dict[str, list[Move]]] = {
                                         why="without flanges nothing overhangs (the belt then needs another guide)")]},
     # the web left between the two blind bores / holes: a slightly longer body thickens it
     "shaft_coupler": {"wall_raycast": [M("length", dir=1, why="a longer body leaves a thicker web between the two bores")]},
-    "standoff": {"wall_raycast": [M("length", dir=1, why="a longer body leaves a thicker web between the two holes")]},
+    "standoff": {"wall_raycast": [M("length", dir=1, ask=True,
+                                    why="a longer body leaves a thicker web between the two holes (it changes the spacing it gives)")]},
 }
 
 # Why a check has no automatic fix (template id or "*" → check id → reason).
@@ -223,13 +224,23 @@ NO_FIX: dict[str, dict[str, str]] = {
         "wall_raycast": "No single dimension is known to set this wall. Show the thinnest spots with the shield "
                         "button in the viewport, then change the dimension there.",
         "orientation": "No dimension change is known to remove this overhang: print it with supports, or split the part.",
-        "min_radius": "The smallest round feature is set by a size you chose: drill or ream it after printing.",
+        "min_radius": "The smallest round feature (a hole, a pin or a fillet radius) is a size you chose. A hole this "
+                      "small prints undersized: drill or ream it after printing, or make it Ø2 mm or more.",
+    },
+    "spur_gear": {
+        "wall_raycast": "On a gear the thinnest measured wall is a tooth tip or, on a helical gear, the acute edge where "
+                        "a flank meets the end face (see the tooth checks). A larger module thickens the teeth.",
+    },
+    "gear_pair": {
+        "wall_raycast": "On a gear the thinnest measured wall is a tooth tip or, on a helical gear, the acute edge where "
+                        "a flank meets the end face (see the tooth checks). A larger module thickens the teeth.",
     },
     "bracket": {
         "bend": "A larger inside radius does not fit between the bend and the holes of this bracket: lengthen the "
                 "legs or use fewer holes, then ask again.",
     },
     "sheet_metal_bracket": {
+        "wall_raycast": "This is a 3D-printing limit. A sheet-metal part's wall is its sheet thickness, which you chose.",
         "bend_radius": "A radius equal to the thickness does not fit this bracket's flanges and holes: lengthen the "
                        "flanges or move the holes, then ask again.",
     },
@@ -468,7 +479,34 @@ def _reason(tid: str, cid: str) -> str:
     return "No dimension change is known to cure this check: it depends on a choice that is yours to make."
 
 
-def options(spec: dict, cid: str, checks: dict[str, dict] | None = None) -> list[dict]:
+WALL_OK = 1.2  # mm: the measured-wall check's limit (engine.analyse)
+_WALL_PARAM = re.compile(r"thickness$|^wall$|^floor$")
+
+
+def measured_of(build: dict) -> dict:
+    """The two measurements the remedies for measured checks start from."""
+    a = build["analysis"]
+    return {"wall_min": (a.get("wall_thickness") or {}).get("min"), "min_d": a.get("min_cylinder_diameter")}
+
+
+def _thin_wall_moves(spec: dict, tpl, wall_min: float | None, taken: set[str]) -> list[Move]:
+    """When the thinnest measured wall equals a thickness parameter (to 0.01 mm), that parameter is
+    the wall: raise it to the limit and measure again. Not for sheet metal, whose thickness is the
+    sheet's and has nothing to do with a printing limit, and not for a parameter in `taken`: one a
+    flagged dimension check already cures (with its own, usually stricter, limit)."""
+    if wall_min is None or hasattr(tpl, "flat_pattern"):
+        return []
+    out = []
+    for p in tpl.params:
+        v = spec["params"].get(p.name)
+        if (p.kind == "float" and p.name not in taken and _WALL_PARAM.search(p.name)
+                and isinstance(v, (int, float)) and not isinstance(v, bool)
+                and abs(v - wall_min) <= 0.01 and v < WALL_OK and (p.max is None or p.max >= WALL_OK)):
+            out.append(Move(p.name, to=WALL_OK, why=f"the thinnest measured wall is this dimension: {WALL_OK} mm is three 0.4 mm perimeters"))
+    return out
+
+
+def options(spec: dict, cid: str, checks: dict[str, dict] | None = None, measured: dict | None = None) -> list[dict]:
     """Every known way to cure check `cid` of `spec`, the recommended one first. Each option is
     {text, changes, reaches, ask, why, verify, side_effects, also_fixes}. `verify` says how much
     is known before the rebuild: "checked" (the parametric check passes with this change),
@@ -478,13 +516,17 @@ def options(spec: dict, cid: str, checks: dict[str, dict] | None = None) -> list
     cs0 = checks if checks is not None else evaluate(spec)
     if cs0 is None:
         return []
-    measured = cid in MEASURED
     out: list[dict] = []
     seen: set[str] = set()
-    moves = _moves(spec["template"], cid, MEASURED_REMEDIES if measured else REMEDIES)
+    moves = _moves(spec["template"], cid, MEASURED_REMEDIES if cid in MEASURED else REMEDIES)
+    got = measured or {}
     if cid == "min_radius":
-        moves = moves + _small_feature_moves(spec, tpl)
-    for goal in ((0,) if measured else (0, 1)):
+        moves = moves + _small_feature_moves(spec, tpl, got.get("min_d"))
+    if cid == "wall_raycast":
+        taken = {mv.param for i, c in cs0.items() if RANK[c["status"]] > 0 for mv in _moves(spec["template"], i, REMEDIES)}
+        moves = _thin_wall_moves(spec, tpl, got.get("wall_min"), taken) + moves
+    by_rebuild = cid in MEASURED   # only the rebuilt part can tell
+    for goal in ((0,) if by_rebuild else (0, 1)):
         if goal == 1 and (out or RANK[(cs0.get(cid) or {}).get("status", "pass")] < 2):
             break  # warn is only worth offering for a failed check that nothing gets to pass
         for mv in moves:
@@ -496,7 +538,7 @@ def options(spec: dict, cid: str, checks: dict[str, dict] | None = None) -> list
             if cur is None:
                 continue
             base = {"reaches": "pass" if goal == 0 else "warn", "ask": mv.ask, "why": mv.why, "_move": mv}
-            if mv.to is None and measured:
+            if mv.to is None and by_rebuild:
                 # a measured search: the value is found by rebuilding (see `_search_measured`)
                 lim = meta["max"] if mv.dir > 0 else meta["min"]
                 if mv.dir == 0 or (lim is not None and abs(lim - cur) < 1e-9) or f"{mv.param}~" in seen:
@@ -519,7 +561,7 @@ def options(spec: dict, cid: str, checks: dict[str, dict] | None = None) -> list
             cs1 = evaluate(new)
             if cs1 is None or (mv.keep and not mv.keep(new["params"])):
                 continue
-            if not measured:
+            if not by_rebuild:
                 c1 = cs1.get(cid)
                 if (c1 is None and not mv.gone) or (c1 is not None and RANK[c1["status"]] > goal):
                     continue
@@ -534,21 +576,23 @@ def options(spec: dict, cid: str, checks: dict[str, dict] | None = None) -> list
                     and RANK[cs1[i]["status"]] < RANK[c["status"]]]
             changes = _changes(tpl, spec, new)
             out.append({**base, "text": mv.say or change_text(changes), "changes": changes,
-                        "verify": "rebuild" if measured else "checked", "side_effects": side, "also_fixes": also,
+                        "verify": "rebuild" if by_rebuild else "checked", "side_effects": side, "also_fixes": also,
                         "_updates": upd})
     # a fix that makes something else worse goes behind every clean one
     out.sort(key=lambda o: bool(o["side_effects"]))
     return out
 
 
-def _small_feature_moves(spec: dict, tpl) -> list[Move]:
-    """Round features under Ø2 mm print undersized: every diameter below 2 mm is a candidate to
-    raise to 2 mm. Which one the smallest measured cylinder belongs to is settled by the rebuild."""
+def _small_feature_moves(spec: dict, tpl, min_d: float | None) -> list[Move]:
+    """Round features under Ø2 mm print undersized. A diameter parameter under 2 mm that the
+    smallest measured cylinder could belong to (the same size, or up to 0.6 mm larger for a
+    clearance) is a candidate to raise to 2 mm; the rebuild settles whether it was the one."""
     out = []
     for p in tpl.params:
         v = spec["params"].get(p.name)
         if (p.kind == "float" and p.unit == "mm" and "diameter" in p.name and isinstance(v, (int, float))
-                and 0 < v < 2.0 and (p.max is None or p.max >= 2.0)):
+                and 0 < v < 2.0 and (p.max is None or p.max >= 2.0)
+                and (min_d is None or -0.01 <= min_d - v <= 0.6)):
             out.append(Move(p.name, to=2.0, ask=True, why="2 mm is the smallest round feature that prints true to size"))
     return out
 
@@ -563,16 +607,17 @@ def _auto(o: dict) -> bool:
     return not o["ask"] and o["reaches"] == "pass" and not o["side_effects"]
 
 
-def review(spec: dict, checks: list[dict]) -> dict:
+def review(spec: dict, checks: list[dict], measured: dict | None = None) -> dict:
     """What can be done about the warnings and failures of a built design. `checks` are the
-    build's own (measured ones included). Cheap: no geometry is built here."""
+    build's own (measured ones included), `measured` its `measured_of`. Cheap: no geometry is
+    built here."""
     tid = spec["template"]
     cs0 = evaluate(spec) or {}
     items = []
     for c in checks:
         if RANK.get(c["status"], 0) == 0:
             continue
-        opts = options(spec, c["id"], cs0) if cs0 else []
+        opts = options(spec, c["id"], cs0, measured) if cs0 else []
         item = {"id": c["id"], "title": c["title"], "status": c["status"], "measured": c["id"] in MEASURED,
                 "auto": any(_auto(o) for o in opts), "options": [_public(o) for o in opts]}
         if not opts:
@@ -580,7 +625,7 @@ def review(spec: dict, checks: list[dict]) -> dict:
         items.append(item)
     if any(i["options"] and not i["measured"] for i in items):
         for i in items:
-            if i["id"] == "wall_raycast" and not i["options"] and tid not in ("timing_pulley", "belt_drive", "snap_fit"):
+            if i["id"] == "wall_raycast" and not i["options"] and "wall_raycast" not in NO_FIX.get(tid, {}):
                 # not a fix of its own: the wall is measured again on the rebuilt part after each fix
                 i["follows"] = True
                 i["reason"] = ("Measured again after every fix: a thin wall usually comes from one of the dimensions "
@@ -651,11 +696,12 @@ def _search_measured(spec: dict, tpl, mv: Move, cid: str, build: Callable[[dict]
 
 
 def run(spec: dict, check_ids: list[str] | None = None, option: int | None = None,
-        build: Callable[[dict], dict] | None = None) -> dict:
+        build: Callable[[dict], dict] | None = None, expect: str | None = None) -> dict:
     """Fix, rebuild and re-check.
 
     `check_ids` None: every warning and failure that has a fix needing no decision ("fix all").
-    One id with an `option` index: that option of that check, whatever it is (the user chose it).
+    One id with an `option` index: that option of that check, whatever it is (the user chose it);
+    with `expect`, only if that option still reads as the text the user was shown.
 
     Each fix is its own rebuild, and is kept only if, on the rebuilt part, its check reaches
     what it promised and no other check is worse than before. When a fix does cure its check but
@@ -714,7 +760,7 @@ def run(spec: dict, check_ids: list[str] | None = None, option: int | None = Non
             sp, bd, extra = new_spec, b2, []
             for w in worse:
                 done = None
-                for o2 in (x for x in options(sp, w) if _auto(x)):
+                for o2 in (x for x in options(sp, w, measured=measured_of(bd)) if _auto(x)):
                     done = attempt(sp, bd, _status(bd)[w], o2, depth=1)
                     if done:
                         break
@@ -736,9 +782,14 @@ def run(spec: dict, check_ids: list[str] | None = None, option: int | None = Non
                         key=lambda c: (-RANK[c["status"]], c["id"] in MEASURED))
         got = None
         for c in issues:
-            opts = options(cur_spec, c["id"])
+            opts = options(cur_spec, c["id"], measured=measured_of(cur_build))
             if single:
                 opts = opts[option:option + 1] if 0 <= option < len(opts) else []
+                if opts and expect is not None and opts[0]["text"] != expect:
+                    # the design moved on since the option was shown (another tab, another edit)
+                    rejected.append({"id": c["id"], "title": c["title"], **_public(opts[0]), "text": expect, "result": "changed",
+                                     "detail": f"the design has changed since that fix was offered; the fix is now “{opts[0]['text']}”"})
+                    opts = []
             else:
                 opts = [o for o in opts if _auto(o)]
             for o in opts:
@@ -775,7 +826,7 @@ def run(spec: dict, check_ids: list[str] | None = None, option: int | None = Non
     return {"applied": bool(steps), "spec": cur_spec, "build": cur_build, "steps": steps, "rejected": rejected,
             "table": table, "counts": {"before": counts(before), "after": counts(after)},
             "changes": _changes(tpl, b0["spec"], cur_spec),
-            "remaining": cur_build.get("review") or review(cur_spec, cur_build["analysis"]["checks"])}
+            "remaining": cur_build.get("review") or review(cur_spec, cur_build["analysis"]["checks"], measured_of(cur_build))}
 
 
 # ----------------------------------------------------------------------------- wording

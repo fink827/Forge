@@ -805,9 +805,9 @@ def build_design(spec: dict) -> dict:
 
     bom = bom_rows({"spec": rd.canonical(), "analysis": analysis})
     try:  # what can be done about the warnings and failures (forge/review.py); never fails a build
-        from .review import review
+        from .review import measured_of, review
 
-        rev = review(rd.canonical(), analysis["checks"])
+        rev = review(rd.canonical(), analysis["checks"], measured_of({"analysis": analysis}))
     except Exception:  # noqa: BLE001
         rev = None
     return {

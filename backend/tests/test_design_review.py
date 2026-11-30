@@ -320,6 +320,77 @@ def test_fix_all_on_the_rebuilt_part(tid, params, fixed, final):
         assert after["interference"] == "pass" and after["mates"] == "pass"
 
 
+def test_decisions_on_measured_checks_are_judged_by_the_rebuild():
+    """A pin under Ø2 mm and a pulley's overhanging flanges: both cures change what the part does, so
+    they are decisions; when taken, the measured check must pass on the rebuilt part."""
+    spec = spec_of("hinge", pin_diameter=1.5)
+    b = build_design(spec)
+    item = next(i for i in b["review"]["items"] if i["id"] == "min_radius")
+    assert [(o["text"], o["ask"], o["verify"]) for o in item["options"]] == [("Pin Ø 1.5 → 2 mm", True, "rebuild")]
+    assert b["analysis"]["min_cylinder_diameter"] == pytest.approx(1.8, abs=0.01)          # the pin hole: 1.5 + 0.3 clearance
+    out = review.run(spec, ["min_radius"], 0)
+    assert out["applied"] and "min_radius" in _ids(out, "fixed")
+    assert out["build"]["analysis"]["min_cylinder_diameter"] >= 2.0                        # measured on the rebuilt hinge
+
+    out = review.run(default_spec("timing_pulley"), ["orientation"], 0)
+    assert out["applied"] and out["spec"]["params"]["flanges"] is False
+    a = out["build"]["analysis"]
+    assert a["orientations"][0]["overhang_area"] < 0.05 * a["components"][0]["area_mm2"]
+    assert review.run(default_spec("timing_pulley"))["spec"]["params"]["flanges"] is True   # "fix all" leaves them on
+
+
+@pytest.mark.parametrize("tid,param,label,extra", [("bearing_housing", "lip_thickness", "Lip thickness", {}),
+                                                   ("bracket", "gusset_thickness", "Gusset thickness", {"gusset": True})])
+def test_a_thin_measured_wall_that_is_one_thickness_parameter_is_raised_to_the_limit_and_measured_again(tid, param, label, extra):
+    """No dimension check covers a 0.9 mm bearing lip or gusset; the ray-cast finds it. When the thinnest
+    measured wall equals a thickness parameter, that parameter is the wall."""
+    spec = spec_of(tid, **{param: 0.9, **extra})
+    b = build_design(spec)
+    assert b["analysis"]["wall_thickness"]["min"] == pytest.approx(0.9, abs=0.001)
+    item = next(i for i in b["review"]["items"] if i["id"] == "wall_raycast")
+    assert [(o["text"], o["verify"], o["ask"]) for o in item["options"]] == [(f"{label} 0.9 → 1.2 mm", "rebuild", False)]
+    out = review.run(spec)
+    assert out["applied"] and out["spec"]["params"][param] == 1.2 and _ids(out, "fixed") == {"wall_raycast"}
+    assert out["build"]["analysis"]["wall_thickness"]["min"] == pytest.approx(1.2, abs=0.001)   # three 0.4 mm perimeters, measured
+
+
+def test_a_thin_wall_that_a_dimension_check_already_cures_gets_one_fix_not_two():
+    """Enclosure walls of 1 mm: the wall check's fix is 1.6 mm (four perimeters). The measured wall is
+    the same dimension, so it offers nothing of its own (not a second fix to 1.2 mm) and is measured
+    again after the wall fix."""
+    b = build_design(spec_of("enclosure", wall=1.0))
+    items = {i["id"]: i for i in b["review"]["items"]}
+    assert [o["text"] for o in items["wall"]["options"]] == ["Wall thickness 1 → 1.6 mm"]
+    assert items["wall_raycast"]["options"] == [] and items["wall_raycast"]["follows"]
+    assert b["review"]["auto"] == 1
+
+
+def test_small_round_feature_fix_is_only_offered_for_a_diameter_the_measurement_could_belong_to():
+    tpl, spec = TEMPLATES["hinge"], spec_of("hinge", pin_diameter=1.5)
+    assert [m.param for m in review._small_feature_moves(spec, tpl, 1.8)] == ["pin_diameter"]   # pin + 0.3 clearance
+    assert review._small_feature_moves(spec, tpl, 1.0) == []                   # a Ø1 feature is something else (a fillet)
+    assert review._small_feature_moves(spec, tpl, 2.4) == []
+
+
+def test_sheet_metal_is_never_thickened_to_meet_a_printing_limit():
+    b = build_design(spec_of("sheet_metal_bracket", thickness=1.0, bend_radius=1.0))
+    item = next(i for i in b["review"]["items"] if i["id"] == "wall_raycast")
+    assert item["options"] == [] and "sheet" in item["reason"]
+    assert review.run(b["spec"])["spec"]["params"]["thickness"] == 1.0
+
+
+def test_a_custom_part_shell_feature_is_fixed_through_its_own_thickness():
+    spec = default_spec("custom")
+    spec["features"] = [{"op": "shell", "thickness": 0.9, "open": "top"}]
+    spec = resolve(spec).canonical()
+    opts = review.options(spec, "shell_1")
+    assert [(o["text"], o["ask"]) for o in opts] == [("Feature 1 thickness 0.9 → 1.2 mm", False)]   # 3 perimeters of 0.4 mm
+    out = review.run(spec)
+    assert out["applied"] and out["spec"]["features"][0]["thickness"] == 1.2
+    assert {"shell_1", "wall_raycast"} <= _ids(out, "fixed")
+    assert out["build"]["analysis"]["wall_thickness"]["min"] == pytest.approx(1.2, abs=0.001)   # the shell wall, measured
+
+
 def test_every_part_type_as_first_built_has_a_review_that_matches_its_checks():
     auto = {}
     for tid in TEMPLATES:
@@ -390,6 +461,18 @@ def test_an_unknown_check_or_option_changes_nothing():
     for ids, opt in ((["no_such_check"], 0), (["wall"], 7)):
         out = review.run(spec, ids, opt)
         assert not out["applied"] and out["spec"] == spec
+
+
+def test_a_fix_offered_for_an_older_design_is_not_applied_to_a_changed_one():
+    """The browser sends the option's text as it was shown. If the design has moved on and that option
+    now reads differently, nothing is applied and the reply says what the fix is now."""
+    shown = review.options(spec_of("wheel", bore_diameter=11.0, bore_type="round"), "hub_wall")[0]["text"]
+    assert shown == "Hub diameter 14 → 15.1 mm"
+    now = spec_of("wheel", bore_diameter=11.4, bore_type="round")              # edited in another tab
+    out = review.run(now, ["hub_wall"], 0, expect=shown)
+    assert not out["applied"] and out["spec"] == now
+    assert out["rejected"][0]["result"] == "changed" and "Hub diameter 14 → 15.5 mm" in out["rejected"][0]["detail"]
+    assert review.run(now, ["hub_wall"], 0, expect="Hub diameter 14 → 15.5 mm")["applied"]
 
 
 def test_nothing_to_fix_says_so():
@@ -492,7 +575,8 @@ def test_fix_endpoint_one_check_one_option(client):
     assert set(items) == {"hub_wall", "orientation"}
     k = next(i for i, o in enumerate(items["hub_wall"]["options"]) if o["changes"][0]["param"] == "bore_diameter")
     assert items["hub_wall"]["options"][k]["ask"]                            # a smaller bore is the user's call…
-    r2 = client.post(f"/api/projects/{pid}/fix", json={"check_id": "hub_wall", "option": k}).json()
+    r2 = client.post(f"/api/projects/{pid}/fix", json={"check_id": "hub_wall", "option": k,
+                                                       "expect": items["hub_wall"]["options"][k]["text"]}).json()
     assert r2["build"]["spec"]["params"]["bore_diameter"] == pytest.approx(9.9)   # …and is applied when they make it
     assert r2["build"]["spec"]["params"]["hub_diameter"] == 14.0
     assert r2["outcome"]["applied"] and [s["id"] for s in r2["outcome"]["steps"]] == ["hub_wall"]

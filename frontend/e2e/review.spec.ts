@@ -139,3 +139,30 @@ test("design review: a part started from a template says in the Params tab that 
   await expect(page.getByTestId("review-last")).toContainText(/Print orientation\s*warn\s*pass/);
   await expect(page.getByTestId("check-orientation")).toContainText(/Best: \+Z up \(as modelled\) — \d+ mm² of >45° overhang/);
 });
+
+test("design review: screws set too long clash with the motor; the fix puts the standard screw back and the overlap is measured again", async ({ page }) => {
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.");
+  await prompt.press("Enter");
+  await expect(page.getByText("→ v1")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("review-strip")).toHaveCount(0);                                  // as built: nothing to fix
+  await page.getByRole("button", { name: "Params" }).click();
+  const screw = page.locator('input[title^="0 picks the ISO 4762 length"]');
+  await screw.fill("12");
+  await screw.press("Enter");
+  await expect(page.getByText("v2", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("review-strip")).toContainText("2 checks need attention: 1 can be fixed now");
+  await page.getByTestId("strip-review").click();
+  const card = page.getByTestId("review-card");
+  await expect(page.getByTestId("assembly-interference")).toContainText("4 overlaps between parts");
+  await expect(card.getByTestId("fix-screw")).toContainText("Motor screw length: the ISO 4762 length that fits this plate");
+  await expect(card.getByTestId("nofix-interference")).toContainText("Measured again after every fix");
+  await card.getByTestId("fix-all").click();
+  const last = page.getByTestId("review-last");
+  await expect(last).toContainText("→ v3", { timeout: 90_000 });
+  await expect(last).toContainText(/Motor screw length\s*fail\s*pass/);
+  await expect(last).toContainText(/Interference between parts\s*fail\s*pass/);                   // the exact boolean, run again
+  await expect(page.getByTestId("assembly-interference")).toContainText("No two parts overlap");
+  await expect(card.getByTestId("review-summary")).toHaveText("No warnings or failures are left.");
+});

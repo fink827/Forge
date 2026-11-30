@@ -30,6 +30,9 @@ export const createAgentSlice: StateCreator<ForgeState, [], [], AgentSlice> = (s
         set({ build: res.build, selection: null, measure: [], highlightParams: res.outcome.changes.map((c) => c.param) });
         setTimeout(() => get().setHighlight([]), 2600);
         await get().refreshLists();
+      } else if (get().rightTab !== "assistant") {
+        // nothing was kept: show why (the card's "Last fix" lists what was tried and what the rebuilt part measured)
+        set({ rightTab: "analysis" });
       }
     } catch (e) {
       set({ error: errOf(e) });

@@ -320,6 +320,22 @@ def test_fix_all_on_the_rebuilt_part(tid, params, fixed, final):
         assert after["interference"] == "pass" and after["mates"] == "pass"
 
 
+def test_screws_set_too_long_clash_with_the_motor_and_the_standard_screw_cures_the_overlap_too():
+    """The clash demo: 12 mm motor screws bottom out in the 4.5 mm tapped holes and overlap the motor.
+    The screw check has the fix; the overlap is an exact boolean, run again on the rebuilt assembly."""
+    spec = spec_of("motor_mount", screw_length=12.0)
+    b = build_design(spec)
+    items = {i["id"]: i for i in b["review"]["items"]}
+    assert items["screw"]["status"] == "fail" and items["screw"]["auto"]
+    assert items["interference"]["options"] == [] and items["interference"]["follows"]
+    assert len(b["assembly"]["clashes"]) == 4 and all(c["volume_mm3"] > 1 for c in b["assembly"]["clashes"])
+    out = review.run(spec)
+    assert out["applied"] and out["spec"]["params"]["screw_length"] == 0.0     # 0 = the ISO 4762 length FORGE picks
+    assert _ids(out, "fixed") == {"screw", "interference"}
+    assert out["build"]["assembly"]["clashes"] == [] and all(m["ok"] for m in out["build"]["assembly"]["mates"])
+    assert out["remaining"]["issues"] == 0
+
+
 def test_decisions_on_measured_checks_are_judged_by_the_rebuild():
     """A pin under Ø2 mm and a pulley's overhanging flanges: both cures change what the part does, so
     they are decisions; when taken, the measured check must pass on the rebuilt part."""

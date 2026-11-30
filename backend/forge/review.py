@@ -624,12 +624,18 @@ def review(spec: dict, checks: list[dict], measured: dict | None = None) -> dict
             item["reason"] = _reason(tid, c["id"])
         items.append(item)
     if any(i["options"] and not i["measured"] for i in items):
+        # a measurement with no fix of its own, taken again on the rebuilt part after each fix
         for i in items:
-            if i["id"] == "wall_raycast" and not i["options"] and "wall_raycast" not in NO_FIX.get(tid, {}):
-                # not a fix of its own: the wall is measured again on the rebuilt part after each fix
+            if i["options"]:
+                continue
+            if i["id"] == "wall_raycast" and "wall_raycast" not in NO_FIX.get(tid, {}):
                 i["follows"] = True
                 i["reason"] = ("Measured again after every fix: a thin wall usually comes from one of the dimensions "
                                "flagged here.")
+            elif i["id"] in ("interference", "mates"):
+                i["follows"] = True
+                i["reason"] = ("Measured again after every fix: parts that overlap or a mate that does not hold usually "
+                               "come from a dimension flagged here.")
     items.sort(key=lambda i: -RANK[i["status"]])
     return {"issues": len(items), "fixable": sum(1 for i in items if i["options"]),
             "auto": sum(1 for i in items if i["auto"]), "items": items}

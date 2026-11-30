@@ -27,8 +27,8 @@ Load 1, 2, 3, 4, 5 kg, read the deflection at each step, unload and check it ret
 | Part | Predicted mass | Predicted deflection at 5 kg (49.05 N) | Predicted stiffness | Predicted deflection per kg | Predicted first-yield load, p99 stress | Predicted first-yield load, peak stress |
 |---|---|---|---|---|---|---|
 | original | 11.08 g | 1.215 mm | 40 N/mm | 0.2430 mm | 262 N (26.7 kg) | 65 N (6.7 kg) |
-| generated, bounding box (`bracket_box.stl`) | 6.65 g | 0.055 mm | 900 N/mm | 0.0109 mm | 1066 N (108.7 kg) | 129 N (13.2 kg) |
-| generated, part only (`bracket_part.stl`) | 6.42 g | 1.405 mm | 35 N/mm | 0.2811 mm | 185 N (18.9 kg) | 18 N (1.8 kg) |
+| generated, bounding box (`bracket_box.stl`) | 6.65 g | 0.055 mm | 899 N/mm | 0.0109 mm | 1060 N (108.0 kg) | 124 N (12.6 kg) |
+| generated, part only (`bracket_part.stl`) | 6.43 g | 1.404 mm | 35 N/mm | 0.2809 mm | 186 N (18.9 kg) | 26 N (2.6 kg) |
 
 The headline prediction is a **ratio**: the generated bracket should be about **22× stiffer** than the original at 40 % less mass. Ratios are much more trustworthy than the absolute numbers, because the unknown properties of the printed PLA cancel.
 
@@ -46,7 +46,7 @@ The headline prediction is a **ratio**: the generated bracket should be about **
 
 Add weight in 0.5 kg steps (1 kg steps above 10 kg), hold each step for 30 s, until the part cracks, a bolt hole tears out, or the deflection keeps growing under a constant load. Record the last load held and photograph where it failed. Wear eye protection and keep feet clear of the weights.
 
-Predicted: the generated bracket's first-yield load is **4.1×** the original's by the 99th-percentile stress and **2.0×** by the peak stress. The peak sits at sharp corners and support edges, where linear elasticity over-predicts stress, so the real ratio should lie between the two. The absolute loads in the table use the material table's 50 MPa for PLA.
+Predicted: the generated bracket's first-yield load is **4.0×** the original's by the 99th-percentile stress and **1.9×** by the peak stress. The peak sits at sharp corners and support edges, where linear elasticity over-predicts stress, so the real ratio should lie between the two. The absolute loads in the table use the material table's 50 MPa for PLA.
 
 | | Original | Generated |
 |---|---|---|

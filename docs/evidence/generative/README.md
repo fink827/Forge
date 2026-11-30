@@ -11,7 +11,7 @@ Unit modulus, ν = 0.3, unit load: a line load across the width at the top centr
 | | |
 |---|---|
 | Grid | 120×20×40 = 96,000 voxels, 312,540 dofs |
-| Run | 100 iterations, 155.4 s (mg-cg), stopped at the iteration cap |
+| Run | 100 iterations, 139.7 s (mg-cg), stopped at the iteration cap |
 | Compliance | 1.675 — 0.061 × the same material spread uniformly, 2.26 × the solid beam |
 | Volume fraction | 0.3000 (target 0.3) |
 | Mirror symmetry of the density | 1.6e-03 along the beam, 1.5e-03 across it |
@@ -29,18 +29,18 @@ Target: 60 % of the original mass; design space: bounding box; minimum member 2.
 | | Original part | Generated |
 |---|---|---|
 | Mass | 11.08 g | **6.65 g (−40.0 %)** |
-| Safety factor (p99 von Mises vs 50 MPa) | 5.34 | **21.73** |
-| von Mises, 99th percentile | 9.36 MPa | 2.30 MPa |
-| von Mises, peak | 37.6 MPa | 19.0 MPa |
-| Max deflection | 1.215 mm | 0.05453 mm |
+| Safety factor (p99 von Mises vs 50 MPa) | 5.34 | **21.60** |
+| von Mises, 99th percentile | 9.36 MPa | 2.31 MPa |
+| von Mises, peak | 37.6 MPa | 19.8 MPa |
+| Max deflection | 1.215 mm | 0.05454 mm |
 | Stiffness (same load, max deflection) | 1 | **× 22.3** |
 
-- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 33,727 elements, 182,226 dofs; reactions balance the load to 3e-13; mapped load area 82 % and fixed area 94 % of the originals.
-- The optimiser's own voxel model predicted a max deflection of 0.06186 mm (-11.9 % in the independent FEA).
-- Mesh: 82,084 triangles, watertight, 1 shell, volume +0.04 % vs the voxels, thinnest wall 1.27 mm (ray cast), 4 exact bores.
-- Run: 105 iterations (iteration cap); 224 s optimise + 2 s mesh + 33 s verify = 260 s.
-- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.066).
-- Note: New material covers 18 % of a loaded face; the full load is applied to the rest of that face.
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 32,759 elements, 177,705 dofs; reactions balance the load to 2e-13; mapped load area 83 % and fixed area 95 % of the originals.
+- The optimiser's own voxel model predicted a max deflection of 0.06208 mm (-12.1 % in the independent FEA).
+- Mesh: 82,244 triangles, watertight, 1 shell, volume +0.05 % vs the voxels, thinnest wall 1.29 mm (ray cast), 4 exact bores.
+- Run: 105 iterations (iteration cap); 201 s optimise + 3 s mesh + 56 s verify = 260 s.
+- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.048).
+- Note: New material covers 17 % of a loaded face; the full load is applied to the rest of that face.
 
 Files: `bracket_box.png`, `bracket_box.3mf`, `bracket_box.stl`
 
@@ -54,21 +54,20 @@ Target: 60 % of the original mass; design space: the part itself; minimum member
 
 | | Original part | Generated |
 |---|---|---|
-| Mass | 11.08 g | **6.42 g (−42.0 %)** |
-| Safety factor (p99 von Mises vs 50 MPa) | 5.34 | **3.77** |
-| von Mises, 99th percentile | 9.36 MPa | 13.25 MPa |
-| von Mises, peak | 37.6 MPa | 137.2 MPa |
-| Max deflection | 1.215 mm | 1.405 mm |
-| Stiffness (same load, max deflection) | 1 | **× 0.864** |
+| Mass | 11.08 g | **6.43 g (−42.0 %)** |
+| Safety factor (p99 von Mises vs 50 MPa) | 5.34 | **3.79** |
+| von Mises, 99th percentile | 9.36 MPa | 13.20 MPa |
+| von Mises, peak | 37.6 MPa | 96.0 MPa |
+| Max deflection | 1.215 mm | 1.404 mm |
+| Stiffness (same load, max deflection) | 1 | **× 0.865** |
 
-- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 46,450 elements, 231,330 dofs; reactions balance the load to 4e-12; mapped load area 99 % and fixed area 47 % of the originals.
-- The optimiser's own voxel model predicted a max deflection of 1.437 mm (-2.2 % in the independent FEA).
-- Mesh: 130,100 triangles, watertight, 1 shell, volume -0.15 % vs the voxels, thinnest wall 0.52 mm (ray cast), 3 exact bores.
-- Run: 105 iterations (iteration cap); 133 s optimise + 4 s mesh + 33 s verify = 169 s.
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 46,308 elements, 230,307 dofs; reactions balance the load to 6e-12; mapped load area 99 % and fixed area 48 % of the originals.
+- The optimiser's own voxel model predicted a max deflection of 1.437 mm (-2.3 % in the independent FEA).
+- Mesh: 130,140 triangles, watertight, 1 shell, volume -0.15 % vs the voxels, thinnest wall 0.80 mm (ray cast), 3 exact bores.
+- Run: 102 iterations (iteration cap); 176 s optimise + 10 s mesh + 36 s verify = 223 s.
 - Note: 1 unconnected piece of the optimised design (0.20 g) carried no load and was removed.
 - Note: 1 of the part's 4 holes is no longer in the design: the optimiser left the material around it unconnected. Raise the mass target if that hole is needed.
-- Note: Thinnest measured wall: 0.52 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
-- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.033).
+- Note: The optimiser ran its full 102 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.08 % and at most 230 of 71,680 voxels (0.32 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.033).
 
 Files: `bracket_part.png`, `bracket_part.3mf`, `bracket_part.stl`
 
@@ -83,17 +82,17 @@ Target: 60 % of the original mass; design space: bounding box; minimum member 2.
 | | Original part | Generated |
 |---|---|---|
 | Mass | 11.08 g | **6.65 g (−39.9 %)** |
-| Safety factor (p99 von Mises vs 50 MPa) | 2.93 | **15.20** |
-| von Mises, 99th percentile | 17.05 MPa | 3.29 MPa |
-| von Mises, peak | 67.1 MPa | 14.0 MPa |
-| Max deflection | 2.551 mm | 0.0808 mm |
-| Stiffness (same load, max deflection) | 1 | **× 31.6** |
+| Safety factor (p99 von Mises vs 50 MPa) | 2.93 | **14.97** |
+| von Mises, 99th percentile | 17.05 MPa | 3.34 MPa |
+| von Mises, peak | 67.1 MPa | 55.6 MPa |
+| Max deflection | 2.551 mm | 0.08138 mm |
+| Stiffness (same load, max deflection) | 1 | **× 31.3** |
 
-- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 35,429 elements, 190,281 dofs; reactions balance the load to 3e-13; mapped load area 92 % and fixed area 95 % of the originals.
-- The optimiser's own voxel model predicted a max deflection of 0.08942 mm (-9.6 % in the independent FEA).
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 35,013 elements, 189,267 dofs; reactions balance the load to 5e-13; mapped load area 94 % and fixed area 96 % of the originals.
+- The optimiser's own voxel model predicted a max deflection of 0.08949 mm (-9.1 % in the independent FEA).
 - Mesh: 83,156 triangles, watertight, 1 shell, volume +0.13 % vs the voxels, thinnest wall 1.10 mm (ray cast), 4 exact bores.
-- Run: 105 iterations (iteration cap); 203 s optimise + 2 s mesh + 32 s verify = 237 s.
-- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.038).
+- Run: 105 iterations (iteration cap); 387 s optimise + 3 s mesh + 54 s verify = 445 s.
+- Note: The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.29 % and at most 249 of 98,838 voxels (0.25 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.038).
 
 Files: `bracket_tip.png`, `bracket_tip.3mf`, `bracket_tip.stl`
 
@@ -108,18 +107,17 @@ Target: 50 % of the original mass; design space: the part itself; minimum member
 | | Original part | Generated |
 |---|---|---|
 | Mass | 26.73 g | **13.36 g (−50.0 %)** |
-| Safety factor (p99 von Mises vs 50 MPa) | 144.40 | **114.59** |
+| Safety factor (p99 von Mises vs 50 MPa) | 144.40 | **114.45** |
 | von Mises, 99th percentile | 0.35 MPa | 0.44 MPa |
-| von Mises, peak | 0.9 MPa | 1.6 MPa |
-| Max deflection | 0.003317 mm | 0.004503 mm |
-| Stiffness (same load, max deflection) | 1 | **× 0.737** |
+| von Mises, peak | 0.9 MPa | 1.5 MPa |
+| Max deflection | 0.003317 mm | 0.004728 mm |
+| Stiffness (same load, max deflection) | 1 | **× 0.702** |
 
-- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 37,939 elements, 202,869 dofs; reactions balance the load to 1e-13; mapped load area 97 % and fixed area 96 % of the originals.
-- The optimiser's own voxel model predicted a max deflection of 0.004516 mm (-0.3 % in the independent FEA).
-- Mesh: 246,020 triangles, watertight, 1 shell, volume -0.04 % vs the voxels, thinnest wall 0.69 mm (ray cast), 9 exact bores.
-- Run: 105 iterations (iteration cap); 238 s optimise + 6 s mesh + 48 s verify = 293 s.
-- Note: Thinnest measured wall: 0.69 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
-- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.035).
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 37,978 elements, 203,049 dofs; reactions balance the load to 2e-13; mapped load area 97 % and fixed area 96 % of the originals.
+- The optimiser's own voxel model predicted a max deflection of 0.004524 mm (+4.5 % in the independent FEA).
+- Mesh: 245,916 triangles, watertight, 1 shell, volume -0.04 % vs the voxels, thinnest wall 0.82 mm (ray cast), 9 exact bores.
+- Run: 105 iterations (iteration cap); 389 s optimise + 17 s mesh + 53 s verify = 462 s.
+- Note: The optimiser ran its full 105 iterations. The design had settled by then: over the last 10 iterations the stiffness measure (compliance) changed by 0.05 % and at most 531 of 127,764 voxels (0.42 %) were still changing by more than 0.01 per iteration (largest change in the last one: 0.032).
 
 Files: `plate.png`, `plate.3mf`
 
@@ -133,44 +131,43 @@ The same bracket and load as above (bounding-box design space, 60 % mass), print
 
 | | No print rule | With the overhang rule |
 |---|---|---|
-| Solid voxels with nothing below them (kept regions excluded) | 87 of 10,559 | **0 of 10,482** |
+| Solid voxels with nothing below them (kept regions excluded) | 83 of 10,551 | **0 of 10,485** |
 | Kept (exempt) voxels with nothing below them | 79 | 79 |
-| Mesh area facing down within 40° of horizontal, off the bed | 180 mm² (3.5 % of the surface) | **113 mm² (2.2 %)** |
+| Mesh area facing down within 40° of horizontal, off the bed | 180 mm² (3.5 % of the surface) | **114 mm² (2.2 %)** |
 | Bed contact | 75 mm² | 69 mm² |
 | Mass | 6.65 g | 6.64 g |
-| Verified max deflection | 0.05453 mm | 0.05733 mm |
-| Verified safety factor (p99) | 21.73 | 21.54 |
-| Stiffness vs the original part | × 22.3 | × 21.2 |
-| Optimiser run | 225 s | 226 s |
+| Verified max deflection | 0.05454 mm | 0.05691 mm |
+| Verified safety factor (p99) | 21.60 | 20.98 |
+| Stiffness vs the original part | × 22.3 | × 21.3 |
+| Optimiser run | 318 s | 311 s |
 
 The voxel rule is exact on the optimised voxels. The mesh figure is measured on the smoothed, exported surface with a 5° margin, so it also counts the exempt kept regions and faces that sit right at the limit.
 
 ## Limit stress: the part-only bracket again
 
-The same bracket, load, design space and mass target as "material removed from the part only" above, with "Limit stress" on and a safety-factor target of 5 (99th-percentile von Mises ≤ 10.0 MPa). The first two stages of the run are the same stiffness-only optimisation; from iteration 46 the optimiser also holds down a p-norm (p = 8) of its voxel stresses, rescaled every iteration to their 99th percentile. Both results are checked by the same independent FEA.
+The same bracket, load, design space and mass target as "material removed from the part only" above, with "Limit stress" on and a safety-factor target of 5 (99th-percentile von Mises ≤ 10.0 MPa). The first two stages of the run are the same stiffness-only optimisation; from iteration 43 the optimiser also holds down a p-norm (p = 8) of its voxel stresses, rescaled every iteration to their 99th percentile. Both results are checked by the same independent FEA.
 
 ![L-bracket, material removed from the part only, with the stress limit](bracket_part_stress.png)
 
 | | Original part | Stiffness only | With the stress limit |
 |---|---|---|---|
-| Mass | 11.08 g | 6.42 g | 6.47 g |
-| Verified safety factor (p99) | 5.34 | 3.77 | **3.90** |
-| von Mises, 99th percentile | 9.36 MPa | 13.25 MPa | 12.80 MPa |
-| von Mises, peak | 37.6 MPa | 137.2 MPa | **56.3 MPa** |
-| Max deflection | 1.215 mm | 1.405 mm | 1.851 mm |
-| Compliance in the optimiser's voxel model | | 34.73 N·mm | 46.48 N·mm |
-| Optimiser run | | 133 s | 155 s |
+| Mass | 11.08 g | 6.43 g | 6.47 g |
+| Verified safety factor (p99) | 5.34 | 3.79 | **3.95** |
+| von Mises, 99th percentile | 9.36 MPa | 13.20 MPa | 12.67 MPa |
+| von Mises, peak | 37.6 MPa | 96.0 MPa | **57.9 MPa** |
+| Max deflection | 1.215 mm | 1.404 mm | 1.848 mm |
+| Compliance in the optimiser's voxel model | | 34.76 N·mm | 46.5 N·mm |
+| Optimiser run | | 176 s | 216 s |
 
-- **The target of 5 was not reached**: verified 3.90. The optimiser's own voxel model reads 3.56 (14.06 MPa against the 10.0 MPa limit).
-- What the limit cost: max deflection +32 %, voxel-model compliance +34 %, optimiser time 133 s → 155 s. Mass: 6.47 g against a target of 6.65 g.
-- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 36,784 elements, 190,167 dofs; mapped load area 99 % and fixed area 47 % of the originals.
-- Mesh: 147,828 triangles, watertight, 1 shell, thinnest wall 0.66 mm (ray cast). Run: 105 iterations (iteration cap).
-- Note: The verified safety factor (3.90) is below the target you set of 5. Raise the mass target and generate again: the stress limit was on, and this is as far as it got at this mass.
+- **The target of 5 was not reached**: verified 3.95. The optimiser's own voxel model reads 3.56 (14.05 MPa against the 10.0 MPa limit).
+- What the limit cost: max deflection +32 %, voxel-model compliance +34 %, optimiser time 176 s → 216 s. Mass: 6.47 g against a target of 6.65 g.
+- Verification: independent FEA: gmsh tetrahedra, 10-node quadratic elements; 37,069 elements, 190,854 dofs; mapped load area 99 % and fixed area 48 % of the originals.
+- Mesh: 147,796 triangles, watertight, 1 shell, thinnest wall 0.95 mm (ray cast). Run: 102 iterations (iteration cap).
+- Note: The verified safety factor (3.95) is below the target you set of 5. Raise the mass target and generate again: the stress limit was on, and this is as far as it got at this mass.
 - Note: 1 unconnected piece of the optimised design (0.20 g) carried no load and was removed.
 - Note: 1 of the part's 4 holes is no longer in the design: the optimiser left the material around it unconnected. Raise the mass target if that hole is needed.
 - Note: 1 sealed internal void(s) were filled (+0.01 g).
-- Note: Thinnest measured wall: 0.66 mm — under two 0.4 mm nozzle lines. Raise the minimum member size for FDM.
-- Note: The optimiser stopped at its iteration cap (105); the design was still changing slightly (largest density change 0.047).
+- Note: The optimiser stopped at its iteration cap (102); the design was still changing slightly (largest density change 0.043).
 
 ### Why a percentile safety factor falls when material is removed
 
@@ -179,7 +176,7 @@ The safety factor uses the 99th percentile of the stress over the material that 
 | Mass kept | 99th-percentile stress | Safety factor |
 |---|---|---|
 | 100 % | 10.15 MPa | 4.92 |
-| 90 % | 10.38 MPa | 4.81 |
+| 90 % | 10.39 MPa | 4.81 |
 | 80 % | 10.68 MPa | 4.68 |
 | 70 % | 10.99 MPa | 4.55 |
 | 60 % | 11.37 MPa | 4.40 |
@@ -191,7 +188,7 @@ What the limit does and doesn't constrain: a smooth aggregate (p-norm) of the vo
 
 Files: `bracket_part_stress.png`, `bracket_part_stress.3mf`, `bracket_part_stress.stl`
 
-This section's run: commit `22e1328`, written 2026-11-11 22:51, macOS-15.6.1-arm64-arm-64bit-Mach-O.
+This section's run: commit `6c39f97`, written 2026-11-29 21:16, macOS-15.6.1-arm64-arm-64bit-Mach-O.
 
 ## Solver benchmarks
 
@@ -203,6 +200,6 @@ The part runs above end at the optimiser's iteration cap, not at its tolerance. 
 
 ## Where these numbers come from
 
-Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `8bc4cb6`; written 2026-11-10 04:51.
+Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `6c39f97`; written 2026-11-29 21:29.
 
-Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint, except in the "Limit stress" section, where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (no STEP), print orientation and layer direction not considered.
+Limits that apply to every result: linear-elastic isotropic material, small deflections, ideal fixed supports, stiffness-driven optimisation (no stress constraint, except in the "Limit stress" section, where a percentile of the voxel model's stress is limited approximately), triangle-mesh output (the STEP download is a faceted solid made from the mesh: planar faces, not smooth NURBS; measured in step.md), print orientation and layer direction not considered.

@@ -95,17 +95,23 @@ of a long thin triangle without points for one corner order; it spreads supports
 the grid). All of it is on `main` (`3cf1ecf`; backend 789 passed; browser 32 passed: 29 in the
 full run, and the 3 generative ones on a re-run after they timed out while macOS file sync loaded
 the machine). CI on `3cf1ecf` not yet confirmed (repo private).
-**Still to do (stopped at midnight):** these fixes change generated shapes slightly, so
-`docs/evidence/generative/` (written on `8bc4cb6`) must be regenerated:
-`cd backend && .venv/bin/python scripts/generative_evidence.py --only mbb bracket_box bracket_part bracket_tip plate bracket_part_stress print_free print_ready`
-(about an hour), then `scripts/generative_step_evidence.py`; then re-check the quoted numbers
-(`docs/DEVPOST.md` "11.08 g → 6.65 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7", the same in
-`README.md`, and the STEP sizes and distances), maybe `scripts/convergence_evidence.py` (long), and
-retake screenshots 18–20 (`cd frontend && npx playwright test -c shots.config.ts shots/generative.spec.ts`:
-the result panel now has STL/3MF/STEP buttons and the new notice). `host_timing.py` now also times
-the sizing run and the STEP download (first and kept); checked against the local server on
-2026-11-29: all rows ok, sizing 59 s, STEP 3.6 s then 0.0 s. The parallel session's worktree `~/forge-wt-step` (branch `matthew/generative-step`) can be
-removed with `git worktree remove` once this is on `main`.
+`host_timing.py` now also times the sizing run and the STEP download (first and kept); checked
+against the local server on 2026-11-29: all rows ok, sizing 59 s, STEP 3.6 s then 0.0 s.
+
+**Update 2026-11-29 (evening).** `docs/evidence/generative/` regenerated on the fin and sampler
+fixes (commit `6c39f97`; all 8 runs, about 45 min), then `step.md` (4 brackets: one valid closed
+solid each, 5.8–6.3 MB, within 0.13 mm of the mesh). Quoted numbers updated: default bracket
+safety factor 5.3 → 21.6 (was 21.7); part-only with "Limit stress": 3.79 → 3.95 and peak stress
+96 → 58 MPa (was 137 → 56: the part-only design itself changed, thinnest wall 0.52 → 0.80 mm);
+optimiser vs independent FEA deflection within 12.1 % (was 12 %); MBB 140 s (was 155 s).
+`test_generative_step.py` now reads the evidence mesh's triangle count from `results.json`.
+Screenshots 18–20 retaken. `docs/genesis/` state docs rewritten for today. The merged STEP
+worktree is removed (its branch stays). **A parallel chat is running brief 05**
+(`docs/briefs/matthew-05-judge-pass.md`: a judge's-eye bug hunt in `~/forge-wt-judge`, branch
+`matthew/judge-pass` from `6c39f97`, patches back by Wed Dec 2): when its RETURN BRIEF arrives,
+`git am -3` the patches on a branch from `main`, run both suites, apply its doc text, push.
+`convergence.md` is from `81f6773` (2026-11-12); a regeneration on the new code was started after
+this push (`scripts/convergence_evidence.py`, 1–2 h).
 
 The state on 2026-11-12, for history:
 

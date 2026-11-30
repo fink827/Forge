@@ -1,85 +1,93 @@
 # FORGE: verified project state
 
-Updated 2026-11-12 (overnight autonomous session). Every claim here was checked in that session
-or links to the evidence that checks it. Where something was not checked, it says so.
+Updated 2026-11-29 (brief 04 session). Every claim here was checked in that session or links to
+the evidence that checks it. Where something was not checked, it says so. The day-by-day log is
+`NEXT_CHAT_HANDOFF.md` at the repository root.
 
 ## In one paragraph
 
 FORGE turns a plain-language part request into real OpenCascade B-rep CAD (17 parametric part
 types plus a feature-based custom part), measures it, checks it with a validated linear FEA,
 can carve it with a topology optimiser whose result is re-checked by a second, independent FEA,
-and exports verified STEP/STL/3MF/PDF/DXF. It is a SLAY HACKS 2026 entry: deadline Mon Dec 7,
-feature freeze Thu Dec 3. One developer (Matthew) plus Claude Code sessions. No Anthropic API
-key exists on this machine; the Claude path is implemented and unit-tested against a stub but
-has never run for real.
+and exports verified STEP/STL/3MF/PDF/DXF. It runs in a browser (keyless public website, once
+the VM exists) or as a self-contained macOS app. It is a SLAY HACKS 2026 entry: deadline Mon
+Dec 7, feature freeze Thu Dec 3, Matthew submits Sun Dec 6. One developer (Matthew) plus Claude
+Code sessions. No Anthropic API key exists on this machine and none will be added: the Claude
+path is implemented and unit-tested against a stand-in but has never run for real.
 
-## Git (2026-11-12, morning)
+## Git and CI
 
-`origin/main` = `main` = `068675b`: everything above, including the three overnight branches
-(`matthew/gt2-volume` → `matthew/gear-timeouts` → `matthew/genesis`), which Matthew merged and
-pushed on 2026-11-12. **Linux CI (backend + frontend) green on `068675b`**, confirmed by Matthew.
-Matthew merges and pushes himself (`docs/briefs/matthew-03-hard-problems.md`, "How Matthew works").
+Everything is on `main` and pushed (`git log origin/main` for the tip; Claude merges and pushes
+fast-forwards itself since 2026-11-27). The repository is still private, so no one but Matthew
+can read GitHub Actions: **CI was last confirmed green on 2026-11-12** (`068675b` backend +
+frontend; `2b80a60` the Docker job). Every push since is unconfirmed until Matthew reads Actions
+or makes the repository public.
 
 ## Tests (actually run)
 
-| Suite | Result | When, where |
+| Suite | Result | When |
 |---|---|---|
-| Backend `pytest -q` | 715 passed (22 min) | `matthew/gt2-volume` |
-| Backend `pytest -q` | 721 passed (20 min) | `matthew/gear-timeouts` |
-| Backend `pytest -q` | **746 passed** (20.7 min) | `matthew/genesis` at `015e35e`, 04:37 |
-| Browser `playwright test` | **32 passed** (15.6 min) | `matthew/genesis` tip, 04:52 |
-| `tsc --noEmit`, `eslint src e2e shots`, `pyflakes forge scripts tests` | clean | `matthew/genesis` |
-| `next build` (production, `.next-build`) | succeeds | `matthew/genesis` |
-| Random sweeps (older near-default 330 sets, newer 88, sheet metal 60, gear pair 30) | 0 failed except 1 gear pair over the timeout | `matthew/genesis` / `gear-timeouts` |
-| Linux CI (backend + frontend jobs) | green | `068675b` (all overnight work), confirmed by Matthew 2026-11-12 |
+| Backend `pytest -q` | **789 passed** (about 45 min on this Mac under load) | 2026-11-28, `3cf1ecf` |
+| Browser `playwright test` | **32 passed**: 29 in the full run, the 3 generative ones on a re-run after macOS file sync loaded the machine and they timed out | 2026-11-28, `3cf1ecf` |
+| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative) | PASS | 2026-11-27, `18baa49`; full backend suite on the trimmed bundled Python, 765 passed, 2026-11-28 |
+| Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
+| `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |
 
 ## What works (verified by tests and evidence scripts)
 
 - **Parts:** 17 templates, conversational edits with diffs and versions, feature → face
-  highlighting, real ISO threads (≤ 52 turns), gears, pulleys, belt drives, hinge, snap-fit,
-  standoff, sheet-metal bracket (L, U-channel or Z) with DXF, motor-mount assembly with fastener
-  selection, measured mates and an exact overlap check. Random sweeps: `docs/evidence/features/`.
-- **Measurement:** exact B-rep volume, area, centre of mass, bounding box; GT2 pulleys now
-  integrated exactly; wall thickness by ray casting; print orientation.
-- **FEA:** linear static P2 tetrahedra, validated against closed forms (`tests/test_fea.py`),
-  load cases with an envelope, sliding supports, natural frequencies, mesh convergence,
-  sizing optimiser.
+  highlighting, real ISO threads (≤ 52 turns, checked against the closed-form volume at any
+  turn count), gears, pulleys, belt drives, hinge, snap-fit, standoff, sheet-metal bracket (L,
+  U-channel or Z) with DXF, motor-mount assembly with measured mates, STEP import with bolt-pattern
+  recognition and an adapter plate. Sweeps: `docs/evidence/features/`.
+- **Offline parser:** three held-out sets of everyday requests read 48/59, 48/61 and 53/62
+  completely right when first scored (`docs/evidence/parser/`); later rounds fixed what they
+  found, so a fresh number needs a fresh set.
+- **FEA:** linear static P2 tetrahedra validated against closed forms (`tests/test_fea.py`); load
+  cases with an envelope, sliding supports, natural frequencies, mesh convergence; chat load
+  checks answer from the fine mesh and state the normal mesh's difference; sizing searches on a
+  coarse mesh and confirms on the fine mesh.
 - **Generative design:** SIMP topology optimisation with multigrid CG, overhang rule, mirror
-  symmetry, load cases, optional "Limit stress" (p-norm, adjoint sensitivities); every result is
-  meshed and verified by the independent P2 FEA. Evidence: `docs/evidence/generative/`.
+  symmetry, load cases, optional "Limit stress"; every result meshed and verified by the
+  independent FEA; the design stays inside the original part by an exact signed distance
+  (`reconstruct.PartSurface`, 2026-11-28); results saved beside the database (last 64) so links
+  survive a restart; STL/3MF, and STEP as a verified faceted solid (`docs/evidence/generative/step.md`).
 - **Exports:** STEP/STL/3MF/PDF/BOM/JSON/DXF, each read back and checked before delivery.
-- **Sharing:** read-only share links.
-- **Public-hosting guards:** anonymous per-browser workspaces, rate limits, BYOK key never
-  stored or logged (`tests/test_public.py`).
+- **Sharing and hosting guards:** read-only share links; anonymous per-browser workspaces, rate
+  limits, a user's own key never stored or logged (`tests/test_public.py`).
+- **Desktop app:** macOS arm64, 526 MB, bundled CPython 3.12, one localhost port
+  (`desktop/README.md`). Signing and notarisation are wired up and tested with an ad-hoc
+  signature; a real signature needs Matthew's Developer ID certificate.
+- **Deployment:** Docker Compose + Caddy for one x86-64 VM (`docs/DEPLOY_VM.md`), images built and
+  started in CI (green on `2b80a60`).
 
-## What is implemented but not verified
+## Implemented but not verified
 
-- **The Claude path** (structured outputs, repair loop, BYOK): unit-tested with a mocked API
-  only. Never run with a real key. Blocked on a key (Matthew's decision).
-- **Docker images / hosting:** hosting decided 2026-11-12 (one x86-64 VM with Docker Compose
-  and Caddy, `docs/DEPLOY_VM.md`). A CI job builds and starts the images, with and without
-  Caddy, on push to `main`: **green on `2b80a60`** (2026-11-12, confirmed by Matthew; its first
-  run found FEA off in the image, fixed by installing `libgomp1`). No VM rented, no hosted demo yet.
-- **Wall times on an idle machine** for tonight's speedups: the machine was shared all night
-  (load 5–23), so the times quoted are upper bounds.
+- **The Claude path** (structured outputs, repair loop, bring-your-own-key): unit-tested against a
+  stand-in only. No key; stated plainly in `docs/DEVPOST.md` §3.
+- **The website:** no VM yet. Matthew creates it on the Google Cloud free trial and sends the IP
+  (planned Tue Dec 1); then deploy, `host_timing.py` on the host, and timeouts adjusted only if
+  the numbers say so.
+- **Windows and Linux desktop builds:** the manual "Desktop app" workflow exists; no run of it
+  has been reported (Actions minutes are free once the repository is public).
 
-## Incomplete or not started
+## Not done
 
-- Big helical gear pair 150:365 × 180 mm still exceeds the 45 s timeout; the user gets advice
-  with the timeout. Matthew decided to leave it (REVIEW decision 14, 2026-11-12); re-time on the host.
-- Sheet metal: two bends done (U, Z); different angles per bend and more than two bends are not.
-- Physical load test of a printed bracket; user testing; a new demo video (the current one
-  predates the 2026-11-10 features).
-- Repository licence: MIT (chosen 2026-11-27, `LICENSE`); gmsh stays GPL-2.0+ as a separate dependency. Making the repo public: Matthew, in GitHub's settings.
+- Physical load test of a printed bracket (`docs/evidence/generative/print-test-plan.md`); user
+  testing; the demo video (Matthew records it, `docs/demo/recording-guide.md`).
+- One big helical gear pair (150:365 × 180 mm) exceeds the 45 s build limit (REVIEW decision 14:
+  leave it, re-time on the host).
+- Sheet metal beyond two bends with the same angle.
 
 ## Known limits (stated in the app and docs)
 
-Linear-elastic isotropic FEA, ideal supports; generative output is a mesh (no STEP); the stress
-limit is a p-norm approximation and a target can be out of reach at low mass; HTD grooves are an
-approximation; belts are drawn without teeth; FDM layer weakness not modelled.
+Linear-elastic isotropic FEA, ideal supports; a generative STEP is faceted (planar faces, not
+smooth NURBS); the stress limit is a p-norm approximation and a target can be out of reach at low
+mass; HTD grooves are an approximation; belts are drawn without teeth; FDM layer weakness is not
+modelled. The full list: `docs/DEVPOST.md` §4.
 
 ## Where the detail lives
 
-`docs/HANDOFF.md` (architecture), `docs/REVIEW.md` (every branch, "Try it", decisions),
-`docs/streams/c-hard-problems-log.md` (brief 03 work, numbers, what failed),
-`docs/SUBMISSION_CHECKLIST.md` (what the hackathon still needs).
+`docs/HANDOFF.md` (architecture), `docs/briefs/matthew-04-ship-it.md` (the plan to Dec 6),
+`docs/SUBMISSION_CHECKLIST.md` (what the hackathon still needs), `docs/REVIEW.md` (older
+branches and Matthew's decisions), `docs/streams/` (per-stream logs).

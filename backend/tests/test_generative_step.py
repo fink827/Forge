@@ -341,8 +341,8 @@ def test_a_thin_fin_lost_by_the_simplification_is_put_back_instead_of_doubling_t
 
 
 def test_a_full_size_generated_bracket_converts_in_a_worker_process():
-    """The real thing: the 130,100-triangle bracket of docs/evidence/generative (generated inside
-    the original part, so most of its surface is the part's own flat faces and bores), through
+    """The real thing: the part-only bracket of docs/evidence/generative (about 130,000 triangles,
+    generated inside the original part, so most of its surface is the part's own flat faces and bores), through
     the same worker job the server uses."""
     from forge.worker import POOL
 
@@ -352,13 +352,14 @@ def test_a_full_size_generated_bracket_converts_in_a_worker_process():
         pytest.skip("the evidence meshes are not in this checkout")
     P, I = read_stl(os.path.join(folder, "bracket_part.stl"))
     with open(os.path.join(folder, "results.json")) as fh:
-        expected = json.load(fh)["runs"]["bracket_part"]["checks"]["volume_mm3"]
-    assert len(I) == 130_100
+        run = json.load(fh)["runs"]["bracket_part"]
+    expected, n_in = run["checks"]["volume_mm3"], run["triangles"]
+    assert len(I) == n_in and 120_000 < n_in < 140_000  # the file is the run's mesh, at full size
     data, rep = POOL.run_sync("generative_step", P, I, "Bracket", expected, timeout=300)
     assert rep["ok"], rep["failed"]
-    assert rep["triangles_in"] == 130_100 and rep["triangles"] == ts.TARGET_TRIANGLES and len(rep["attempts"]) == 1
+    assert rep["triangles_in"] == n_in and rep["triangles"] == ts.TARGET_TRIANGLES and len(rep["attempts"]) == 1
     assert rep["reimported_solids"] == 1 and rep["all_valid"] and rep["closed"] and rep["self_intersections"] == 0
-    assert rep["expected_volume_mm3"] == expected and rep["volume_error_pct"] < 0.05  # measured 0.003 %
+    assert rep["expected_volume_mm3"] == expected and rep["volume_error_pct"] < 0.05  # measured 0.006 % (2026-11-29)
     assert rep["step_vs_simplified_pct"] < 1e-8
     # a quarter of a voxel: the mesh's median edge is its 0.25 mm marching-cubes cell
     assert rep["mesh_median_edge_mm"] == pytest.approx(0.25, abs=1e-3) and rep["deviation_limit_mm"] == pytest.approx(0.125, abs=1e-3)

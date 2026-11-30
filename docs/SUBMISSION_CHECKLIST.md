@@ -16,7 +16,7 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 | 2 | Problem, who it's for, how it helps | ✅ | `DEVPOST.md` §2 |
 | 3 | AI implementation (models, APIs, how they contribute) | ✅ | `DEVPOST.md` §3. Says plainly that the Claude path is built and unit-tested against a stand-in but **has never run with a real key** (there is no key; none will be added). Judges can paste their own key. What keyless judges get instead is measured: the offline parser reads 48/59, 48/61 and 53/62 requests completely right on three held-out sets of everyday requests (`docs/evidence/parser/`, 2026-11-28). |
 | 4 | Working demo link + access instructions | 🔲 | **Website:** Matthew creates the Google Cloud trial VM (`DEPLOY_VM.md` step 1) and sends the IP; Claude deploys it and times it; then the link goes into `DEVPOST.md` §5 and the README's "Try it". **Download:** the macOS (Apple Silicon) app is built and smoke-tested (526 MB, `desktop/README.md`); publishing it (a GitHub Release) is Matthew's call. Windows/Linux: run Actions → "Desktop app" once (free after the repo is public). |
-| 5 | Screenshots | ✅ | `docs/screenshots/` (31 images, counted 2026-11-27), upload order in `DEVPOST.md`. 13 and 14 retaken on 2026-11-28 (the chat's load check now answers from the fine mesh); every other screenshot's request parses exactly as before (checked against the old parser), so the rest stand. |
+| 5 | Screenshots | ✅ | `docs/screenshots/` (31 images, counted 2026-11-27), upload order in `DEVPOST.md`. 13 and 14 retaken on 2026-11-28 (the chat's load check now answers from the fine mesh); 18–20 retaken on 2026-11-29 (STL/3MF/STEP buttons, the design kept inside the part); every other screenshot's request parses exactly as before (checked against the old parser), so the rest stand. |
 | 6 | Source code link + setup docs | 🔲 | README has a "Try it" section at the top (website, download, Docker, from source); MIT `LICENSE`. Left for Matthew: GitHub → `fink827/Forge` → Settings → Change visibility → Public, then the link into `DEVPOST.md` §7 and "Try it". |
 | 7 | Demo video, ~2–4 min | 🔲 | Matthew records it with [`demo/recording-guide.md`](demo/recording-guide.md) (all 7 shots walked in the app on 2026-11-27 and working). The old `docs/demo/forge-demo.mp4` (2026-11-07) shows none of the newer features; don't submit it. Send Claude the cut to check against the guide's honesty rules, then upload to YouTube (Unlisted). |
 | — | Accurate team information | 🔲 | `DEVPOST.md` → Team: your name. Suggested wording there says FORGE was built with Claude Code as a development tool. |
@@ -40,7 +40,7 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
   architecture (AI decides, engineering code builds and checks, bounded repair loop, keyless
   BYOK) is the case to make.
 - **Disclose limits and dependencies (rule 7).** `DEVPOST.md` §4: FEA scope, generative-design
-  limits, the newer features' limits, hosting limits (one small VM; download size), external
+  limits (its STEP download is a faceted solid, not smooth NURBS), the newer features' limits, hosting limits (one small VM; download size), external
   dependencies. Keep it current.
 - **Third-party licences (rules 5 and 6).** Listed in `DEVPOST.md` → Credits and licences. MIT for
   FORGE's own code (GPL-compatible). gmsh is GPL-2.0+ and casadi LGPL-3.0+; the Docker image and

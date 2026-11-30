@@ -25,10 +25,10 @@ If the distance or self-intersection check fails, the simplification is redone (
 
 | Mesh | Triangles in | Triangles out | Faces in the STEP | of them whole flat faces | Max distance (mm) | Mean distance (mm) | Limit (mm) | Volume vs result | STEP vs simplified mesh | File | Time (wall / CPU) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bracket_box` | 82,084 | 6,000 | 5,913 | 7 (94 triangles) | 0.105 | 0.0106 | 0.199 | 0.069 % | 8.3e-13 % | 6.28 MB | 13.4 s / 11.1 s |
-| `bracket_part` | 130,100 | 6,000 | 5,459 | 14 (555 triangles) | 0.036 | 0.0010 | 0.125 | 0.003 % | 2.8e-12 % | 5.83 MB | 19.4 s / 16.8 s |
-| `bracket_part_stress` | 147,828 | 6,000 | 5,529 | 14 (485 triangles) | 0.046 | 0.0018 | 0.125 | 0.011 % | 1.4e-12 % | 5.92 MB | 18.4 s / 17.1 s |
-| `bracket_tip` | 83,156 | 6,000 | 5,861 | 3 (142 triangles) | 0.124 | 0.0136 | 0.197 | 0.135 % | 8.2e-12 % | 6.23 MB | 17.7 s / 13.0 s |
+| `bracket_box` | 82,244 | 6,000 | 5,914 | 7 (93 triangles) | 0.131 | 0.0107 | 0.199 | 0.038 % | 7.7e-12 % | 6.29 MB | 11.3 s / 9.8 s |
+| `bracket_part` | 130,140 | 6,000 | 5,440 | 23 (583 triangles) | 0.039 | 0.0010 | 0.125 | 0.006 % | 3.5e-12 % | 5.81 MB | 13.8 s / 12.8 s |
+| `bracket_part_stress` | 147,796 | 6,000 | 5,525 | 20 (495 triangles) | 0.050 | 0.0018 | 0.125 | 0.010 % | 8.9e-13 % | 5.92 MB | 12.3 s / 12.1 s |
+| `bracket_tip` | 83,156 | 6,000 | 5,870 | 3 (133 triangles) | 0.131 | 0.0135 | 0.197 | 0.110 % | 3.2e-12 % | 6.24 MB | 7.6 s / 7.5 s |
 
 Every row: 1 solid, valid, closed shell, 0 self-intersections, delivered at the first attempt: yes.
 
@@ -38,10 +38,10 @@ Where the time goes (seconds):
 
 | Mesh | Find flat faces | Simplify | Measure distance | Self-intersection | Build solid | Write STEP | Read back and check |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bracket_box` | 0.09 | 3.35 | 3.32 | 0.75 | 0.18 | 1.07 | 4.31 |
-| `bracket_part` | 0.23 | 7.20 | 5.09 | 0.93 | 0.21 | 0.93 | 4.04 |
-| `bracket_part_stress` | 0.22 | 6.09 | 5.10 | 0.69 | 0.19 | 0.92 | 4.44 |
-| `bracket_tip` | 0.15 | 4.01 | 3.07 | 0.69 | 0.28 | 2.04 | 7.00 |
+| `bracket_box` | 0.19 | 2.84 | 2.48 | 0.59 | 0.20 | 1.05 | 3.27 |
+| `bracket_part` | 0.15 | 4.63 | 3.71 | 0.77 | 0.15 | 0.74 | 3.09 |
+| `bracket_part_stress` | 0.16 | 4.36 | 3.13 | 0.46 | 0.11 | 0.57 | 3.01 |
+| `bracket_tip` | 0.10 | 1.99 | 1.60 | 0.33 | 0.14 | 0.64 | 2.62 |
 
 ## Read by a second program
 
@@ -49,10 +49,10 @@ The same files read by gmsh, which ships its own build of the OpenCascade kernel
 
 | Mesh | Volumes found | Faces | Volume (mm³) | vs FORGE's re-read |
 | --- | --- | --- | --- | --- |
-| `bracket_box` | 1 | 5,913 | 5357.390 | 4.4e-14 % |
-| `bracket_part` | 1 | 5,459 | 5181.580 | 2.2e-14 % |
-| `bracket_part_stress` | 1 | 5,529 | 5215.707 | 0.0e+00 % |
-| `bracket_tip` | 1 | 5,861 | 5358.313 | 2.2e-14 % |
+| `bracket_box` | 1 | 5,914 | 5359.459 | 0.0e+00 % |
+| `bracket_part` | 1 | 5,440 | 5181.863 | 0.0e+00 % |
+| `bracket_part_stress` | 1 | 5,525 | 5216.664 | 5.6e-14 % |
+| `bracket_tip` | 1 | 5,870 | 5359.937 | 0.0e+00 % |
 
 gmsh 4.15.2. Both readers are OpenCascade; no other CAD kernel has read these files (see Limits).
 
@@ -62,10 +62,10 @@ The same four meshes at other targets (max distance in mm, both ways / file size
 
 | Target | `bracket_box` | `bracket_part` | `bracket_part_stress` | `bracket_tip` |
 | --- | --- | --- | --- | --- |
-| 3,000 | 0.105 / 6.3 MB / 22 s (2 tries, 6,000 triangles) | 0.066 / 2.8 MB / 14 s | 0.099 / 2.9 MB / 14 s | 0.124 / 6.2 MB / 18 s (2 tries, 6,000 triangles) |
-| 6,000 | 0.105 / 6.3 MB / 11 s | 0.036 / 5.8 MB / 17 s | 0.046 / 5.9 MB / 17 s | 0.124 / 6.2 MB / 13 s |
-| 12,000 | 0.068 / 12.8 MB / 20 s | 0.018 / 11.9 MB / 23 s | 0.025 / 12.2 MB / 24 s | 0.077 / 12.8 MB / 18 s |
-| 24,000 | 0.028 / 25.7 MB / 34 s | 0.004 / 23.6 MB / 34 s | 0.009 / 24.2 MB / 34 s | 0.031 / 25.8 MB / 25 s |
+| 3,000 | 0.131 / 6.3 MB / 11 s (2 tries, 6,000 triangles) | 0.071 / 2.8 MB / 9 s | 0.080 / 2.9 MB / 10 s | 0.131 / 6.2 MB / 12 s (2 tries, 6,000 triangles) |
+| 6,000 | 0.131 / 6.3 MB / 10 s | 0.039 / 5.8 MB / 13 s | 0.050 / 5.9 MB / 12 s | 0.131 / 6.2 MB / 8 s |
+| 12,000 | 0.068 / 12.8 MB / 14 s | 0.018 / 11.9 MB / 16 s | 0.022 / 12.2 MB / 18 s | 0.074 / 12.8 MB / 12 s |
+| 24,000 | 0.025 / 25.7 MB / 19 s | 0.004 / 23.6 MB / 23 s | 0.010 / 24.2 MB / 23 s | 0.030 / 25.7 MB / 22 s |
 
 The file grows by about 1 MB per 1,000 faces (each face is written as a plane, a loop and its lines). 6,000 keeps every one of these within its limit at the first try with a 6 MB file; below that a result can exceed the limit and is redone (the number of tries is shown).
 
@@ -74,7 +74,7 @@ The file grows by about 1 MB per 1,000 faces (each face is written as a plane, a
 - **Faceted, not smooth.** Every face is a plane. Curved surfaces, including the round bores, are polygons in the STEP file; a CAD tool will not recognise a bore as a cylinder. Flat faces of the original part are single planar faces, with holes as inner loops.
 - **Deviation.** The faceted surface is within the distances in the table of the generated mesh, which itself follows the voxels to about half a voxel. The STEP file is not more accurate than the mesh.
 - **Size.** About 6 MB at the default; large for a part of this size, because a faceted solid has thousands of faces. FORGE's own STEP import (12 MB, 6,000 faces) is at its limit with these files.
-- **Time.** The conversion runs on one core, so CPU time is the guide (wall time is longer when the machine is busy with other work, as it was here: 1-minute load average 11.3 on 8 cores). On the 2-vCPU server expect roughly two to three times the CPU times above; that is an estimate, not a measurement.
+- **Time.** The conversion runs on one core, so CPU time is the guide (wall time is longer when the machine is busy with other work, as it was here: 1-minute load average 76.1 on 8 cores). On the 2-vCPU server expect roughly two to three times the CPU times above; that is an estimate, not a measurement.
 - **Readers.** The files were written by OpenCascade and read back by OpenCascade (FORGE's kernel, and gmsh's own build). They have not been opened in SolidWorks, Fusion, Onshape, NX or FreeCAD here. They use only the most common STEP entities (AP214 advanced B-rep: planes, lines, vertex points).
 - **Not parametric.** It is a solid to measure, mate, section or cut in CAD, not a model to edit by parameters.
 
@@ -86,7 +86,7 @@ The file grows by about 1 MB per 1,000 faces (each face is written as a plane, a
  "machine": "arm64",
  "python": "3.14.3",
  "cpus": 8,
- "load_average_1m": 11.3,
+ "load_average_1m": 76.1,
  "ocp": "7.9.3.1"
 }
 ```

@@ -173,8 +173,11 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
 - `_gmsh_worker.py`: gmsh runs in a child process with a time limit (it can hang on some
   surfaces and can't be interrupted in-process).
 - API: `routes/generative.py`. `POST /api/generative/stream` (NDJSON) and
-  `GET /api/generative/{job}/export.stl|3mf` (finished meshes live in the API process's memory,
-  last 16 jobs). Worker job kind `generative`; `CadPool.stream(..., cancellable=True)`.
+  `GET /api/generative/{job}/export.stl|3mf|step` (finished meshes stay in the API process's
+  memory, last 16 jobs, and are saved beside the database as `generative/<job>.npz`, last 64, so
+  links survive a restart; a STEP is built once in a CAD worker (`generative_step`) and kept as
+  `<job>.step` with its report and SHA-256). Worker job kind `generative`;
+  `CadPool.stream(..., cancellable=True)`.
 - UI: the FEA tab has two modes, Analyse and Generative design (`components/Generative.tsx`,
   `lib/store/generative.ts`, `lib/types/generative.ts`). Supports and loads are shared with the
   FEA mode (`SupportsAndLoad` in `Simulate.tsx`). The viewport draws the live shape, the

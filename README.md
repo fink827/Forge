@@ -260,8 +260,9 @@ named ("free to turn about an axis along Z"). Numbers and their regeneration:
 
 **Generative design.** FEA tab → Generative design: a 3D topology optimiser carves the part to
 a mass target, the result becomes a watertight STL/3MF (plus a STEP file for CAD: a faceted solid,
-planar faces, not smooth NURBS), and the same FEA verifies it against
-the original (`docs/evidence/generative/`). An optional "Limit stress" setting also holds down
+planar faces, not smooth NURBS; on the four evidence brackets one valid closed solid each,
+5.8–6.3 MB, within 0.13 mm of the generated mesh, `docs/evidence/generative/step.md`), and the
+same FEA verifies it against the original (`docs/evidence/generative/`). An optional "Limit stress" setting also holds down
 the 99th-percentile stress of the optimiser's voxel model (approximately, with a p-norm); the
 result says whether the verified safety factor reached the target. A deterministic optimiser, not AI.
 
@@ -441,12 +442,12 @@ The suite covers:
 - **Generative design** (FEA tab → Generative design): pick the fixed and loaded faces and a mass
   target; a 3D topology optimiser carves the part while you watch, the result becomes a
   watertight STL/3MF, and FORGE's separate FEA verifies it against the original. On the
-  default bracket: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.7 (`docs/evidence/generative/`).
+  default bracket: 11.1 g → 6.6 g (−40 %), 22× stiffer, safety factor 5.3 → 21.6 (`docs/evidence/generative/`).
   **Limit stress** (optional): aim for a safety factor; the optimiser then also limits a p-norm of
   its voxel stresses, scaled to their 99th percentile. It is an approximation, the peak at sharp
   corners is not limited, and a target can be out of reach: on the part-only bracket at 60 % mass
-  with a target of 5 the verified safety factor went from 3.77 to 3.90 (not reached) and the peak
-  stress from 137 to 56 MPa, for 32 % more deflection. The evidence page shows why 5 can't be reached there. A deterministic
+  with a target of 5 the verified safety factor went from 3.79 to 3.95 (not reached) and the peak
+  stress from 96 to 58 MPa, for 32 % more deflection. The evidence page shows why 5 can't be reached there. A deterministic
   optimiser, not AI; details and limits in `docs/streams/a.md`.
 - Kernel-rendered project/component thumbnails in the sidebar; purchased hardware in the BOM.
 - Conversational edits that preserve unrelated parameters, with a per-change diff shown in chat.

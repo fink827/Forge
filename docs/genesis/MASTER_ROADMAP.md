@@ -1,63 +1,53 @@
 # FORGE: master roadmap to Dec 7
 
-Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea). This file orders
-what is left by dependency. ✅ done · 🔶 on a branch, not merged · 🔲 not started · ⛔ blocked
-on Matthew (a decision, a key, hardware or people).
+Updated 2026-11-29. Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea)
+and `docs/briefs/matthew-04-ship-it.md` (the plan from 2026-11-27). ✅ done · 🔶 in progress ·
+🔲 not started · ⛔ waiting on Matthew (an account, a decision, hardware or people).
 
-Critical path: **rent the VM + deploy → re-time → eval with a key →
-video → Devpost → submit (Sun Dec 6).**
+Critical path: **VM IP → deploy → re-time on the host → video → Devpost → submit (Sun Dec 6).**
+Feature freeze **Thu Dec 3**.
 
-## Phase 0 · Stabilise (now)
-
-| Task | State | Acceptance |
-|---|---|---|
-| Merge `matthew/gt2-volume`, `matthew/gear-timeouts`, `matthew/genesis` (fast-forwards, in that order) | ✅ | Merged and pushed by Matthew 2026-11-12; CI green on `068675b` |
-
-## Phase 1 · Decisions that shape the rest
+## Decisions
 
 | Task | State | Notes |
 |---|---|---|
-| Hosting: x86-64 VM, one API process + Next.js (`DEPLOY.md`) | ✅ | Decided 2026-11-12: one VM, Docker Compose + Caddy (`DEPLOY_VM.md`) |
-| Licence (GPL-compatible because of gmsh) and making the repo public | ✅ licence / ⛔ public | MIT chosen 2026-11-27; Matthew flips the repo to public |
-| A key for the eval (even a small prepaid one) | ⛔ | Submission requirement 3; judging 15 % |
-| REVIEW decision 14: the one gear pair over the timeout | ✅ | Decided 2026-11-12: leave it; re-time on the host |
+| Hosting: one x86-64 VM, Docker Compose + Caddy | ✅ | Google Cloud free trial (no charge unless upgraded), `docs/DEPLOY_VM.md` |
+| Licence | ✅ | MIT (2026-11-27); gmsh stays GPL-2.0+ as a separate dependency |
+| Make the repository public | ⛔ | Matthew, in GitHub's settings |
+| A key for the Claude eval | ✅ decided: none | Stated plainly in `DEVPOST.md` §3; judges can paste their own |
+| REVIEW decision 14 (one gear pair over the timeout) | ✅ | Leave it; re-time on the host |
 
-## Phase 2 · Core completion
-
-| Task | State | Acceptance |
-|---|---|---|
-| Brief 03 tasks 1–2 (stress limit, convergence evidence) | ✅ | merged, CI green |
-| Task 3 exact GT2 volume | 🔶 | `tests/test_volume.py` |
-| Task 4 big gear pairs | ✅ partial, accepted | 1 sweep failure left; decision 14 = leave it |
-| Separate worker pool for generative runs (audit A4) | 🔶 | `tests/test_worker_isolation.py` |
-| Multi-bend sheet metal (stretch) | 🔲 | Bend allowance per bend, DXF read back, K = 0.5 volume check |
-
-## Phase 3 · Integration and reliability (needs the host)
+## Engineering (before the freeze)
 
 | Task | State | Acceptance |
 |---|---|---|
-| Build the Docker images (CI job "Docker images build and start") | ✅ | Green on `2b80a60` (2026-11-12) |
-| Rent the VM, deploy keyless (`DEPLOY_VM.md`) | ⛔ | Health shows `fea: true`, `generative: true`, `configured: false` |
-| Re-time on the host: `scripts/host_timing.py` | 🔲 | No accepted request over its limit; UI time hints match |
-| Run `scripts/eval_claude.py` with a key; fix what it finds | ⛔ | Pass rate recorded in `DEVPOST.md` §3 |
+| Brief 03: stress limit, convergence evidence, exact GT2 volume, big gear pairs | ✅ | merged; decision 14 for the one pair left |
+| Separate worker pool for generative runs (audit A4) | ✅ | `tests/test_worker_isolation.py` |
+| Desktop app, macOS arm64 | ✅ | smoke test PASS, 526 MB (`desktop/README.md`) |
+| Offline parser accuracy (three held-out sets) | ✅ | `docs/evidence/parser/`; stopped at diminishing returns |
+| Load checks and sizing confirmed on the fine mesh | ✅ | `tests/test_fea.py`, e2e "sizing from plain language" |
+| Generative results saved beside the database (audit A8) | ✅ | `tests/test_generative_api.py` |
+| Generative STEP (faceted solid), design kept inside the part (exact distance) | ✅ | `tests/test_generative_step.py`, `tests/test_topopt_reconstruct.py` |
+| Generative evidence regenerated on that code, screenshots 18–20 retaken | 🔶 | 2026-11-29 |
+| Judge's-eye bug hunt (brief 05, parallel, optional) | ⛔ | Matthew starts it; patches back by Wed Dec 2 |
+| Final desktop rebuild and smoke test | 🔲 | after the last code change, before Dec 3 |
+| Signed and notarised Mac app | ⛔ | Matthew's Developer ID certificate |
+| Windows/Linux desktop builds | ⛔ | "Desktop app" workflow, once the repository is public |
 
-## Phase 4 · Product experience
-
-| Task | State | Acceptance |
-|---|---|---|
-| Guided demo ends in a verified generative result | 🔶 | `e2e/core.spec.ts` "guided demo" (2.0 min) |
-| User testing with 3–5 people (`docs/evidence/user-testing/`) | ⛔ | Protocol exists; needs people |
-
-## Phase 5 · Proof
-
-| Task | State | Acceptance |
-|---|---|---|
-| Physical test: print original + generated bracket, load to failure (`docs/evidence/generative/print-test-plan.md`) | ⛔ | Measured vs predicted, reported either way |
-
-## Phase 6–7 · Submission (Dec 4–6)
+## The website
 
 | Task | State | Acceptance |
 |---|---|---|
-| New video (`docs/demo/video-outline.md`) | 🔲 | 2–4 min; no AI claim unless it really ran |
-| Screenshots refreshed (`npm run screenshots`) | 🔲 | Captions match `docs/evidence/` |
-| Devpost text final, placeholders removed | 🔲 | `SUBMISSION_CHECKLIST.md` all ✅ |
+| Docker images build and start in CI | ✅ | green on `2b80a60` |
+| Create the VM and send the IP | ⛔ | Matthew, planned Tue Dec 1 |
+| Deploy keyless (`DEPLOY_VM.md` steps 3–6) | 🔲 | `/api/health`: `cad` ok, `fea` and `generative` true, `configured` false |
+| Re-time on the host (`host_timing.py`) | 🔲 | report in `docs/evidence/host-timing.md`; no accepted request over its limit |
+
+## Proof and submission (Dec 4–6)
+
+| Task | State | Acceptance |
+|---|---|---|
+| Video (`docs/demo/recording-guide.md`) | ⛔ | Matthew records by Sat Dec 5; Claude checks it against the honesty rules |
+| Physical print and load test | ⛔ | not planned before the deadline; stated as not done |
+| User testing | ⛔ | needs people; not claimed |
+| Devpost text final, links in, placeholders removed | 🔲 | `SUBMISSION_CHECKLIST.md` all ✅ |

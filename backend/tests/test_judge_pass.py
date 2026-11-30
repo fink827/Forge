@@ -395,7 +395,6 @@ def test_putting_bore_walls_on_their_cylinders_never_leaves_the_surface_crossing
 def test_a_surface_that_did_not_cross_is_left_exactly_as_it_was():
     """The repair only acts where something crosses: on the cantilever benchmark nothing does, so
     every vertex is the smoothed one (or pinned), as before the fix."""
-    import numpy as np
     from forge.topopt import optimize
     from forge.topopt.benchmarks import cantilever
     from forge.topopt.reconstruct import reconstruct, taubin

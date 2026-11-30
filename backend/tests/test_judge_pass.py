@@ -548,3 +548,16 @@ def test_the_bolt_chips_stay_clear_of_the_length_whose_thread_meshes_to_700k_tri
         assert r.action.action == "modify" and r.errors == [], (msg, r.action.explanation)
         mesh = engine.build_design(r.spec)["components"][0]["mesh"]
         assert mesh["triangle_count"] < 300_000, (msg, mesh["triangle_count"])
+
+
+def test_sizing_refusal_names_part_types_not_ids():
+    """"Make it as light as possible for 5 kg" on a wheel answered "No sizing parameter for a
+    Motor Wheel; supported: bearing_housing, bracket, custom, enclosure, mounting_plate."."""
+    from forge import fea
+    from forge.engine import DesignError
+    from forge.spec import default_spec
+
+    with pytest.raises(DesignError) as e:
+        fea.optimize(default_spec("wheel"), 49.05, 2.0)
+    assert str(e.value) == ("Sizing isn't available for a Motor Wheel: it has no single thickness to size. It works on: "
+                            "Bearing Housing, L-Bracket, Custom Part (feature-based), Electronics Enclosure, Mounting Plate.")

@@ -1045,8 +1045,10 @@ def optimize(spec: dict, load_n: float, target_sf: float = 2.0, param: str | Non
     t = rd.spec.template
     name = param or SIZING.get(t)
     if not name or name not in rd.params:
-        raise DesignError(f"No sizing parameter for a {rd.template.name}; supported: "
-                          + ", ".join(sorted(SIZING)) + ".")
+        from .templates import TEMPLATES
+
+        raise DesignError(f"Sizing isn't available for a {rd.template.name}: it has no single thickness to size. "
+                          "It works on: " + ", ".join(TEMPLATES[k].name for k in sorted(SIZING)) + ".")
     if t == "custom" and rd.params["base_shape"] not in ("box", "cylinder", "tube"):
         raise DesignError("Sizing works on box, cylinder and tube custom parts.")
     if not 0 < load_n <= 1e6 or not 1 <= target_sf <= 20:

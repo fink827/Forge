@@ -345,13 +345,13 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 789 backend tests (about 30 min on an 8-core Mac; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 844 backend tests (about 30 min on an 8-core Mac; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 32 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 37 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;

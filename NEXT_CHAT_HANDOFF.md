@@ -116,6 +116,29 @@ deflection −8.2 %; two safety factors move by under −1 %), so the quoted sti
 the low side; note added to
 `docs/streams/c-hard-problems-log.md` Task 2.
 
+**Update 2026-11-30.** Brief 05's 14 patches (judge's-eye pass; log
+`docs/streams/d-judge-pass-log.md`, 76 rows) applied with `git am -3` on `83054ba`, cleanly:
+the wheel's "Round the outer edges" now rounds the rim (it rounded the hub); "without a lid /
+groove / slots" is read as "no"; eight everyday requests fixed (30-tooth gear, inch phrases,
+"2x bigger", …); "thicker / wider / longer" on seven more part types; removing the lid takes
+its vents along; generative surfaces are tested for self-intersection in their 32-bit
+coordinates and repaired locally (the enclosure at Draft had 46 crossings while reporting
+"watertight"), a refused STEP says why; a job killed by another job's timeout is run again
+instead of failing with "CAD worker crashed"; inch display; bolt chips 40 mm and M6. Reviewed
+here: a surface without crossings comes out bit-identical, and the crossing test costs under
+2 s on the evidence meshes (82,000–148,000 triangles, 0 crossings), so the evidence needs no
+regeneration. Backend **844 passed** (25.8 min), browser **37 passed** (17.6 min, one run).
+Brief's doc text applied (Devpost §4 generative, threads and hosting limits; HANDOFF; test
+counts everywhere). Screenshots 02–05, 07 and 18–20 retaken (reply "…, tire groove."; checks
+line "no self-intersections"). **Not fixed, measured here:** an M8 × 50 bolt takes 45–48 s
+because OpenCascade's mesher makes 711,000 triangles of 40 M8 turns (335,000 at 45 mm,
+461,000 at 55 mm). Forcing the sweep's B-spline degree changes nothing; the Delabella
+algorithm is 15 % faster; a 0.2 rad mesher angle cuts it to 8 s but puts every bolt's mesh
+volume error at 0.8–1.5 %, over the 0.5 % "Tessellation fidelity" line, so not taken.
+`host_timing.py` now times this bolt on the host; raise `FORGE_CAD_TIMEOUT` there if needed.
+The brief's other open P1s (paper-thin generative walls on thin-walled parts; streamed sizing
+and convergence runs not re-run after another job's timeout) are stated in `DEVPOST.md` §4.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

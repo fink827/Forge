@@ -27,8 +27,8 @@ or makes the repository public.
 
 | Suite | Result | When |
 |---|---|---|
-| Backend `pytest -q` | **789 passed** (about 45 min on this Mac under load) | 2026-11-28, `3cf1ecf` |
-| Browser `playwright test` | **32 passed**: 29 in the full run, the 3 generative ones on a re-run after macOS file sync loaded the machine and they timed out | 2026-11-28, `3cf1ecf` |
+| Backend `pytest -q` | **844 passed** (25 min 47 s) | 2026-11-30, brief 05's patches on `83054ba` |
+| Browser `playwright test` | **37 passed** in one run (17.6 min) | 2026-11-30, brief 05's patches on `83054ba` |
 | Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative) | PASS | 2026-11-27, `18baa49`; full backend suite on the trimmed bundled Python, 765 passed, 2026-11-28 |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |

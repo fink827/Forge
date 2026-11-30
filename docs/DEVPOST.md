@@ -80,7 +80,12 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   output is a triangle mesh (STL/3MF); the STEP download is a faceted solid made from that mesh
   (planar faces, not smooth NURBS, bores as polygons; `docs/evidence/generative/step.md`); new
   surfaces follow the voxel grid; print orientation is only considered when a print direction is
-  set. No physical test has been done yet.
+  set. Every result's surface is tested for cutting through itself before it is shown; where
+  smoothing or bore finishing would cause that, it is undone locally and the result says so. On
+  parts whose walls are under about three voxels thick (an enclosure with 2 mm walls at Draft or
+  Fast) a result can still contain paper-thin walls, reported as "thinnest wall"; its STEP file
+  can then be refused, with the reason, while STL and 3MF are delivered. No physical test has
+  been done yet.
 - **Limits of the newer features:** one assembly template (the motor mount), with mates the
   template declares; threads in assemblies are plain cylinders at their major diameter; at most
   two bends per sheet-metal part (an L, a U-channel or a Z, the same angle and radius for both)
@@ -94,10 +99,16 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   verifiable standard data was available); smooth-loft shells don't have uniform walls; very
   large helical gear pairs (around 400 teeth) can exceed the 45 s build limit; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
-  Linux-arm64 wheels).
+  Linux-arm64 wheels); real threads are the slowest parts to build (an M8 × 30 bolt 7 s, an
+  M10 × 30 22 s on an 8-core Mac), and an M8 bolt threaded over 50 mm takes about 45 s, because
+  the CAD kernel's mesher makes 711,000 triangles of that one length, so it can hit the 45 s
+  build limit: give it a thread length ("with 22 mm of thread": 9 s;
+  `docs/streams/d-judge-pass-log.md`).
 - **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
   keep this line only if the website is live]; heavy requests from several visitors at once
-  queue. Generative-design downloads are kept for the last 64 runs. The
+  queue; when one runs over its time limit the CAD workers restart, and other builds, exports
+  and analyses in progress are run again (they take longer), while a sizing or convergence run
+  must be started again. Generative-design downloads are kept for the last 64 runs. The
   desktop download is large (526 MB for macOS) because it carries its own Python, CAD kernel,
   mesher and solvers.
 - **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
@@ -251,7 +262,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 789 backend tests and 32 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 844 backend tests and 37 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

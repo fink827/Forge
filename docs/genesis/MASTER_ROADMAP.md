@@ -1,6 +1,6 @@
 # FORGE: master roadmap to Dec 7
 
-Updated 2026-11-29. Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea)
+Updated 2026-11-30. Builds on `docs/ROADMAP.md` (the 30-day plan and its scoring of every idea)
 and `docs/briefs/matthew-04-ship-it.md` (the plan from 2026-11-27). ✅ done · 🔶 in progress ·
 🔲 not started · ⛔ waiting on Matthew (an account, a decision, hardware or people).
 
@@ -28,8 +28,8 @@ Feature freeze **Thu Dec 3**.
 | Load checks and sizing confirmed on the fine mesh | ✅ | `tests/test_fea.py`, e2e "sizing from plain language" |
 | Generative results saved beside the database (audit A8) | ✅ | `tests/test_generative_api.py` |
 | Generative STEP (faceted solid), design kept inside the part (exact distance) | ✅ | `tests/test_generative_step.py`, `tests/test_topopt_reconstruct.py` |
-| Generative evidence regenerated on that code, screenshots 18–20 retaken | 🔶 | 2026-11-29 |
-| Judge's-eye bug hunt (brief 05, parallel, optional) | ⛔ | Matthew starts it; patches back by Wed Dec 2 |
+| Generative evidence regenerated on that code (incl. convergence), screenshots 18–20 retaken | ✅ | 2026-11-29 |
+| Judge's-eye bug hunt (brief 05, parallel) | ✅ | 14 patches merged 2026-11-30; log `docs/streams/d-judge-pass-log.md`; open P1s there |
 | Final desktop rebuild and smoke test | 🔲 | after the last code change, before Dec 3 |
 | Signed and notarised Mac app | ⛔ | Matthew's Developer ID certificate |
 | Windows/Linux desktop builds | ⛔ | "Desktop app" workflow, once the repository is public |

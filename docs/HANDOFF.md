@@ -58,7 +58,10 @@ gaps you find.
     (`attribute_face`); analysis (exact bbox — OCC optimal bounds on analytic faces, surface
     sampling around extreme mesh nodes on B-spline faces — ray-cast walls, print orientations); BOM rows
     in the build result; exports with re-import verification; HLR drawings; `thumbnail_svg`.
-  - `worker.py`: process pool with a hard timeout.
+  - `worker.py`: process pool with a hard timeout. A pool can't stop one task, so a job that
+    overruns kills the pool; `CadPool.run_sync` runs the other jobs that were in it once more in
+    the new pool (streamed jobs, such as sizing, are not re-run), and `_reset` replaces only the
+    pool a job really ran in.
   - `ai.py`: Claude structured outputs with a validation-feedback repair loop, plus the
     offline `RuleInterpreter`.
   - `api.py`: FastAPI app, rate limits, error handlers; endpoints in `routes/` (`meta`, `parts`,
@@ -67,7 +70,7 @@ gaps you find.
     `Template.parse_text`.
   - `db.py` (SQLite, including the `thumbnails` cache keyed by spec hash) and `report.py`
     (PDF/BOM, including purchased hardware per template).
-- `backend/tests/`: 746 pytest tests (15–20 min; optimiser tests run real FEA and topology-optimisation loops).
+- `backend/tests/`: 844 pytest tests (25–45 min; optimiser tests run real FEA and topology-optimisation loops).
 - `backend/scripts/eval_claude.py`: Claude vs offline-parser eval (needs the user's key). (`.venv/bin/python -m pytest -q`).
 - `frontend/src/`: Next.js 15, React Three Fiber, Zustand, Tailwind v4.
   - `lib/store/` (Zustand slices: `core`, `sim`, `agent`, `parts`), `lib/types/` (per area),
@@ -75,7 +78,7 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 32 Playwright tests in `core`, `parts`, `fea` and `generative` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 37 Playwright tests in `core`, `parts`, `fea`, `generative` and `judge` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (31 Devpost images, 3200×1920, real headless WebGL).
@@ -143,7 +146,12 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   tessellation (`PartSurface`: nearest triangle from a grid of triangle boxes, side from the
   angle-weighted pseudo-normal), so nothing leaks out past a sharp edge; vertices within half a
   cell outside are put on the face, and `checks.outside_part_mm` says how far the mesh reaches
-  out (0 on the default bracket at the draft and fast grids, measured 2026-11-28). Mesh checks, STL and 3MF writers.
+  out (0 on the default bracket at the draft and fast grids, measured 2026-11-28). The finished
+  surface is tested for self-intersection in the 32-bit coordinates it is delivered in, and the
+  vertices of any edge and triangle that cross go back to where marching cubes put them, with
+  their neighbours (`checks.self_intersections`, `self_intersections_before`,
+  `unsmoothed_vertices`, `unsnapped_hole_vertices`; a result that still crosses is refused).
+  Mesh checks, STL and 3MF writers.
 - `to_step.py`: mesh → faceted STEP solid (plane-preserving quadric simplification to ~6,000
   triangles, a shared-topology OpenCascade solid with whole flat faces, and checks before
   delivery: one valid closed solid, volume, two-way distance to the mesh, no self-intersection).

@@ -83,3 +83,159 @@ def test_tire_is_rounded_on_its_outer_edges():
     assert [t[0] for t in _ring_faces(tire, "TORUS")] == [outer, outer]
     inner = [t for t in _ring_faces(tire, "CYLINDER") if t[0] == 30.5]  # groove floor: R − groove depth
     assert inner == [(30.5, -4.5, 4.5)]  # the full groove width, not rounded away
+
+
+# ---- offline parser: requests a first-time user typed that came back wrong or stuck -------
+
+def _create(msg: str):
+    r = RuleInterpreter().interpret(msg, None, [])
+    assert r.action.action == "create", (r.action.action, r.action.explanation)
+    return r
+
+
+def _wheel():
+    return _create("Design a 65 mm wheel, 15 mm wide, with a 4 mm D-shaped shaft hole and a groove for a rubber tire.").spec
+
+
+def test_a_30_tooth_gear_has_30_teeth():
+    """Log #6: the hyphen hid the count and a default 18-tooth gear came back."""
+    for msg in ("a 30-tooth gear", "a 30 tooth gear", "30T gear", "a thirty-tooth gear"):
+        r = _create(msg)
+        assert r.spec["params"]["teeth"] == 30, msg
+        assert not any(a.startswith("Not used") for a in r.action.assumptions), (msg, r.action.assumptions)
+
+
+@pytest.mark.parametrize("msg,param,value", [
+    ("a 2 inch wheel, half an inch wide, with a 1/4 inch bore", "width", 12.7),
+    ("a 2 inch wheel, a half inch wide", "width", 12.7),
+    ("a 2 inch wheel with a quarter of an inch bore", "bore_diameter", 6.35),
+    ("a 2 inch wheel with a quarter inch bore", "bore_diameter", 6.35),
+    ("a 2 inch wheel three quarters of an inch wide", "width", 19.05),
+    ("a 4 inch wheel an inch and a half wide", "width", 38.1),
+    ("a 4 inch wheel 2 and a half inches wide", "width", 63.5),
+])
+def test_inch_fractions_in_words(msg, param, value):
+    """Log #7: "half an inch wide" was dropped without a word (15 mm default)."""
+    r = _create(msg)
+    assert r.errors == [] and r.spec["params"][param] == pytest.approx(value)
+    assert r.spec["params"]["diameter"] == pytest.approx(25.4 * float(msg.split()[1]))
+    assert not any(a.startswith("Not used") for a in r.action.assumptions)
+
+
+def test_half_the_width_is_still_a_relative_change():
+    cur = _create("a bracket").spec
+    for msg in ("half the width", "make it half as wide"):
+        assert RuleInterpreter().interpret(msg, cur, []).spec["params"]["width"] == 15.0
+
+
+LONG_BRACKET = ("I need an L-shaped bracket to hold a shelf in my garage, it should be about 80 mm tall and 60 mm deep, "
+                "40 mm wide, 5 mm thick, with two 5 mm screw holes in each leg, made of aluminium, and please round the "
+                "inside corner with a 6 mm fillet and by the way my garage is cold in winter so make it strong, also I "
+                "may want to paint it blue")
+
+
+def test_long_bracket_request_builds_what_it_says():
+    """Log #9: a dead end. "tall"/"deep" were not read, "two 5 mm screw holes" became FIVE holes,
+    and "the inside corner" went to the legs' outer corners; the result was refused as invalid."""
+    r = _create(LONG_BRACKET)
+    assert r.errors == [] and r.spec is not None
+    p = r.spec["params"]
+    assert (p["upright_height"], p["base_length"], p["width"], p["thickness"]) == (80.0, 60.0, 40.0, 5.0)
+    assert (p["base_holes"], p["upright_holes"], p["hole_diameter"]) == (2, 2, 5.0)
+    assert p["bend_radius"] == 6.0 and p["edge_fillet"] == TEMPLATES["bracket"].defaults()["edge_fillet"]
+    assert r.spec["material"] == "al6061"
+    assert any(a.startswith("Not understood, so ignored: shelf, garage") for a in r.action.assumptions)
+    solid = _solid("bracket", **p)  # and the kernel builds it at that size
+    bb = solid.BoundingBox()
+    assert (round(bb.xlen, 6), round(bb.ylen, 6), round(bb.zlen, 6)) == (60.0, 40.0, 80.0)
+
+
+@pytest.mark.parametrize("msg,expect", [
+    ("a bracket 50 mm long", {"base_length": 50.0}),
+    ("a bracket 80 high, 60 long", {"upright_height": 80.0, "base_length": 60.0}),
+    ("an L bracket 3 inches tall and 2 inches deep", {"upright_height": 76.2, "base_length": 50.8}),
+    ("a bracket with 6 mm holes", {"hole_diameter": 6.0}),
+    ("bracket with 3 holes on each leg", {"base_holes": 3, "upright_holes": 3}),
+    ("Create an L-shaped mounting bracket 40 mm by 50 mm, 30 mm wide and 4 mm thick with two M4 holes on each leg and a gusset.",
+     {"base_length": 40.0, "upright_height": 50.0, "width": 30.0, "thickness": 4.0, "base_holes": 2, "upright_holes": 2,
+      "hole_diameter": 4.5, "gusset": True}),
+])
+def test_bracket_sizes_in_everyday_words(msg, expect):
+    p = _create(msg).spec["params"]
+    for k, v in expect.items():
+        assert p[k] == pytest.approx(v), (msg, k)
+
+
+def test_a_size_is_never_read_as_a_count():
+    from forge.ai import _count
+    assert _count("two 5 mm screw holes in each leg", r"holes?") == 2
+    assert _count("5 mm holes", r"holes?") is None
+    assert _count("two 0.25 inch holes", r"holes?") == 2
+    assert _count("4 m3 holes", r"holes?") == 4  # unchanged
+    assert _count("12 2 mm slots", r"slots?") == 12
+
+
+def test_a_second_part_in_the_request_is_named_not_dropped():
+    """Log #14: "a 65 mm wheel and a 30 tooth gear" made the wheel and said nothing of the gear."""
+    r = _create("a 65 mm wheel and a 30 tooth gear")
+    assert r.action.template == "wheel" and r.spec["params"]["diameter"] == 65.0
+    note = [a for a in r.action.assumptions if a.startswith("FORGE builds one part per request")]
+    assert len(note) == 1 and "Left out: Spur / Helical Gear" in note[0]
+
+
+def test_details_of_one_part_are_not_reported_as_a_second_part():
+    """A belt drive's pulleys, a motor mount's plate, a gear pair's gear … belong to the part asked
+    for. Every example prompt and suggestion on the start screen must stay free of the note."""
+    prompts = [t.example_prompt for t in TEMPLATES.values()] + [
+        "Design a 65 mm diameter wheel, 15 mm wide, with a 4 mm D-shaped shaft hole and a recessed groove for a rubber tire.",
+        "Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.",
+        "Make a GT2 belt drive with a 20-tooth driver and a 60-tooth driven pulley about 80 mm apart.",
+        "Make a hinge 40 mm long with 25 mm leaves, 3 mm thick, 5 knuckles and a 3 mm pin.",
+        "Sheet metal u-channel from 2 mm aluminium, 30, 50 and 30 mm flanges, 60 mm wide.",
+        "a gear pair: a pinion and a gear", "a wheel with a hub and a ring of holes",
+        "Make a 20-tooth GT2 pulley for a 6 mm belt with a 5 mm D-shaft bore and two M3 set screws.",
+    ]
+    for msg in prompts:
+        r = RuleInterpreter().interpret(msg, None, [])
+        assert not any(a.startswith("FORGE builds one part") for a in r.action.assumptions), (msg, r.action.assumptions)
+
+
+@pytest.mark.parametrize("msg,param,value", [
+    ("make it 2x bigger", "diameter", 130.0),       # log #20: was +25 % with "Not used: 2"
+    ("make it 2x wider", "width", 30.0),
+    ("make it 3 times as wide", "width", 45.0),
+    ("1.5x thicker", "width", 22.5),
+    ("make it 2x smaller", "diameter", 32.5),
+    ("make it twice as big", "diameter", 130.0),    # unchanged
+    ("Make the wheel 20% wider", "width", 18.0),    # unchanged
+])
+def test_n_times_bigger(msg, param, value):
+    r = RuleInterpreter().interpret(msg, _wheel(), [])
+    assert r.spec["params"][param] == pytest.approx(value)
+    assert r.action.assumptions == []
+
+
+def test_a_chamfer_size_is_not_also_the_wheel_diameter():
+    """Log #21: "chamfer the edges 2mm" set the chamfer AND read 2 mm as the outer diameter."""
+    rules, cur = RuleInterpreter(), _wheel()
+    r = rules.interpret("chamfer the edges 1.5mm", cur, [])
+    assert r.errors == [] and r.spec["params"]["edge_chamfer"] == 1.5 and r.spec["params"]["diameter"] == 65.0
+    r = rules.interpret("round the edges 1.5 mm", cur, [])
+    assert r.spec["params"]["edge_fillet"] == 1.5 and r.spec["params"]["diameter"] == 65.0
+    # 2 mm really is too much beside the tire groove, and the refusal now says that
+    r = rules.interpret("chamfer the edges 2mm", cur, [])
+    assert r.spec is None and r.errors == ["Rim edge rounding must be < 1.90 mm with the current rim / groove geometry."]
+    # a bare size still means the diameter
+    assert rules.interpret("make it 75mm", cur, []).spec["params"]["diameter"] == 75.0
+
+
+def test_replies_carry_no_floating_point_noise():
+    """Log #19: "Outer diameter 65.0 → 76.19999999999999 mm"."""
+    rules, cur = RuleInterpreter(), _wheel()
+    assert rules.interpret("Make it 3 inches across", cur, []).action.explanation == "Updated Outer diameter 65.0 → 76.2 mm."
+    assert rules.interpret("set the width to 0.75 in", cur, []).action.explanation == "Updated Width 15.0 → 19.05 mm."
+    assert rules.interpret("Make it 18 mm wide", cur, []).action.explanation == "Updated Width 15.0 → 18.0 mm."
+
+
+def test_an_l_bracket_takes_an():
+    assert _create("a bracket").action.explanation == "Created an L-Bracket with default parameters."

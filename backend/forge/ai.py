@@ -503,7 +503,13 @@ def _fractions(t: str) -> str:
     def frac(m: re.Match) -> str:
         whole = float(m.group(1) or 0)
         return f"{whole + float(m.group(2)) / float(m.group(3)):g}"
-    return re.sub(r"(?<![\d.])(?:(\d+)[\s-]+)?(\d+)/(\d+)(?=\s*(?:in\b|inch|\"|mm\b))", frac, t)
+    t = re.sub(r"(?<![\d.])(?:(\d+)[\s-]+)?(\d+)/(\d+)(?=\s*(?:in\b|inch|\"|mm\b))", frac, t)
+    # the same in words: "half an inch", "a quarter inch", "three quarters of an inch", "an inch and a half"
+    t = re.sub(r"\b(?:an?|one)\s+inch\s+and\s+a\s+half\b", "1.5 inch", t)
+    t = re.sub(r"(?<![\d.])(\d+)\s+and\s+a\s+half\s+inch(?:es)?\b", lambda m: f"{int(m.group(1)) + 0.5:g} inch", t)
+    for words, value in ((r"three[\s-]+quarters?", "0.75"), (r"(?:a\s+|one\s+)?half", "0.5"), (r"(?:a\s+|one\s+)?quarter", "0.25")):
+        t = re.sub(rf"\b{words}(?:\s+of)?(?:\s+an?)?[\s-]+inch(?:es)?\b", f"{value} inch", t)
+    return t
 
 
 _UNITS_1 = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
@@ -576,7 +582,10 @@ def _unused_numbers(t: str, updates: dict, feats) -> list[str]:
 def _count(text: str, noun: str) -> int | None:
     words = "|".join(map(re.escape, sorted(NUM_WORDS, key=len, reverse=True)))
     filler = r"(?:(?!and\b|with\b|or\b|plus\b)[a-z][a-z0-9.-]*\s+){0,3}?"  # allows "m3"
-    m = re.search(rf"(?<![a-z\d.])(\d+|{words})\s+{filler}{noun}", text)
+    # "two 5 mm screw holes": a number with a unit is a size, never the count, and may sit in between
+    unit = r"(?:mm|cm|millimet\w*|in(?:ch(?:es)?)?)\b"
+    size = rf"(?:\d+(?:\.\d+)?\s*(?:{unit}|\")\s*)?"
+    m = re.search(rf"(?<![a-z\d.])(\d+|{words})\s+(?!{unit}){size}{filler}{noun}", text)
     if not m:
         return None
     w = m.group(1)
@@ -665,6 +674,26 @@ def request_subject(t: str) -> str:
     rest = t[_LEAD.match(t).end():]
     m = _BOUND.search(rest)
     return (rest[:m.start()] if m else rest).strip()
+
+
+def also_asked_for(t: str, chosen: str) -> list[str]:
+    """Other part types a create request names as things of their own, joined on with "and a …":
+    "a 65 mm wheel and a 30 tooth gear" also asks for a gear. A word the chosen part uses itself
+    (a belt drive's pulleys, a motor mount's plate) is a detail of that part, not a second one."""
+    tpl = TEMPLATES[chosen]
+    own = " ".join([tpl.name, tpl.description, tpl.example_prompt, *tpl.keywords]
+                   + [" ".join([p.name, p.label, p.description, *p.options, *p.aliases]) for p in tpl.params]).lower()
+    out = []
+    for other in TEMPLATES.values():
+        if other.id in (chosen, "custom"):
+            continue  # the custom part's words ("ring", "bar", "block") are everyday nouns
+        for k in sorted(other.keywords, key=len, reverse=True):
+            if k.isdigit() or re.search(rf"\b{re.escape(k)}", own):
+                continue
+            if re.search(rf"\b(?:and|plus|also|as well as)\s+(?:an?|another|one|two|\d+)\s+(?:[\w.-]+\s+){{0,3}}?{re.escape(k)}s?\b", t):
+                out.append(other.name)
+                break
+    return out
 
 
 class RuleInterpreter:
@@ -773,6 +802,21 @@ class RuleInterpreter:
                                     "size": ("bigger", "smaller"), "big": ("bigger", "smaller")}.items():
             t = re.sub(rf"\b(?:double|twice)\s+(?:the\s+|its\s+)?{adj}\b|\btwice\s+as\s+{adj}\b", f" 100% {grow} ", t)
             t = re.sub(rf"\b(?:halve|half)\s+(?:the\s+|its\s+)?{adj}\b|\bhalf\s+as\s+{adj}\b", f" 50% {shrink} ", t)
+        # "2x bigger", "3 times as wide", "1.5x thicker" → "100% bigger" …; "2x smaller" → "50% smaller"
+        grow = {"big": "bigger", "large": "larger", "wide": "wider", "thick": "thicker", "tall": "taller",
+                "long": "longer", "deep": "deeper"}
+        shrink = {"small": "smaller", "narrow": "narrower", "thin": "thinner", "short": "shorter", "shallow": "shallower"}
+
+        def times(m: re.Match) -> str:
+            k, word = float(m.group(1)), m.group(2)
+            base_word = next(b for b in (*grow, *shrink) if word.startswith(b))
+            if k <= 0:
+                return m.group(0)
+            if base_word in grow:
+                return f" {(k - 1) * 100:g}% {grow[base_word]} " if k >= 1 else f" {(1 - k) * 100:g}% smaller "
+            return f" {(1 - 1 / k) * 100:g}% {shrink[base_word]} " if k >= 1 else m.group(0)
+        sizes = "|".join(f"{b}(?:g?er|r)?" for b in (*grow, *shrink))
+        t = re.sub(rf"{NUM}\s*(?:x|times)\s+(?:as\s+)?({sizes})\b", times, t)
         t = re.sub(rf"\bscale\s+(?:it\s+)?up\s+(?:by\s+)?{NUM}\s*(?:%|percent)", r" \1% bigger ", t)
         t = re.sub(rf"\bscale\s+(?:it\s+)?down\s+(?:by\s+)?{NUM}\s*(?:%|percent)", r" \1% smaller ", t)
         assumptions: list[str] = []
@@ -819,6 +863,10 @@ class RuleInterpreter:
                                    "for full natural-language understanding.)")), None, engine="rules")
             action, tid = "create", mentioned_tpl
             base = TEMPLATES[tid].defaults()
+            left_out = also_asked_for(t, tid)
+            if left_out:  # say so instead of dropping the second part without a word
+                assumptions.append(f"FORGE builds one part per request: this is the {TEMPLATES[tid].name}. Left out: "
+                                   + ", ".join(left_out) + " — ask for it on its own with New Design.")
         else:
             return Interpretation(DesignAction(
                 action="unsupported" if create_intent else "clarify",
@@ -996,7 +1044,8 @@ class RuleInterpreter:
             elif re.search(r"\bhex", t):
                 setp("bore_type", "hex")
             n = _count(t, r"(?:tooth|teeth)\b")
-            mt = None if n else re.search(r"(?<![\d.])(\d+)\s*t\b", t)  # "30T"
+            mt = None if n else (re.search(r"(?<![\d.])(\d+)-(?:tooth|teeth)\b", t)  # "30-tooth"
+                                 or re.search(r"(?<![\d.])(\d+)\s*t\b", t))  # "30T"
             if mt:
                 n = int(mt.group(1))
                 t = t.replace(mt.group(0), " ")
@@ -1220,11 +1269,22 @@ class RuleInterpreter:
                 v = _to_mm(float(g[0]), g[1] if len(g) > 1 else None)
                 setp("base_length", v), setp("upright_height", v)
                 t = t.replace(m.group(0), " ")
+            # "80 mm tall and 60 mm deep", "50 mm long": the upright and the base leg
+            for words, name in ((r"tall|high", "upright_height"), (r"deep|long", "base_length")):
+                m = re.search(rf"{NUM}{UNIT}\s*(?:{words})\b(?!\s+(?:slots?|holes?|gussets?|ribs?|screws?|bolts?))", t)
+                if m and name not in updates and not re.search(r"%|percent", t[m.end():m.end() + 2]):
+                    setp(name, _to_mm(float(m.group(1)), m.group(2)))
+                    t = t.replace(m.group(0), " ")
             n = _count(t, r"holes?\s+(?:on|in|per)\s+each\s+(?:leg|side)")
             if n is not None:
                 setp("base_holes", n), setp("upright_holes", n)
             if mkey:
                 setp("hole_diameter", METRIC_CLEARANCE[mkey])
+            else:  # "two 5 mm screw holes": the size before the noun is the hole diameter
+                m = re.search(rf"{NUM}\s*(mm|cm|in(?:ch(?:es)?)?\b|\")\s*(?:screw|bolt|mounting|clearance|through|diameter|dia\.?)?\s*holes?\b", t)
+                if m:
+                    setp("hole_diameter", _to_mm(float(m.group(1)), m.group(2)))
+                    t = t.replace(m.group(0), " holes ")
             if re.search(r"(no|remove|without)\s+gusset", t):
                 setp("gusset", False)
             elif re.search(r"gusset|rib|reinforc|stiff", t):
@@ -1537,6 +1597,9 @@ class RuleInterpreter:
         fillet_m = re.search(rf"(?:round|fillet|radius)\w*\s*(?:\w+\s+){{0,4}}?(?:by|of|to)?\s*{NUM}{UNIT}|{NUM}{UNIT}\s*(?:fillet|radius|round)", t)
         if tid != "custom":
             fparam = {"wheel": "edge_fillet", "bracket": "edge_fillet", "enclosure": "edge_fillet"}.get(tid)
+            inside = tid == "bracket" and bool(re.search(r"\b(?:inside|inner|internal)\s+(?:corner|bend|edge|radius)", t))
+            if inside:
+                fparam = "bend_radius"  # "round the inside corner": the bend, not the legs' free corners
             cparam = {"wheel": "edge_chamfer", "bracket": "edge_chamfer", "spur_gear": "chamfer",
                       "shaft_coupler": "chamfer", "mounting_plate": "edge_chamfer"}.get(tid)
             if fparam and re.search(r"\bround(ed)?\b|fillet|smooth", t) and not re.search(r"round\s+(?:[\d.]+\s*(?:mm)?\s+)?(?:shaft|bore|hole|axle)", t):
@@ -1549,8 +1612,10 @@ class RuleInterpreter:
                 if re.search(r"(no|remove|without)\s+(the\s+)?(fillet|round)", t):
                     val = 0.0
                 setp(fparam, val)
-                if cparam and cparam in pnames and val:
+                if cparam and cparam in pnames and val and not inside:
                     setp(cparam, 0.0)
+                if fillet_m:
+                    t = t.replace(fillet_m.group(0), " rounded ")  # that size is used: not the part's main size too
             cm = re.search(rf"{NUM}{UNIT}\s*chamfer|chamfer\s*(?:\w+\s+){{0,3}}?(?:of|to|by)?\s*{NUM}{UNIT}", t)
             if cparam and "chamfer" in t:
                 if cm:
@@ -1563,6 +1628,8 @@ class RuleInterpreter:
                 setp(cparam, val)
                 if fparam and val:
                     setp(fparam, 0.0)
+                if cm:
+                    t = t.replace(cm.group(0), " chamfer ")
 
         # --- relative changes: "20% wider", "make it thicker", "increase width by 5 mm"
         for word, (dim, sign) in SCALE_WORDS.items():
@@ -1692,9 +1759,11 @@ class RuleInterpreter:
             n_feat = len(json.loads(act.features_json)) if act.features_json else 0
             if n_feat:
                 bits.append(f"{n_feat} feature{'s' if n_feat != 1 else ''}")
-            art = "an" if tpl.name[0].lower() in "aeiou" else "a"
+            art = "an" if tpl.name[0].lower() in "aeiou" or re.match(r"[FHLMNRSX]-", tpl.name) else "a"  # "an L-Bracket"
             return f"Created {art} {tpl.name}" + (f": {', '.join(bits)}." if bits else " with default parameters.")
-        parts = [f"{c['label']} {c['from']} → {c['to']}{(' ' + c['unit']) if c.get('unit') else ''}"
+        def shown(v: Any) -> Any:  # 76.19999999999999 (3 in) reads 76.2; 15.0 stays 15.0
+            return round(v, 6) if isinstance(v, float) else v
+        parts = [f"{c['label']} {shown(c['from'])} → {shown(c['to'])}{(' ' + c['unit']) if c.get('unit') else ''}"
                  for c in changes if c.get("label") != "Features"]
         if any(c.get("label") == "Features" for c in changes) and act.features_json:
             added = json.loads(act.features_json)[len(json.loads(act.features_json)) - _n_new(act, changes):]

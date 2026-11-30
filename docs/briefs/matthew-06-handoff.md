@@ -201,6 +201,9 @@ Commits are on `main`; detail in `NEXT_CHAT_HANDOFF.md`.
 
 ## 6. Known open issues (stated in the docs; not bugs to hide)
 
+- **Fixed later on 2026-11-30** (the session after this brief): long threads are now cut into
+  strips before meshing, the "real fix" named below; the M8 × 50 builds in 8–18 s.
+  `NEXT_CHAT_HANDOFF.md`, "Update 2026-11-30 (afternoon)". The original note, for history:
 - **M8 × 50 bolt takes 45–48 s** (the build limit is 45 s). Measured here 2026-11-30: at 40 turns
   of M8, OpenCascade's mesher makes 711,000 triangles (335,000 at 45 mm, 461,000 at 55 mm).
   - What doesn't work: forcing the sweep's B-spline degree or segments changes nothing; the

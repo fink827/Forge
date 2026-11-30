@@ -22,7 +22,7 @@ Updated 2026-11-30. Start from `docs/briefs/matthew-06-handoff.md` (the handoff)
    copies); backend suite in the background (`cd backend && .venv/bin/python -m pytest -q`,
    30–45 min); `cd frontend && npx tsc --noEmit && npx eslint src`.
 2. When the IP arrives: `docs/DEPLOY_VM.md` steps 3–7 over SSH, then `backend/scripts/host_timing.py`
-   from the Mac into `docs/evidence/host-timing.md`; it now also times an M8 × 50 bolt (45–48 s on this Mac, the
+   from the Mac into `docs/evidence/host-timing.md`; it now also times an M8 × 50 bolt (45–48 s on this Mac until long threads were meshed in strips on 2026-11-30, now 11–18 s on a busy Mac; the
    slowest bolt measured); adjust `FORGE_CAD_TIMEOUT`,
    `threads.MAX_TURNS` or the generative time hints only if the numbers say so, each with its test.
 3. The Mac app was rebuilt and smoke-tested on `a442b90` (2026-11-30). If code changes before the

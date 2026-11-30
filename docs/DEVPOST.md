@@ -99,11 +99,10 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   verifiable standard data was available); smooth-loft shells don't have uniform walls; very
   large helical gear pairs (around 400 teeth) can exceed the 45 s build limit; FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
-  Linux-arm64 wheels); real threads are the slowest parts to build (an M8 × 30 bolt 7 s, an
-  M10 × 30 22 s on an 8-core Mac), and an M8 bolt threaded over 50 mm takes about 45 s, because
-  the CAD kernel's mesher makes 711,000 triangles of that one length, so it can hit the 45 s
-  build limit: give it a thread length ("with 22 mm of thread": 9 s;
-  `docs/streams/d-judge-pass-log.md`).
+  Linux-arm64 wheels); real threads are the slowest parts to build (on an 8-core Mac that was
+  busy with other work, 2026-11-30: an M8 × 30 bolt 5.5 s, an M10 × 30 13 s, an M8 × 50
+  11–18 s; long threads are meshed in strips, which took the M8 × 50 down from 45–48 s;
+  `docs/streams/d-judge-pass-log.md` #63).
 - **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
   keep this line only if the website is live]; heavy requests from several visitors at once
   queue; when one runs over its time limit the CAD workers restart, and other builds, exports
@@ -262,7 +261,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 844 backend tests and 37 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 885 backend tests and 37 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

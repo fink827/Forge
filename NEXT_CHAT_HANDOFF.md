@@ -145,6 +145,32 @@ Draft generative 38 s), and the whole backend suite passed on the app's own Pyth
 Rebuild again only if code changes before the freeze. Orphaned worker processes from earlier
 bundled-Python runs (parent PID 1, up to 2.6 days old) were stopped.
 
+**Update 2026-11-30 (afternoon, the brief 06 session).** State checked as brief 06 section 3
+said. Pushed: `84e692b` (VM runbook: while the repo is private the code goes to the VM from the
+Mac with `git archive` over SSH, no deploy key; the Mac's SSH key `forge-vm` already exists) and
+`08e04dc` (an unused `numpy` import in `tests/test_judge_pass.py`, from brief 05's patches, made
+`pyflakes forge scripts tests` exit 1, so CI's backend lint step has failed on every push since the
+brief 05 integration; fixed). Then, on `matthew/thread-mesh-split`:
+**long threads are meshed in strips** (`Component.mesh_splits` set by the bolt, rod, standoff and
+tapped-hole templates through `threads.mesh_splits`: one strip per two turns from 12 turns;
+`engine.split_for_mesh` cuts a copy with `ShapeUpgrade_ShapeDivideArea` and traces each piece back
+to its face through the reshape history; the viewer mesh and the STL/3MF are made from the copy,
+the STEP and every measurement from the solid). Measured: M8 × 50 bolt 35–43 s → 8.0 s in one
+process (mesher 23.1 → 2.7 s, checks 9.8 → 2.8 s), 11–18 s from a fresh process at load average
+9–17 (an iOS simulator was running); cold STL 73.6 → 8.0 s; M10 × 30 13 s, M8 × 30 5.5 s,
+1/4-20 × 1" 6.2 s, M3 rod at 52 turns 11.7 s (fresh processes, same load). Same faces, features,
+areas, volume, bounding box (≤ 2.4e-6 mm); mesh volume error 0.58 → 0.49 % on the M8 × 50; the
+uncut thread mesh's area had read 13–67 % high (cut 4–8 %, 4× finer 2–3 %), inflating overhang
+areas (M8 × 50 standing 1389 mm² uncut, 772 cut, 760 fine), so sampled numbers on threaded parts
+change (screenshot 10 retaken). Also: feet in the offline parser, "a wheel with no groove",
+FEA Suggest refuses on threads, Compare/Restore always shown, Export "solid"/"assembly", compare
+"(no change)", fit "−15 to 19 µm", chips for motor mount, sheet metal, snap-fit, hinge, standoff
+(`docs/streams/d-judge-pass-log.md`, "Fixed afterwards"). The six video sentences parse exactly as
+before (compared old vs new interpreter output). Tests: backend **885 passed** (23 min); browser 33
+of 37 in one full run (44 min, iCloud sync held the load average at 33), the 4 that timed out (FEA
+load cases, three generative runs) passed when re-run on their own (4.4 min). Screenshots 02–05,
+07 and 10 retaken. Pushed as `7a8d0f7`, `96eda19` and the docs commit after them.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

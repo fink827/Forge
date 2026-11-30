@@ -70,6 +70,30 @@ Fixed on this branch: #6, #7, #9, #14, #18, #19, #20, #21, #23–#28, #35, #40, 
 #61, #62, #66, #71, #75; #60/#63 worked around (the chips), not fixed. Everything else graded
 P1 or P2 is open and listed in the return brief.
 
+**Fixed afterwards on `main` (2026-11-30, brief 06 session, branch `matthew/thread-mesh-split`):**
+
+- **#63 (slow bolts):** long threads are cut into strips before meshing (`Component.mesh_splits`,
+  `engine.split_for_mesh`, `threads.mesh_splits`: one strip per two turns from 12 turns up). The
+  M8 × 50 bolt built in 35–43 s in one process before and 8.0 s after (mesher 23.1 → 2.7 s,
+  checks 9.8 → 2.8 s); from a fresh process 11–18 s with the Mac at load average 9–17; its cold
+  STL export 73.6 s → 8.0 s. Faces, feature tags, face areas, volume and bounding box are the same
+  (bounding box within 2.4e-6 mm); the mesh is better: its volume error 0.58 → 0.49 % (the
+  "Tessellation fidelity" check now passes), and the uncut mesh's area read 13–67 % high on M8 × 30,
+  1/4-20 × 1" and M10 × 30 bolts (cut: 4–8 %, a 4× finer mesh: 2–3 %), which had inflated the print
+  overhang (M8 × 50 standing: 1389 mm² uncut, 772 cut, 760 fine). Mesh-sampled numbers on these
+  parts therefore change (wall ray-cast samples, overhang; the 1/4-20 × 1" bolt now recommends lying
+  flat, as the fine mesh does). Tests: `tests/test_thread_mesh_split.py`.
+- **#13 and the P2 "a wheel with no groove":** feet are read ("3 feet" → 36 inches, so a bracket 3
+  feet tall is refused with the 500 mm limit); "no groove" removes the tire groove, "no grooves"
+  both kinds. `tests/test_parser_feet_grooves.py`.
+- **#51:** FEA Suggest on a part with real threads says FEA isn't available, instead of proposing
+  faces that Run then refused.
+- **#38 and the P2 UI list:** Compare / Restore are always shown in Design History (dimmed until
+  hover); the Export menu says "assembly" only for multi-part designs ("solid" otherwise); the
+  compare panel says "(no change)" for an unchanged size instead of "+0.0 %"; the fit lookup
+  prints "−15 to 19 µm" (was "-15 to 19.0 µm"); motor mount, sheet metal, snap-fit, hinge and
+  standoff got suggestion chips (each one parses and builds with no failed check).
+
 ## Log
 
 | # | Area | Tried | What happened | Grade |

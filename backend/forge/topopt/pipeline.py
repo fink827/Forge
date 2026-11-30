@@ -287,6 +287,8 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
         bad = [k for k in ("watertight", "oriented", "positive_volume", "volume_ok", "inside_domain") if not checks[k]]
         if checks["shells"] != 1:
             bad.append("shells")
+        if checks.get("self_intersections"):
+            bad.append("self_intersections")
         raise DesignError("The generated shape failed its mesh checks (" + ", ".join(bad) + ") and was not "
                           "delivered. Try a larger minimum member size or a higher mass target.")
     check()
@@ -377,6 +379,11 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     if checks["min_wall_mm"] is not None and checks["min_wall_mm"] < 0.8:
         notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
                      "Raise the minimum member size for FDM.")
+    if checks.get("unsmoothed_vertices"):
+        n = checks["self_intersections_before"]
+        notes.append(f"Smoothing the surface would have pushed it through itself in {n} place{'s' if n != 1 else ''} "
+                     f"(walls only a few voxels thick): {checks['unsmoothed_vertices']} of {mesh['vertices']:,} vertices were "
+                     "left unsmoothed there, and the delivered mesh was tested again: no self-intersections.")
     st = opt["settle"]
     if not opt["converged"] and st["settled"]:
         notes.append(f"The optimiser ran its full {opt['iterations']} iterations. The design had settled by then: over "

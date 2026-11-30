@@ -51,6 +51,9 @@ export interface GenChecks {
   exact_holes: number; exact_boundary: "part" | "box" | "none"; ok: boolean;
   // part domain only: how far the mesh reaches outside the original part (exact signed distance)
   outside_part_mm?: number | null; outside_part_before_mm?: number | null; moved_onto_part?: number | null;
+  // places where the surface cuts through itself (0 = nowhere; measured on the delivered mesh), how many the
+  // smoothing had made, and the vertices left unsmoothed to undo them
+  self_intersections?: number; self_intersections_before?: number; unsmoothed_vertices?: number;
 }
 export interface GenReport {
   islands: { count: number; volume_mm3: number; largest_mm3: number; with_support: number; with_load: number };

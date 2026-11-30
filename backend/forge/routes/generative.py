@@ -299,6 +299,32 @@ def _export(job: dict, fmt: str) -> tuple[bytes, dict]:
     return data, rep
 
 
+def refusal(fmt: str, rep: dict) -> str:
+    """Why an export is not delivered, in words the user can act on (the report goes along as
+    the error's detail). A STEP file is refused when the faceted solid, simplified as far as
+    `to_step.MAX_ATTEMPTS` allows, still cuts through itself or strays too far from the mesh:
+    seen on results with paper-thin walls."""
+    failed = rep.get("failed") or []
+    if fmt != "step" or not failed:
+        return "Export failed verification — refusing to deliver an invalid file."
+    facets = f"{int(rep.get('triangles') or 0):,} facets"
+    why = []
+    if "self_intersections" in failed:
+        n = int(rep.get("self_intersections") or 0)
+        why.append(f"simplified to {facets}, its surface still cut through itself in {n} place{'s' if n != 1 else ''}")
+    if "deviation" in failed:
+        far = max(float(rep.get("deviation_max_mm") or 0), float(rep.get("deviation_back_max_mm") or 0))
+        why.append(f"simplified to {facets}, it was up to {far:.2f} mm from the generated mesh "
+                   f"(the limit is {float(rep.get('deviation_limit_mm') or 0):.2f} mm)")
+    other = [f for f in failed if f not in ("self_intersections", "deviation")]
+    if other:
+        why.append("the solid built from it failed its checks (" + ", ".join(x.replace("_", " ") for x in other) + ")")
+    thin = ("" if other and len(other) == len(failed) else " This happens on shapes with very thin walls: a finer "
+            "resolution or a larger minimum member size usually gives one that converts.")
+    return ("No STEP file for this result: " + "; ".join(why) + ". FORGE doesn't deliver a file that fails its checks. "
+            "The STL and 3MF downloads are the full mesh and are not affected." + thin)
+
+
 @router.get("/api/generative/{job_id}/export.{fmt}")
 async def generative_export(job_id: str, fmt: str, request: Request, owner: str = Depends(client_id)):
     fmt = {"stp": "step"}.get(fmt.lower(), fmt.lower())
@@ -319,7 +345,7 @@ async def generative_export(job_id: str, fmt: str, request: Request, owner: str 
         if fmt == "step" and rep["ok"]:
             await asyncio.to_thread(_keep_step, job_id, data, rep)
     if not rep["ok"]:
-        raise DesignError("Export failed verification — refusing to deliver an invalid file.", [json.dumps(rep)])
+        raise DesignError(refusal(fmt, rep), [json.dumps(rep)])
     return Response(data, media_type={"stl": "model/stl", "3mf": "model/3mf", "step": "model/step"}[fmt], headers={
         "Content-Disposition": f'attachment; filename="{_slug(job["name"])}_generative.{fmt}"',
         "X-Forge-Verification": json.dumps(rep, default=float)})

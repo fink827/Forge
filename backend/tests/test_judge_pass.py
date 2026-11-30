@@ -280,3 +280,110 @@ def test_created_replies_name_switches_in_words():
     for t in TEMPLATES.values():
         text = RuleInterpreter().interpret(t.example_prompt, None, []).action.explanation
         assert " True" not in text and " False" not in text, text
+
+
+# ---- generative design: a result whose surface cut through itself (log #40) ----------------
+
+def _box(lo, hi):
+    """A closed box as 12 outward-facing triangles (every edge once in each direction)."""
+    import numpy as np
+    (x0, y0, z0), (x1, y1, z1) = lo, hi
+    P = np.array([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+                  [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], float)
+    I = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+                  [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+    return P, I
+
+
+def test_crossing_vertices_names_the_vertices_of_what_crosses():
+    import numpy as np
+    from forge.topopt import to_step as ts
+    from forge.topopt.reconstruct import mesh_topology
+
+    big, big_i = _box((0, 0, 0), (2, 2, 2))
+    assert mesh_topology(big_i, 8)["watertight"] and mesh_topology(big_i, 8)["oriented"]
+    assert ts.self_intersections(big, big_i) == 0 and len(ts.crossing_vertices(big, big_i)) == 0
+
+    def both(z0: float):
+        small, small_i = _box((0.6, 0.8, z0), (1.1, 1.3, z0 + 0.5))
+        return np.concatenate([big, small]), np.concatenate([big_i, small_i + 8])
+
+    P, I = both(2.25)  # the small box floats above the big one: nothing crosses
+    assert ts.self_intersections(P, I) == 0 and len(ts.crossing_vertices(P, I)) == 0
+    P, I = both(1.75)  # half sunk through the big box's top face (z = 2)
+    # its 4 upright edges and the 4 diagonals of its side faces each pass through that face once,
+    # and the top face's own diagonal (x = y) goes in through the small box's side y = 0.8 and out
+    # through x = 1.1
+    assert ts.self_intersections(P, I) == 10
+    # the vertices involved: the top face of the big box (4, 5, 6, 7) and all of the small box
+    assert ts.crossing_vertices(P, I).tolist() == [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+
+def _enclosure_problem():
+    from forge import fea
+    from forge.spec import default_spec
+    from forge.topopt.problem import problem_from_part
+
+    spec = default_spec("enclosure")
+    sg = fea.suggest(spec)  # standing on its bottom face, the load on its rim: what Suggest gives in the app
+    setup = {"component": sg["component"], "fixtures": sg["fixtures"],
+             "loads": [{"faces": sg["load_faces"], "force_n": 50.0, "direction": sg["direction"]}]}
+    return problem_from_part(spec, setup, {"target": {"mass_fraction": 0.6}, "min_member_mm": 2.0, "resolution": "draft",
+                                           "domain": "part", "keep_outs": [], "verify_quality": None})
+
+
+def test_smoothing_never_leaves_the_generated_surface_crossing_itself():
+    """The default enclosure, Suggest, Draft, 60 % mass: its 2 mm walls are 1.3 voxels thick, and
+    the smoothing step pushed free vertices through the pinned ones next to them. The delivered
+    STL/3MF cut through itself in 46 places while the result said "watertight · 1 shell", and the
+    STEP export of it was refused. Marching cubes' own surface had none. The density here is the optimiser's output for exactly that run
+    (tests/data/enclosure_draft_density.npz), so the test needs no 90 s optimisation."""
+    import os
+    import numpy as np
+    from forge.topopt import to_step as ts
+    from forge.topopt.reconstruct import reconstruct
+
+    pp = _enclosure_problem()
+    rho = np.load(os.path.join(os.path.dirname(__file__), "data", "enclosure_draft_density.npz"))["density"]
+    assert rho.shape == tuple(pp.problem.shape) == (60, 40, 24)
+    m = reconstruct(pp.problem, rho, pp.holes, pp.boundary())
+    c = m["checks"]
+    assert c["self_intersections_before"] > 0  # the smoothing does cross here (46 on the Mac that found it)
+    P32 = m["P"].astype(np.float32).astype(np.float64)  # what the viewer, the stored result and the STL carry
+    assert ts.self_intersections(P32, m["I"]) == 0 and ts.self_intersections(m["P"], m["I"]) == 0
+    assert ts.self_intersections(np.round(m["P"], 5), m["I"]) == 0  # and at the 3MF file's 5 decimals
+    assert c["self_intersections"] == 0 and c["ok"] and c["watertight"] and c["shells"] == 1
+    # undone locally: a few dozen vertices of 45,098 went back to where marching cubes put them
+    assert 0 < c["unsmoothed_vertices"] < 0.01 * len(m["P"])
+    assert c["outside_part_mm"] < 1e-9 and abs(c["volume_error_pct"]) < 0.5  # still inside the part, same volume
+
+
+def test_a_surface_that_did_not_cross_is_left_exactly_as_it_was():
+    """The repair only acts where something crosses: on the cantilever benchmark nothing does, so
+    every vertex is the smoothed one (or pinned), as before the fix."""
+    import numpy as np
+    from forge.topopt import optimize
+    from forge.topopt.benchmarks import cantilever
+    from forge.topopt.reconstruct import reconstruct, taubin
+
+    p = cantilever(28, 6, 14, h=1.5, E=3500.0, nu=0.36, force=20.0, volfrac=0.4, rmin=3.0, max_iter=45)
+    m = reconstruct(p, optimize(p)["density"])
+    c = m["checks"]
+    assert (c["self_intersections"], c["self_intersections_before"], c["unsmoothed_vertices"]) == (0, 0, 0) and c["ok"]
+    assert taubin is not None and len(m["P"]) > 1000
+
+
+def test_a_step_refusal_says_why_and_what_still_works():
+    from forge.routes.generative import refusal
+
+    msg = refusal("step", {"failed": ["self_intersections"], "triangles": 24000, "self_intersections": 21})
+    assert msg.startswith("No STEP file for this result: simplified to 24,000 facets, its surface still cut through "
+                          "itself in 21 places.")
+    assert "The STL and 3MF downloads are the full mesh and are not affected." in msg
+    assert "a finer resolution or a larger minimum member size" in msg
+    msg = refusal("step", {"failed": ["deviation"], "triangles": 24000, "deviation_max_mm": 0.9,
+                           "deviation_back_max_mm": 0.4, "deviation_limit_mm": 0.378})
+    assert "it was up to 0.90 mm from the generated mesh (the limit is 0.38 mm)" in msg
+    msg = refusal("step", {"failed": ["one_solid"], "triangles": 6000})
+    assert "failed its checks (one solid)" in msg and "thin walls" not in msg
+    assert refusal("stl", {"ok": False}) == "Export failed verification — refusing to deliver an invalid file."

@@ -6,11 +6,12 @@
 2. Pad with void, upsample 2× and blur slightly, then marching cubes at the iso level that
    preserves the cleaned design's volume (bisection on the level, measured on the mesh).
 3. Taubin λ/μ smoothing: removes the voxel staircase without the shrinkage of plain Laplacian
-   smoothing.
+   smoothing. Where it would push the surface through itself (walls a few cells thick), the
+   vertices involved stay where marching cubes put them.
 4. Checks, all returned with the mesh: watertight and consistently oriented (every edge used
    exactly twice, once in each direction), one shell, positive volume, volume within 3 % of
-   the cleaned voxel volume, bounding box inside the design domain + 1 voxel, measured minimum
-   wall (ray cast).
+   the cleaned voxel volume, bounding box inside the design domain + 1 voxel, no edge passing
+   through a triangle (self-intersection), measured minimum wall (ray cast).
 
 The output is a **mesh, not B-rep** (the STEP download is a faceted solid made from this mesh
 afterwards, `to_step.py`: planar faces, not smooth NURBS). Surfaces
@@ -32,6 +33,7 @@ from ..engine import DesignError, mesh_signed_volume, wall_thickness
 from .solver import HEX, Problem
 
 PAD = 2  # void voxels added on every side so the surface closes
+UNCROSS_ROUNDS = 4  # tries at undoing the smoothing where it made the surface cross itself (see `reconstruct`)
 VOLUME_TOL = 0.03
 
 
@@ -470,35 +472,79 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         P, _ = snap(P, 0.5 * c)
         wall = np.abs(P - before).sum(axis=1) > 0
     exact = wall.copy()  # vertices that already lie on an exactly known surface: not smoothed
+    sd_mc = foot_mc = sd_s = foot_s = None
     if kind == "part":
-        sd, foot = surf.closest(P)
-        exact |= np.abs(sd) < 0.3 * c
+        sd_mc, foot_mc = surf.closest(P)
+        exact |= np.abs(sd_mc) < 0.3 * c
     elif kind == "box":
         exact |= ((np.abs(P - lo_bx) < 0.3 * c) | (np.abs(P - hi_bx) < 0.3 * c)).any(axis=1)
-    S = taubin(P, I, smooth_iters)
-    S[exact] = P[exact]
-    P = S
+    mc = P  # where marching cubes put the vertices (bore walls already on their cylinders)
+    S = taubin(mc, I, smooth_iters)
+    S[exact] = mc[exact]
     snapped = int(wall.sum())
-    outside = None
-    if kind == "part":
+    if kind == "part":  # the smoothed vertices have moved since they were measured
+        sd_s, foot_s = sd_mc.copy(), foot_mc.copy()
+        sd_s[~exact], foot_s[~exact] = surf.closest(S[~exact])
+
+    def place(held: np.ndarray) -> tuple[np.ndarray, dict | None]:
+        """The final vertex positions: smoothed, except the exact vertices and those in `held`,
+        which stay where marching cubes put them."""
+        still = exact | held
+        X = np.where(still[:, None], mc, S)
+        if kind != "part":
+            return X, None
         # Marching cubes interpolates linearly between samples, and where the design's own field
         # (not the part's surface) decides the inner sample, a vertex on a shared face can land
         # up to ~0.2 cell outside it: put such vertices on the face. Then measure.
-        moved = ~exact  # the smoothed vertices; the others haven't moved since they were measured
-        sd[moved], foot[moved] = surf.closest(P[moved])
+        sd = np.where(still, sd_mc, sd_s)
+        foot = np.where(still[:, None], foot_mc, foot_s)
         far = ~np.isfinite(sd)  # more than 3 cells from the part's surface: its voxel says which side
         if far.any():
-            v = np.floor((P[far] - origin) / h).astype(np.int64)
+            v = np.floor((X[far] - origin) / h).astype(np.int64)
             ins = np.asarray(boundary["inside"], bool)
             inb = ((v >= 0) & (v < np.array(ins.shape))).all(axis=1)
             vin = np.zeros(len(v), bool)
             vin[inb] = ins[tuple(v[inb].T)]
             sd[far] = np.where(vin, -np.inf, np.inf)
         on = (sd > 0) & (sd < 0.5 * c)
-        P[on] = foot[on]
+        X[on] = foot[on]
         rep = np.minimum(sd, 3 * c)  # beyond 3 cells: reported as 3 cells (a lower bound)
-        outside = {"before_mm": float(max(rep.max(), 0.0)), "moved_onto_part": int(on.sum()),
+        return X, {"before_mm": float(max(rep.max(), 0.0)), "moved_onto_part": int(on.sum()),
                    "after_mm": float(max(np.where(on, 0.0, rep).max(), 0.0))}
+
+    # Smoothing moves the free vertices and leaves the exact ones where they are. In a wall only a
+    # few cells thick that can push the surface through itself (found on the enclosure at the
+    # draft grid: 46 crossings, all made by the smoothing; marching cubes' own surface had none).
+    # So the surface is tested, and the vertices of every edge and triangle that cross go back to
+    # where marching cubes put them, with their neighbours, until nothing crosses; as a last
+    # resort nothing is smoothed. A surface that had no crossing is unchanged.
+    from .to_step import crossing_vertices, self_intersections
+
+    def delivered(X: np.ndarray) -> np.ndarray:
+        """The coordinates as they leave: 32-bit floats (the viewer, the stored result every
+        download is made from, and the STL itself)."""
+        return X.astype(np.float32).astype(np.float64)
+
+    held = np.zeros(len(mc), bool)
+    P, outside = place(held)
+    crossings, cuts_before = 0, None
+    for attempt in range(UNCROSS_ROUNDS + 1):
+        bad = crossing_vertices(delivered(P), I)
+        if cuts_before is None:
+            cuts_before = self_intersections(delivered(P), I) if len(bad) else 0
+        if not len(bad):
+            break
+        if attempt == UNCROSS_ROUNDS:  # still crossing with nothing smoothed: reported, and the result is refused
+            crossings = self_intersections(delivered(P), I)
+            break
+        if attempt == UNCROSS_ROUNDS - 1:
+            held = ~exact
+        else:
+            ring = np.zeros(len(mc), bool)
+            ring[bad] = True
+            ring[I[ring[I].any(axis=1)].ravel()] = True
+            held |= ring & ~exact
+        P, outside = place(held)
 
     topo = mesh_topology(I, len(P))
     vol = mesh_signed_volume(P, I)
@@ -529,9 +575,16 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         "outside_part_mm": None if outside is None else outside["after_mm"],
         "outside_part_before_mm": None if outside is None else outside["before_mm"],
         "moved_onto_part": None if outside is None else outside["moved_onto_part"],
+        # places where the surface cuts through itself as delivered (edge through triangle, in the
+        # 32-bit coordinates every download is made from; 0 = nowhere), how many the smoothing had
+        # made, and how many vertices were left unsmoothed to undo them
+        "self_intersections": int(crossings),
+        "self_intersections_before": int(cuts_before or 0),
+        "unsmoothed_vertices": int(held.sum()),
     }
     checks["ok"] = bool(checks["watertight"] and checks["oriented"] and checks["shells"] == 1
-                        and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"])
+                        and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"]
+                        and checks["self_intersections"] == 0)
     report.update(shells)
     return {"P": P, "I": I, "checks": checks, "report": report, "vertices": int(len(P)), "triangles": int(len(I)),
             "bbox": {"min": P.min(axis=0).tolist(), "max": P.max(axis=0).tolist()}}

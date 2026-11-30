@@ -420,7 +420,7 @@ export default function GenerativePanel() {
 
           <div className="mt-2.5 font-mono text-[10px] leading-relaxed text-slate-500" data-testid="gen-checks">
             <CheckCircle2 size={10} className="mr-1 inline text-emerald-400" />
-            watertight · {r.checks.shells} shell · {r.mesh.triangle_count.toLocaleString()} triangles · volume {r.checks.volume_error_pct >= 0 ? "+" : ""}{r.checks.volume_error_pct.toFixed(2)} % vs voxels ·
+            watertight · {r.checks.shells} shell · {r.mesh.triangle_count.toLocaleString()} triangles ·{r.checks.self_intersections === 0 ? " no self-intersections ·" : ""} volume {r.checks.volume_error_pct >= 0 ? "+" : ""}{r.checks.volume_error_pct.toFixed(2)} % vs voxels ·
             thinnest wall {r.checks.min_wall_mm == null ? "—" : `${r.checks.min_wall_mm.toFixed(2)} mm`} (ray cast) ·
             {r.checks.outside_part_mm != null && (r.checks.outside_part_mm < 0.0005
               ? " within the original part (exact distance) ·"

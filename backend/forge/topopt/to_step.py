@@ -547,9 +547,9 @@ def deviation(P0: np.ndarray, I0: np.ndarray, P1: np.ndarray, I1: np.ndarray, de
     return out
 
 
-def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
-    """How many times the surface cuts through itself: (edge, triangle) pairs where the edge
-    passes through the inside of a triangle it shares no vertex with. 0 for a sound surface.
+def _crossings(P: np.ndarray, I: np.ndarray):
+    """Yields (u, v, t) arrays: edges (u, v) that pass through the inside of a triangle t they
+    share no vertex with, in batches.
 
     Every pair that could meet is tested (segment against triangle, Möller–Trumbore): an edge is
     cut into pieces no longer than a spacing s, and a triangle a piece crosses must have one of
@@ -571,7 +571,6 @@ def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
     j = np.arange(len(eid)) - np.repeat(np.cumsum(k) - k, k)
     mid = A[eid] + (B[eid] - A[eid]) * ((j + 0.5) / k[eid])[:, None]
     rad = 0.5 * L[eid] / k[eid] + r + 1e-12
-    found = 0
     for lo in range(0, len(eid), 20_000):
         hits = tree.query_ball_point(mid[lo:lo + 20_000], rad[lo:lo + 20_000])
         cnt = np.fromiter((len(h) for h in hits), dtype=np.int64, count=len(hits))
@@ -583,7 +582,7 @@ def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
         e, t = pair // len(I), pair % len(I)
         T = I[t]
         apart = ~((T == eu[e][:, None]) | (T == ev[e][:, None])).any(axis=1)
-        e, T = e[apart], T[apart]
+        e, t, T = e[apart], t[apart], T[apart]
         o, d = P[eu[e]], P[ev[e]] - P[eu[e]]
         v0 = P[T[:, 0]]
         e1, e2 = P[T[:, 1]] - v0, P[T[:, 2]] - v0
@@ -598,8 +597,23 @@ def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
         v = f * np.einsum("ij,ij->i", d, q)
         w = f * np.einsum("ij,ij->i", e2, q)
         eps = 1e-9
-        found += int((ok & (w > eps) & (w < 1 - eps) & (u > eps) & (v > eps) & (u + v < 1 - eps)).sum())
-    return found
+        cut = ok & (w > eps) & (w < 1 - eps) & (u > eps) & (v > eps) & (u + v < 1 - eps)
+        if cut.any():
+            yield eu[e[cut]], ev[e[cut]], t[cut]
+
+
+def self_intersections(P: np.ndarray, I: np.ndarray) -> int:
+    """How many times the surface cuts through itself: (edge, triangle) pairs where the edge
+    passes through the inside of a triangle it shares no vertex with. 0 for a sound surface."""
+    return int(sum(len(t) for _, _, t in _crossings(P, I)))
+
+
+def crossing_vertices(P: np.ndarray, I: np.ndarray) -> np.ndarray:
+    """The vertices of every edge and triangle that cut through each other (sorted, unique);
+    empty for a sound surface."""
+    I = np.asarray(I, dtype=np.int64)
+    found = [np.concatenate([u, v, I[t].ravel()]) for u, v, t in _crossings(P, I)]
+    return np.unique(np.concatenate(found)) if found else np.zeros(0, dtype=np.int64)
 
 
 # ----------------------------------------------------------------------------- B-rep
@@ -981,6 +995,6 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
     return data, rep
 
 
-__all__ = ["decimate", "surface_distance", "deviation", "self_intersections", "find_planes", "flat_faces", "faceted_solid",
+__all__ = ["decimate", "surface_distance", "deviation", "self_intersections", "crossing_vertices", "find_planes", "flat_faces", "faceted_solid",
            "solid_checks", "step_bytes", "read_step", "mesh_to_step", "KIND", "TARGET_TRIANGLES", "STEP_VOLUME_TOL",
            "RESULT_VOLUME_TOL", "DEVIATION_EDGES"]

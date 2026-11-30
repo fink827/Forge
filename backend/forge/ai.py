@@ -427,6 +427,23 @@ SCALE_ALL = {
 }
 
 
+# Circuit boards a box can be sized for: PCB outline length × width in mm, from the makers' own
+# specs (checked 2026-11-30): Arduino Uno R3 68.6 × 53.4 and Mega 2560 101.52 × 53.3
+# (store.arduino.cc / docs.arduino.cc tech specs), Nano 45 × 18 (docs.arduino.cc/hardware/nano);
+# Raspberry Pi 4 Model B and 5 "approximately 85 × 56" (raspberrypi.com documentation), Zero and
+# Zero 2 W 65 × 30 (raspberrypi.com), Pico 51 × 21 (Pico datasheet). Connectors that overhang the
+# board's edge are not part of these sizes. First match wins, so the specific names come first.
+BOARDS = [
+    (r"arduino\s+mega(?:\s*2560)?(?:\s*r(?:ev)?3)?|\bmega\s*2560", "Arduino Mega 2560", 101.52, 53.3),
+    (r"arduino\s+nano", "Arduino Nano", 45.0, 18.0),
+    (r"arduino(?:\s+uno)?(?:\s*r(?:ev)?3)?|\buno\b(?:\s*r(?:ev)?3)?", "Arduino Uno R3", 68.6, 53.4),
+    (r"(?:raspberry\s+)?pi\s+zero(?:\s*2)?(?:\s*w\b)?", "Raspberry Pi Zero", 65.0, 30.0),
+    (r"(?:raspberry\s+)?pi\s+pico(?:\s*2)?(?:\s*w\b)?", "Raspberry Pi Pico", 51.0, 21.0),
+    (r"raspberry\s+pi(?:\s*[345](?:\s*model\s*b\+?|\s*b\+?)?)?|\bpi\s*[45]\b", "Raspberry Pi (4 or 5, Model B size)", 85.0, 56.0),
+]
+BOARD_CLEARANCE = 2.0  # mm between the board and the walls, and between its ends and the lid-screw bosses
+
+
 BORE_NOUN = (r"(?:(?:(?:d[\s-]?shaped|double[\s-]?d|hex|round|motor)\s*)*(?:d[\s-]?shaft|shaft|bore|axle)"
              r"|(?:d[\s-]?shaped|double[\s-]?d|hex|round)\s+hole)")
 
@@ -1325,6 +1342,11 @@ class RuleInterpreter:
             if re.search(r"slot", t):
                 setp("slotted_holes", not re.search(r"(no|remove|without)\s+slot", t))
 
+        # a named circuit board ("a box for an Arduino Uno"): taken out of the text here, so its
+        # model number isn't read as a size; an enclosure is sized around it below
+        board = next(((name, bl, bw) for pat, name, bl, bw in BOARDS if (bm := re.search(pat, t))), None)
+        if board:
+            t = t.replace(bm.group(0), " ")
         if tid == "enclosure":
             if re.search(r"(no|remove|without)\s+lid", t):
                 setp("lid", False)
@@ -1736,6 +1758,34 @@ class RuleInterpreter:
                                            for a in (p.name.replace("_", " "), *p.aliases)):
                     updates[p.name] = int(base[p.name]) + sign * k
                     break
+
+        # --- an enclosure for a named board: length and width around it (2 mm clearance; the four
+        # lid-screw bosses sit beyond its ends), each unless the request gives it
+        if board and tid == "enclosure":
+            name, bl, bw = board
+            a_name = f"{'an' if name[0] in 'AEIOU' else 'a'} {name} board ({bl:g} × {bw:g} mm)"
+            c, w = BOARD_CLEARANCE, float(cur_val(updates, base, "wall"))
+            ends = 2 * (float(cur_val(updates, base, "boss_diameter")) - 0.3) if cur_val(updates, base, "bosses") else 0.0
+            need_l, need_w = round(bl + 2 * c + ends + 2 * w, 1), round(bw + 2 * c + 2 * w, 1)
+            room = (f"{c:g} mm clearance around it" + (", the lid-screw bosses beyond its ends" if ends else ""))
+            ports = ("Connectors that stick out past the board's edge (USB, power) need an opening: add a cable "
+                     "port or cut one after printing.")
+            if "length" in updates and "width" in updates:  # both sizes given: say whether the board fits
+                L, W = float(updates["length"]), float(updates["width"])
+                assumptions.append(
+                    (f"{a_name[0].upper()}{a_name[1:]} fits with {room}." if L >= need_l and W >= need_w else
+                     f"{a_name[0].upper()}{a_name[1:]} does not fit this {L:g} × {W:g} mm box with {room}: that takes "
+                     f"{need_l:g} × {need_w:g} mm outside. Kept your sizes.") + " " + ports)
+            else:
+                if "length" not in updates:
+                    setp("length", need_l)
+                if "width" not in updates:
+                    setp("width", need_w)
+                assumptions.append(f"Sized for {a_name}: {room}; height left at "
+                                   f"{float(cur_val(updates, base, 'height')):g} mm. " + ports)
+        elif board:
+            assumptions.append(f"Not used: the {board[0]}. Only an enclosure is sized to fit a board "
+                               "(“a box for an Arduino Uno”).")
 
         # --- material
         material = ""

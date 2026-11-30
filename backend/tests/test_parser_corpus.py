@@ -282,9 +282,10 @@ def test_ordinary_requests_report_nothing_ignored():
         notes = [a for a in R.interpret(prompt, None).action.assumptions if a.startswith("Not understood")]
         if notes:
             flagged[prompt] = notes[0]
+    # (until 2026-11-30 also "a project box for an Arduino Uno, …": the board is read now and its fit
+    # checked, see test_judge_followups.py)
     assert flagged == {
         "Create a shelf bracket with 2 holes on each leg, M5": "Not understood, so ignored: shelf.",
-        "Make a project box for an Arduino Uno, 80x60x30mm, with a USB opening": "Not understood, so ignored: arduino, uno.",
     }
     assert request_subject(" make me a lifelike alligator statue with plates ") == "lifelike alligator statue"
     assert request_subject(" i need a pulley for a 6 mm belt ") == "pulley"

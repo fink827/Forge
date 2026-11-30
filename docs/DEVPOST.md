@@ -52,7 +52,9 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   of everyday requests, each scored before any fix was made from it, it reads 48 of 59, 48 of
   61 and 53 of 62 completely right (81 %, 79 %, 85 %; the first two started at 41;
   `docs/evidence/parser/`), and when it can't place a number it says so ("Not used: 3 mm")
-  instead of dropping it.
+  instead of dropping it. "A box for an Arduino Uno" (or Nano, Mega 2560, Raspberry Pi 4/5, Zero,
+  Pico) is sized around the board's published outline with 2 mm clearance, and the reply says
+  what it leaves to the user (the height, openings for connectors that stick out).
 - **Not AI:** the CAD kernel, measurements, FEA and the sizing optimiser are deterministic
   engineering code. The AI decides *what* to build; physics-based code decides whether it works.
 - **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
@@ -261,7 +263,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 897 backend tests and 37 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 909 backend tests and 37 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

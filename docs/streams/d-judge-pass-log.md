@@ -88,6 +88,11 @@ P1 or P2 is open and listed in the return brief.
   both kinds. `tests/test_parser_feet_grooves.py`.
 - **#51:** FEA Suggest on a part with real threads says FEA isn't available, instead of proposing
   faces that Run then refused.
+- **#5:** "a box for an Arduino Uno" is sized around the board (68.6 × 53.4 mm, Arduino's spec):
+  89.0 × 61.4 mm outside, 2 mm clearance, the lid-screw bosses beyond its ends; also Nano, Mega
+  2560, Raspberry Pi 4/5, Zero, Pico (sizes from the makers' pages, listed in `forge.ai.BOARDS`).
+  The reply says the height is unchanged and connector openings are the user's. A test builds the
+  box and checks a board-sized slab on its floor touches nothing, and one 2.1 mm larger a side does.
 - **#68:** a named part changes the size the word is about: "make the hub longer" no longer grows
   the hub's diameter (it changes the hub extension, and says so when that is 0 mm and a percentage
   can't grow it), "make the gusset thicker" changes the gusset's thickness, not the plate's; "make

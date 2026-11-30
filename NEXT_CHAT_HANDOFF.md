@@ -185,6 +185,17 @@ were found and stopped. The launcher now routes `::tk::mac::Quit` and SIGTERM/SI
 clean stop, and the smoke test stops the app with SIGTERM and fails on leftovers (control: the old
 launcher fails it). Clean build of `80dd7ce`: 524 MB (clean builds of near-identical code measured
 518–524 MB, so the docs say about 520), smoke PASS (start 16 s, Draft generative 48 s). Docs: `d0d0aea`.
+Then **board-sized boxes** (judge-pass log #5): "a box for an Arduino Uno" (Nano, Mega 2560, Raspberry Pi
+4/5, Zero, Pico; sizes from the makers' pages, `forge.ai.BOARDS`) is sized around the board with 2 mm
+clearance and the lid-screw bosses beyond its ends; given sizes win, and then the reply says whether the
+board fits. A test builds the box and checks a board-sized slab on its floor touches nothing. Backend
+909 tests (full run 907/908 before the last fix; the 592 parser tests after it); parser eval sets
+unchanged; browser 36/37 + the streamed convergence test alone. **A parallel Fable session**
+(`forge-next-level`, worktree `~/forge-wt-next`, branch `matthew/next-level`, ports 8100/3100) is building
+one big feature (suggested: design review with one-click verified fixes); patches + RETURN_BRIEF.md due in
+`~/forge-wt-next-patches/` by Wed Dec 2 18:00 ET: integrate with `git am -3`, both suites, app rebuild,
+push before the freeze. Restart only your own server by port (`pkill -f "forge.api:app --host 127.0.0.1
+--port 8000"`), never the bare `pkill -f "uvicorn forge.api"`, while it runs.
 
 The state on 2026-11-12, for history:
 

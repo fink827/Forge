@@ -479,3 +479,37 @@ def test_a_bystanders_cleanup_leaves_the_new_pool_alone():
         assert pool.run_sync("build", default_spec("bracket"))["spec"]["template"] == "bracket"
     finally:
         pool.shutdown()
+
+
+# ---- the bolt's own suggestion chip ran into the 45 s build limit (log #63) -----------------
+
+def _chips(template: str) -> list[str]:
+    """The suggestion chips the Assistant tab shows for a part type (frontend/src/components/Assistant.tsx)."""
+    import os
+    import re
+
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "src", "components", "Assistant.tsx")
+    src = open(path, encoding="utf-8").read()
+    block = src[src.index("const SUGGEST"):src.index("};", src.index("const SUGGEST"))]
+    row = re.search(rf"\b{template}: \[(.*?)\]", block, re.S)
+    return re.findall(r'"((?:[^"\\]|\\.)*)"', row.group(1))
+
+
+def test_the_bolt_chips_stay_clear_of_the_length_whose_thread_meshes_to_700k_triangles():
+    """An M8 bolt threaded over 50 mm is a bad case for the kernel's mesher: 711,000 triangles
+    and 45 to 48 s in a fresh worker, against 335,000 at 45 mm and 461,000 at 55 mm, so the
+    chip "Make it 50 mm long" ended in "CAD operation exceeded 45 s" whenever the machine was
+    busy. "Make it M10" took 22 s on the same Mac (388,000 triangles), too close to the limit
+    for a small server. The chips now ask for 40 mm and M6; every chip of the bolt must give a
+    part whose mesh is far below that (measured: at most 210,000 triangles, 12 s)."""
+    from forge import engine
+    from forge.spec import default_spec
+
+    rules, cur = RuleInterpreter(), default_spec("threaded_fastener")
+    chips = _chips("threaded_fastener")
+    assert len(chips) == 4 and "Make it 50 mm long" not in chips and "Make it M10" not in chips
+    for msg in chips:
+        r = rules.interpret(msg, cur, [])
+        assert r.action.action == "modify" and r.errors == [], (msg, r.action.explanation)
+        mesh = engine.build_design(r.spec)["components"][0]["mesh"]
+        assert mesh["triangle_count"] < 300_000, (msg, mesh["triangle_count"])

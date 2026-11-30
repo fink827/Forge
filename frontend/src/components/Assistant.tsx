@@ -17,7 +17,7 @@ const SUGGEST: Record<string, string[]> = {
   timing_pulley: ["Use 30 teeth", "Use an HTD 3M belt", "Remove the flanges", "Change the bore to 6.35 mm"],
   belt_drive: ["Make it a 3:1 ratio", "Use a 9 mm belt", "Put it on a base plate", "Use HTD 3M pulleys"],
   bearing_housing: ["Make it a pillow block", "Use a 6001 bearing", "Thicker walls", "Will it hold 300 N?"],
-  threaded_fastener: ["Make it M10", "Make it a nut", "Make it 50 mm long", "Use nominal size, no clearance"],
+  threaded_fastener: ["Make it M6", "Make it a nut", "Make it 40 mm long", "Use nominal size, no clearance"],
   custom: ["Add a 2 mm chamfer", "Make it 30 mm tall", "Add an M5 tapped hole", "Will it hold 10 kg?"],
 };
 

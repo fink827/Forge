@@ -178,6 +178,13 @@ hub's diameter, "make the gusset thicker" the plate; judge-pass log #68); parser
 unchanged (27/27, 54/54, 46/46, 57/59, 60/61, 62/62); backend 897 passed; browser 36 of 37 in the
 full run (iCloud load 24–28), the generative test that timed out passed alone. CI: green on
 `08e04dc` and `be172e1` (Matthew read Actions); the red runs before `08e04dc` were the lint error.
+Then `80dd7ce`: **quitting the desktop app left its worker processes running** (Cmd-Q, Dock Quit,
+logout or SIGTERM; only the Quit button stopped them): measured with a quit Apple Event on the built
+app, old launcher 3 processes left, new launcher none. Ten such leftovers from today's smoke tests
+were found and stopped. The launcher now routes `::tk::mac::Quit` and SIGTERM/SIGHUP through the
+clean stop, and the smoke test stops the app with SIGTERM and fails on leftovers (control: the old
+launcher fails it). Clean build of `80dd7ce`: 524 MB (clean builds of near-identical code measured
+518–524 MB, so the docs say about 520), smoke PASS (start 16 s, Draft generative 48 s). Docs: `d0d0aea`.
 
 The state on 2026-11-12, for history:
 

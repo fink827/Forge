@@ -136,6 +136,12 @@ P1 or P2 is open and listed in the return brief.
   still goes to the interpreter); no app prompt or eval-set request is taken for one, and none
   overlaps the design review's fix phrases. `tests/test_chat_commands.py`. "make it red" and "add a
   keyway" keep the "couldn't identify a supported change" reply: FORGE has no colour and no keyway.
+- **#67:** a request a part type can't carry out is answered with what the part type says about it,
+  then "No change made.": "use a NEMA 23 motor" (only NEMA 17 is supported), "remove the coupler"
+  (the motor mount always has its coupler and output shaft), "add a gusset" on sheet metal (no
+  gussets). "bend it 45 degrees" sets the bend angle. In passing: "undo the fillet" added a 1 mm
+  fillet and "undo the chamfer" swapped the fillet for a chamfer; "undo the X" now removes X. The
+  parser eval sets score as before. `tests/test_unsupported_requests.py`.
 - **#36:** a dimension tag near the viewport's edge is moved in until its text fits. At 390 px the
   Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
   (the phone browser test checks it, and fails with the old code).

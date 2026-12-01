@@ -151,12 +151,26 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   vertices of any edge and triangle that cross go back to where marching cubes put them, with
   their neighbours (`checks.self_intersections`, `self_intersections_before`,
   `unsmoothed_vertices`, `unsnapped_hole_vertices`; a result that still crosses is refused).
+  Thin walls (judge-pass log #42, 2026-12-01): before meshing, the field is measured along the
+  three grid axes (`_run_thickness`); where a sheet is under 0.8 mm and the optimiser's voxel is
+  solid, the sample is set to solid (`_repair_sheets`), so a single voxel layer keeps its
+  voxels' thickness instead of whatever the iso level leaves of it. The delivered mesh's walls
+  are then measured on every triangle (`thin_sheets`: two sides within 30° of parallel; a sharp
+  edge is no wall; the original part's own thin walls are counted apart) and reported in
+  `checks.thin_walls`, the panel's checks line and a note. A mesh that still crosses itself with
+  every vertex put back is rebuilt once with no field sample within 0.02 of the iso level
+  (`level_guard`). Evidence: `scripts/thin_wall_evidence.py` →
+  `docs/evidence/generative/thin-walls.md`; log: `docs/streams/f-generative-thin-walls.md`.
   Mesh checks, STL and 3MF writers.
 - `to_step.py`: mesh → faceted STEP solid (plane-preserving quadric simplification to ~6,000
   triangles, a shared-topology OpenCascade solid with whole flat faces, and checks before
-  delivery: one valid closed solid, volume, two-way distance to the mesh, no self-intersection).
-- `verify.py`: gmsh tet mesh of the result (a ladder of crease angles, then a coarser surface,
-  then a labelled voxel fallback), supports and loads mapped by geometry, then
+  delivery: one valid closed solid, volume, two-way distance to the mesh, no self-intersection;
+  on a failed check three sizes are tried, 6k, 12k, 24k, plus one retry at the same size when
+  only a few small places are off).
+- `verify.py`: gmsh tet mesh of the result (a ladder of crease angles, each with coarser sizes
+  until the vertex budget is met and, after a size fails, sizes between it and the one that
+  worked; then a coarser surface, then a labelled voxel fallback), supports and loads mapped by
+  geometry, then
   `fea._analyse_mesh`, the solver core that `fea.run_fea` also calls.
 - `pipeline.py`: `run(spec, setup, options, on_event, cancel)` chains the four and emits the
   stream's events; `stress_check` reads the verification (report only). `benchmarks.py`:

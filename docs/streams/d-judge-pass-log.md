@@ -142,6 +142,10 @@ P1 or P2 is open and listed in the return brief.
   gussets). "bend it 45 degrees" sets the bend angle. In passing: "undo the fillet" added a 1 mm
   fillet and "undo the chamfer" swapped the fillet for a chamfer; "undo the X" now removes X. The
   parser eval sets score as before. `tests/test_unsupported_requests.py`.
+- **#52:** the generative 3MF is written with the STL's own 32-bit coordinates, to 9 significant digits, so it
+  reads back as exactly the STL's mesh (with 5 decimals, 45,232 of 60,000 random coordinates came back
+  as a different 32-bit value; the rounding alone had made 6 self-crossings on a generated enclosure).
+  `tests/test_topopt_reconstruct.py` checks the coordinates bit for bit.
 - **#36:** a dimension tag near the viewport's edge is moved in until its text fits. At 390 px the
   Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
   (the phone browser test checks it, and fails with the old code).

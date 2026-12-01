@@ -56,6 +56,9 @@ def test_stl_and_3mf_exports_read_back_identical(optimised):
     V, T = read_threemf(threemf_bytes(m["P"], m["I"]))
     assert (T == m["I"]).all() and np.abs(V - m["P"]).max() < 1e-4
     assert mesh_signed_volume(V, T) == pytest.approx(vol, rel=1e-5)
+    # the 3MF is the STL's mesh exactly: the same 32-bit coordinates (judge-pass log #52: written with
+    # 5 decimals, the rounding alone made 6 self-crossings on a generated enclosure where the STL had none)
+    assert np.array_equal(V.astype(np.float32), m["P"].astype(np.float32))
 
 
 def _bar(extra=None):

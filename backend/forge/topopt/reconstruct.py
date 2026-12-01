@@ -617,7 +617,10 @@ def stl_bytes(P: np.ndarray, I: np.ndarray, name: str = "FORGE generative mesh (
 def threemf_bytes(P: np.ndarray, I: np.ndarray, title: str = "FORGE generative mesh (not B-rep)") -> bytes:
     from xml.sax.saxutils import escape
 
-    verts = "".join(f'<vertex x="{x:.5f}" y="{y:.5f}" z="{z:.5f}"/>' for x, y, z in P.tolist())
+    # the STL's own 32-bit coordinates, written with enough digits to come back bit for bit (9 significant
+    # digits): with 5 decimals the rounding alone made 6 self-crossings on a generated enclosure where a
+    # wall is pinched to zero thickness, while the STL had none (judge-pass log #52)
+    verts = "".join(f'<vertex x="{x:.9g}" y="{y:.9g}" z="{z:.9g}"/>' for x, y, z in P.astype(np.float32).astype(np.float64).tolist())
     tris = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in I.tolist())
     model = ('<?xml version="1.0" encoding="UTF-8"?>'
              '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'

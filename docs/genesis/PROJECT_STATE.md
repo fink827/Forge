@@ -27,9 +27,9 @@ or makes the repository public.
 
 | Suite | Result | When |
 |---|---|---|
-| Backend `pytest -q` | **844 passed** (25 min 47 s) | 2026-11-30, brief 05's patches on `83054ba` |
-| Browser `playwright test` | **37 passed** in one run (17.6 min) | 2026-11-30, brief 05's patches on `83054ba` |
-| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-11-30, rebuilt clean on `80dd7ce` (524 MB; start 16 s, Draft generative 48 s on a busy Mac, all 5 processes it started ended with it); the 140 thread, standoff and follow-up tests pass on its trimmed Python 3.12 (the full suite, 844, passed there on `a442b90`) |
+| Backend `pytest -q` | **1072 passed** (24 min 17 s) | 2026-11-30 (night), the design-review integration on `1c48075` |
+| Browser `playwright test` | **43 passed** in one run (22.2 min) | 2026-11-30 (night), the design-review integration on `1c48075` |
+| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-11-30 (night), rebuilt clean on `84b230e` (518 MB; start 16 s, Draft generative 39 s, all 5 processes it started ended with it); the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |
 
@@ -52,6 +52,10 @@ or makes the repository public.
   independent FEA; the design stays inside the original part by an exact signed distance
   (`reconstruct.PartSurface`, 2026-11-28); results saved beside the database (last 64) so links
   survive a restart; STL/3MF, and STEP as a verified faceted solid (`docs/evidence/generative/step.md`).
+- **Design review:** each check warning or failure comes with its fix; a fix is kept only if the
+  rebuilt part passes it and no other check is worse; fixes that change a fit are the user's call
+  (`backend/forge/review.py`, `docs/evidence/review/`: in a 225-design sweep no kept fix failed its
+  check and no design got worse). Chat questions are answered from measurements; "undo that" works.
 - **Exports:** STEP/STL/3MF/PDF/BOM/JSON/DXF, each read back and checked before delivery.
 - **Sharing and hosting guards:** read-only share links; anonymous per-browser workspaces, rate
   limits, a user's own key never stored or logged (`tests/test_public.py`).

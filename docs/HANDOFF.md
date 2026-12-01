@@ -78,7 +78,7 @@ gaps you find.
   - `components/`: `Viewport` (Z-up, picking, measure, section, x-ray, ghost compare), HUD,
     `Toolbar` (export with verification), `Sidebar`, `Assistant`, `Parameters`, `Panels`,
     `ComparePanel`, `ApiKeySettings`.
-- `frontend/e2e/`: 37 Playwright tests in `core`, `parts`, `fea`, `generative` and `judge` spec files (`npm run test:e2e`).
+- `frontend/e2e/`: 38 Playwright tests in `core`, `parts`, `fea`, `generative` and `judge` spec files (`npm run test:e2e`).
 - `.github/workflows/ci.yml`: CI on every PR (see `docs/TEAM.md`).
 - `frontend/shots/` + `shots.config.ts`: `npm run screenshots` regenerates
   `docs/screenshots/*.png` (31 Devpost images, 3200×1920, real headless WebGL).

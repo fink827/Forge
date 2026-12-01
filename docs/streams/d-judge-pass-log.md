@@ -109,6 +109,31 @@ P1 or P2 is open and listed in the return brief.
   prints "−15 to 19 µm" (was "-15 to 19.0 µm"); motor mount, sheet metal, snap-fit, hinge and
   standoff got suggestion chips (each one parses and builds with no failed check).
 
+**Fixed afterwards (2026-11-30 night, branch `matthew/judge-leftovers`):**
+
+- **#11:** a project whose only request was refused has no design, so the Projects list leaves it
+  out unless it is the one open (its conversation is kept). Browser test in `e2e/judge.spec.ts`.
+- **#58:** a generative result survives a page reload: the server keeps the result's report with
+  its mesh (memory, and the copy on disk that already served downloads after a restart) and
+  `GET /api/generative/{id}` returns it exactly as streamed, for its own workspace only; the browser
+  remembers each project's last result with its supports, load and targets and shows it again when
+  the same design is opened. The browser test reloads after a run: the same mass saved, nothing
+  marked out of date, the same STL bytes.
+- **#43:** the mass-target slider goes to 95 %, the API's limit. When even that is too low (the
+  hinge in the Box domain: the kept shells need above 104 % of the part at draft, 103 % at fast
+  and normal) the refusal says no target can work and to pick fewer or smaller supports and load
+  faces, instead of "raise the target above 104 %". Checked: with the hinge's holes fixed and its
+  end face loaded, both domains accept a 60 % target.
+- **#44:** a loaded face that comes out *larger* on the generated shape is no longer blamed on
+  material left unconnected. Measured: the default bracket re-meshed whole (nothing removed)
+  finds 116 and 121 mm² on its 104 mm² leg end at 4,000 and 8,000 voxels and passes the check from
+  16,000 up; the snap-fit in the Box domain is refused at Draft (6.2 vs 4.8 mm²) and delivers at
+  Fast. The refusal now says the face came out larger and to use a finer resolution or a larger
+  load face.
+- **#36:** a dimension tag near the viewport's edge is moved in until its text fits. At 390 px the
+  Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
+  (the phone browser test checks it, and fails with the old code).
+
 ## Log
 
 | # | Area | Tried | What happened | Grade |

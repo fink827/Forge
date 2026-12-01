@@ -21,7 +21,8 @@ file picker is covered by the browser tests).
    screen, no old projects). Zoom 100 %, bookmarks bar hidden, window about 1600 × 900.
 3. Turn on Do Not Disturb (notifications in a recording look sloppy).
 4. **Do one full practice run first.** The first build of each part type is slower; the second
-   run is the one to film. Then reload the page (or open a fresh incognito window).
+   run is the one to film. Then open a fresh incognito window (a plain reload reopens the practice
+   project, with its generative result).
 5. Record with **⌘⇧5 → Record Selected Portion** around the browser window. Either talk while
    you record (Options → Microphone), or record silently and add your voice afterwards; Claude
    can put an audio file under the video.

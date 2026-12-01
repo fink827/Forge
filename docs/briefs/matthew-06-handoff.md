@@ -227,6 +227,8 @@ Commits are on `main`; detail in `NEXT_CHAT_HANDOFF.md`.
     at 390 px;
   - generative wording on hinge/snap-fit Box runs; a reload loses a finished result from the
     panel.
+  - (Every item above was fixed later on 2026-11-30: `docs/streams/d-judge-pass-log.md`, "Fixed
+    afterwards".)
 - **Not done, and stated as not done:** the Claude path with a real key, a physical print test,
   user testing, the website (until the VM exists), Windows/Linux desktop builds, a signed Mac
   build.

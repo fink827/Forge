@@ -332,21 +332,35 @@ def _enclosure_problem():
                                            "domain": "part", "keep_outs": [], "verify_quality": None})
 
 
-def test_smoothing_never_leaves_the_generated_surface_crossing_itself():
-    """The default enclosure, Suggest, Draft, 60 % mass: its 2 mm walls are 1.3 voxels thick, and
-    the smoothing step pushed free vertices through the pinned ones next to them. The delivered
-    STL/3MF cut through itself in 46 places while the result said "watertight · 1 shell", and the
-    STEP export of it was refused. Marching cubes' own surface had none. The density here is the optimiser's output for exactly that run
-    (tests/data/enclosure_draft_density.npz), so the test needs no 90 s optimisation."""
+@pytest.fixture(scope="module")
+def enclosure_draft():
+    """The default enclosure, Suggest, Draft, 60 % mass, meshed twice from the optimiser's output for exactly
+    that run (tests/data/enclosure_draft_density.npz, so no 90 s optimisation): as it was before the thin
+    sheets were repaired (judge-pass log #42; `min_sheet_mm=None`), and as it is delivered now."""
     import os
     import numpy as np
-    from forge.topopt import to_step as ts
     from forge.topopt.reconstruct import reconstruct
 
     pp = _enclosure_problem()
     rho = np.load(os.path.join(os.path.dirname(__file__), "data", "enclosure_draft_density.npz"))["density"]
     assert rho.shape == tuple(pp.problem.shape) == (60, 40, 24)
-    m = reconstruct(pp.problem, rho, pp.holes, pp.boundary())
+    return pp, reconstruct(pp.problem, rho, pp.holes, pp.boundary(), min_sheet_mm=None), \
+        reconstruct(pp.problem, rho, pp.holes, pp.boundary())
+
+
+def test_smoothing_never_leaves_the_generated_surface_crossing_itself(enclosure_draft):
+    """The default enclosure, Suggest, Draft, 60 % mass: its 2 mm walls are 1.3 voxels thick, and
+    the smoothing step pushed free vertices through the pinned ones next to them. The delivered
+    STL/3MF cut through itself in 46 places while the result said "watertight · 1 shell", and the
+    STEP export of it was refused. Marching cubes' own surface had none.
+
+    Since judge-pass log #42 the paper-thin sheets this happened in are repaired before meshing, and
+    the smoothing no longer crosses on this density at all (second half). The undoing is still needed
+    wherever it does, so it is tested on the surface as it was: with that repair switched off."""
+    import numpy as np
+    from forge.topopt import to_step as ts
+
+    _, m, d = enclosure_draft
     c = m["checks"]
     assert c["self_intersections_before"] > 0  # the smoothing does cross here (46 on the Mac that found it)
     P32 = m["P"].astype(np.float32).astype(np.float64)  # what the viewer, the stored result and the STL carry
@@ -356,6 +370,48 @@ def test_smoothing_never_leaves_the_generated_surface_crossing_itself():
     # undone locally: a few dozen vertices of 45,098 went back to where marching cubes put them
     assert 0 < c["unsmoothed_vertices"] < 0.01 * len(m["P"])
     assert c["outside_part_mm"] < 1e-9 and abs(c["volume_error_pct"]) < 0.5  # still inside the part, same volume
+
+    # as delivered now: the same checks on the same density, and no crossing for the smoothing to make
+    c = d["checks"]
+    assert ts.self_intersections(d["P"].astype(np.float32).astype(np.float64), d["I"]) == 0
+    assert c["self_intersections"] == 0 and c["ok"] and c["watertight"] and c["shells"] == 1
+    assert c["self_intersections_before"] == 0 and c["unsmoothed_vertices"] == 0
+    assert c["outside_part_mm"] < 1e-9 and abs(c["volume_error_pct"]) < 0.5
+
+
+def test_a_single_voxel_layer_of_a_wall_is_not_delivered_as_a_paper_thin_sheet(enclosure_draft):
+    """Judge-pass log #42, on the same density (2 mm walls, 1.51 mm voxels): where the optimiser kept one
+    voxel layer of a wall, the mesh had sheets a few hundredths of a millimetre thick, in panels up to
+    12 × 20 mm, and the result said "Thinnest measured wall: 0.03 mm". Every triangle's wall is measured
+    here, before and after. The limits are loose on purpose: the exact figures (561 mm² and 0.002 mm
+    before, 5.9 mm² and 0.59 mm after, on the Mac that measured them) depend on where marching cubes puts
+    each vertex."""
+    import numpy as np
+    from forge.topopt.reconstruct import MIN_SHEET_MM, thin_sheets
+
+    pp, old, new = enclosure_draft
+    part = pp.tess[:2]
+
+    def walls(mesh, limit):
+        return thin_sheets(mesh["P"].astype(np.float32).astype(np.float64), mesh["I"], limit, part=part)
+
+    before = walls(old, MIN_SHEET_MM)
+    assert old["checks"]["thin_walls"] is None                    # switched off: not measured, not repaired
+    assert before["area_mm2"] > 300 and before["min_mm"] < 0.05   # the flakes
+    assert walls(old, 0.4)["area_mm2"] > 200                      # most of them under one nozzle line
+
+    c = new["checks"]
+    after = c["thin_walls"]
+    assert after == walls(new, MIN_SHEET_MM)                      # the result carries the same measurement
+    assert c["sheet_samples"] > 1000                              # the layers that were given their thickness
+    assert after["area_mm2"] < 0.1 * before["area_mm2"] and after["min_mm"] > 0.3
+    assert walls(new, 0.4)["triangles"] == 0                      # nothing under one nozzle line is left
+    assert after["own_area_mm2"] == 0.0                           # the part's own walls are 2 mm
+    # and everything a delivered mesh must be
+    assert c["ok"] and c["watertight"] and c["shells"] == 1 and c["self_intersections"] == 0
+    assert c["outside_part_mm"] < 1e-9 and abs(c["volume_error_pct"]) < 0.5 and c["level_guard"] == 0.0
+    # the same design: its volume is the voxels' either way
+    assert c["volume_mm3"] == pytest.approx(old["checks"]["volume_mm3"], rel=0.01)
 
 
 def test_putting_bore_walls_on_their_cylinders_never_leaves_the_surface_crossing_itself():

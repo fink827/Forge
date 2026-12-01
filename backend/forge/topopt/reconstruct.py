@@ -35,6 +35,8 @@ from .solver import HEX, Problem
 PAD = 2  # void voxels added on every side so the surface closes
 UNCROSS_ROUNDS = 4  # tries at undoing the smoothing where it made the surface cross itself (see `reconstruct`)
 VOLUME_TOL = 0.03
+MIN_SHEET_MM = 0.8  # two 0.4 mm nozzle lines: a sheet of the design thinner than this is repaired (`_repair_sheets`) and reported (`thin_sheets`)
+LEVEL_GUARD = 0.02  # second attempt only: no sample of the field closer to the iso level than this (see `reconstruct`)
 
 
 def _b64(a: np.ndarray) -> str:
@@ -300,8 +302,202 @@ class PartSurface:
         return out, foot
 
 
+def _run_thickness(fld: np.ndarray, level: float, c: float, ax: int) -> dict:
+    """Along grid axis `ax`, for every sample above the level: the run of such samples it belongs
+    to, as marching cubes will mesh it. `t`: its length, (n − 1) cells plus the two interpolated
+    ends `e_lo` and `e_hi` (inf where there is no run, or it reaches the border of the grid);
+    `lo`, `hi`: the indices of the samples just before and just after the run; `first`, `last`:
+    the values of its end samples. All in `fld`'s own layout."""
+    a = np.moveaxis(fld, ax, -1)
+    above = a > level
+    size = a.shape[-1]
+    idx = np.arange(size)
+    lo = np.maximum.accumulate(np.where(above, -1, idx), axis=-1)
+    hi = np.minimum.accumulate(np.where(above, size, idx)[..., ::-1], axis=-1)[..., ::-1]
+    ok = above & (lo >= 0) & (hi < size)
+    lo, hi = np.clip(lo, 0, size - 1), np.clip(hi, 0, size - 1)
+    first = np.take_along_axis(a, np.clip(lo + 1, 0, size - 1), -1)
+    last = np.take_along_axis(a, np.clip(hi - 1, 0, size - 1), -1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        e_lo = c * (first - level) / (first - np.take_along_axis(a, lo, -1))
+        e_hi = c * (last - level) / (last - np.take_along_axis(a, hi, -1))
+        t = np.where(ok, c * (hi - lo - 2) + e_lo + e_hi, np.inf)
+    return {k: np.moveaxis(v, -1, ax) for k, v in
+            (("t", t), ("lo", lo), ("hi", hi), ("e_lo", e_lo), ("e_hi", e_hi), ("first", first), ("last", last))}
+
+
+def _repair_sheets(field: np.ndarray, cap: np.ndarray | None, level: float, c: float, solid: np.ndarray,
+                   t_min: float, rounds: int = 4) -> tuple[np.ndarray, int]:
+    """Give sheets of the implicit solid {min(field, cap) > level} that are thinner than `t_min`
+    the thickness of the voxels they came from. Returns (the field to mesh, samples changed).
+
+    Marching cubes puts the surface between a sample above the level and one below it, at the
+    point where the linear interpolation crosses the level. A layer of the design that holds only
+    one or two samples across (a single voxel layer of a thin wall) and whose blurred value is
+    only just above the level therefore becomes a sheet a few hundredths of a millimetre thick,
+    although the voxels it came from are a whole layer of solid material (judge-pass log #42: a
+    12 × 20 mm sheet 0.1 mm thick in an enclosure's 2 mm wall, where one 1.5 mm voxel layer was
+    left and the level that preserves the volume, 0.686, was just under the layer's blurred peak,
+    0.70).
+
+    The thickness is measured on the field, before meshing: along each grid axis the run of
+    samples above the level through a sample is t_x, t_y, t_z long (`_run_thickness`), and a flat
+    sheet of thickness T with unit normal n has t_a = T / |n_a|, so T = (Σ t_a⁻²)^(−½) whatever
+    its direction. A sample with T < `t_min` where the design is solid (`solid`: the optimiser's
+    voxel, or the continuation of the design up to an exact surface) is set to 1 in the
+    *design's* field: the design is decidedly there, so the level no longer decides how much of
+    the voxel is left. If the sheet is still too thin, the samples just beyond the ends of its
+    short runs are set to 1 as well, where the design is solid there too (the blur had put them
+    under the level). Nothing else is touched:
+
+    - the exact surfaces limit the field afterwards (`cap`), so the part's own faces and bores
+      stay exactly where they are and nothing can grow past them; a wall of the original part
+      that is itself thinner than `t_min` stays as it is;
+    - a sample is only ever raised, to 1, and only where the design is solid: the sheet gets at
+      most the thickness of its own voxels, and no value is left close to the level (which is
+      what makes paper-thin sheets in the first place);
+    - a thin sheet where the design is *not* solid (the grey fringe) is left alone. It is
+      measured on the finished mesh like every other wall (`thin_sheets`) and reported.
+
+    A field without such a sample is returned unchanged (the same array)."""
+    out = field
+    for _ in range(rounds):
+        fld = out if cap is None else np.minimum(out, cap)
+        runs = [_run_thickness(fld, level, c, ax) for ax in range(3)]
+        with np.errstate(divide="ignore"):
+            inv2 = sum(1.0 / (r["t"] * r["t"]) for r in runs)
+        idx = np.nonzero((inv2 > 1.0 / (t_min * t_min)) & solid)
+        if not len(idx[0]):
+            break
+        new = out.copy()
+        done = out[idx] >= 1.0  # already decidedly there, and still too thin
+        new[idx] = 1.0
+        if done.any():
+            sub = tuple(i[done] for i in idx)
+            for ax, r in enumerate(runs):
+                short = r["t"][sub] < 2.0 * t_min  # the runs that make this sample thin
+                for end in ("lo", "hi"):
+                    cell = tuple(r[end][sub][short] if d == ax else i[short] for d, i in enumerate(sub))
+                    cell = tuple(i[solid[cell]] for i in cell)
+                    new[cell] = 1.0
+        if np.array_equal(new, out):
+            break
+        out = new
+    return out, (0 if out is field else int((out != field).sum()))
+
+
+def _through(tess: tuple, O: np.ndarray, D: np.ndarray, chunk: int = 2_000_000) -> np.ndarray:
+    """How thick a closed triangle mesh `tess` = (P, I) is along the line through each point O in direction
+    D (unit): from the first place the line leaves it behind O to the first place it leaves it ahead.
+    inf where the line doesn't pass through it on both sides. For a handful of lines: every pair is tried."""
+    Pp, Ip = np.asarray(tess[0], np.float64), np.asarray(tess[1], np.int64)
+    A = Pp[Ip[:, 0]]
+    e1, e2 = Pp[Ip[:, 1]] - A, Pp[Ip[:, 2]] - A
+    out = np.full(len(O), np.inf)
+    step = max(1, chunk // max(len(Ip), 1))
+    for s in range(0, len(O), step):
+        o, d = O[s:s + step][:, None, :], D[s:s + step][:, None, :]
+        h = np.cross(d, e2[None])
+        det = (h * e1[None]).sum(-1)
+        ok = np.abs(det) > 1e-14
+        f = 1.0 / np.where(ok, det, 1.0)
+        sv = o - A[None]
+        u = f * (sv * h).sum(-1)
+        q = np.cross(sv, e1[None])
+        v = f * (np.broadcast_to(d, q.shape) * q).sum(-1)
+        t = f * (q * e2[None]).sum(-1)
+        hit = ok & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9)
+        ahead = np.where(hit & (t > 1e-6), t, np.inf).min(axis=1)
+        behind = np.where(hit & (t <= 1e-6), -t, np.inf).min(axis=1)
+        out[s:s + step] = ahead + np.maximum(behind, 0.0)
+    return out
+
+
+def thin_sheets(P: np.ndarray, I: np.ndarray, limit: float, part: tuple | None = None,
+                angle_deg: float = 30.0, chunk: int = 20_000, mask: bool = False) -> dict:
+    """Walls of a closed, outward-oriented triangle mesh that are thinner than `limit`, measured
+    on **every** triangle (the sampled `engine.wall_thickness` casts a few hundred rays).
+
+    From each triangle's centroid a ray goes in along the inward normal; the first triangle it
+    leaves the solid through, if that is within `limit`, is the other side of the wall there. It
+    counts as a *wall* (a sheet) when the two sides are within `angle_deg` of parallel. Where
+    they are not, the place is an edge: any solid with an edge sharper than 90° measures as thin
+    as you like next to that edge, and a sharp edge is not a thin wall. `part` is the original
+    part's own closed surface (P, I): where the part itself, measured along the same line, is
+    thinner than `limit`, the design could not be thicker; those walls are counted apart.
+
+    Returns {limit_mm, surface_mm2, area_mm2, min_mm, triangles, own_area_mm2, own_min_mm,
+    edge_area_mm2}: the mesh's whole area, area and thinnest reading of the thin walls, of the
+    part's own thin walls, and the area next to sharp edges that reads under the limit. With `mask`, also `mask`: the thin-wall triangles
+    (both sides of each wall)."""
+    from scipy.spatial import cKDTree
+
+    P = np.asarray(P, np.float64)
+    A, B, C = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]
+    e1, e2 = B - A, C - A
+    cr = np.cross(e1, e2)
+    a2 = np.linalg.norm(cr, axis=1)
+    live = a2 > 1e-12
+    N = cr / np.where(live, a2, 1.0)[:, None]
+    cen = (A + B + C) / 3.0
+    reach = float(np.sqrt(np.maximum(np.maximum(((A - cen) ** 2).sum(1), ((B - cen) ** 2).sum(1)),
+                                     ((C - cen) ** 2).sum(1)).max())) if len(I) else 0.0
+    eps = 1e-4
+    O = cen - N * eps
+    D = -N
+    tree = cKDTree(cen)
+    dist = np.full(len(I), np.inf)
+    hit = np.full(len(I), -1, np.int64)
+    todo = np.flatnonzero(live)
+    for s in range(0, len(todo), chunk):
+        rows = todo[s:s + chunk]
+        near = cKDTree(O[rows] + D[rows] * (0.5 * limit)).sparse_distance_matrix(tree, 0.5 * limit + reach,
+                                                                                output_type="ndarray")
+        i, j = rows[near["i"]], near["j"]
+        keep = live[j] & ((N[i] * N[j]).sum(1) < 0)  # a ray can only leave the solid through a face that faces away
+        i, j = i[keep], j[keep]
+        # Möller–Trumbore, one row per (ray, triangle) pair
+        d, o = D[i], O[i]
+        h = np.cross(d, e2[j])
+        det = (e1[j] * h).sum(1)
+        okd = np.abs(det) > 1e-14
+        f = 1.0 / np.where(okd, det, 1.0)
+        sv = o - A[j]
+        u = f * (sv * h).sum(1)
+        q = np.cross(sv, e1[j])
+        v = f * (d * q).sum(1)
+        t = f * (e2[j] * q).sum(1)
+        good = okd & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9) & (t > 1e-3) & (t + eps < limit)
+        i, j, t = i[good], j[good], t[good]
+        order = np.lexsort((t, i))
+        i, j, t = i[order], j[order], t[order]
+        firsts = np.ones(len(i), bool)
+        firsts[1:] = i[1:] != i[:-1]
+        dist[i[firsts]] = t[firsts] + eps  # from the surface itself, not from the ray's start just inside it
+        hit[i[firsts]] = j[firsts]
+    area = 0.5 * a2
+    got = hit >= 0
+    partner = np.maximum(hit, 0)
+    wall = got & ((N * N[partner]).sum(1) < -np.cos(np.radians(angle_deg)))
+    mine = np.zeros(len(I), bool)
+    if part is not None and wall.any():
+        w = np.flatnonzero(wall)
+        mine[w] = _through(part, cen[w] - N[w] * (0.5 * dist[w, None]), D[w]) < limit  # through the middle of the wall
+    thin, own = wall & ~mine, wall & mine
+    out = {"limit_mm": float(limit), "surface_mm2": float(area.sum()), "area_mm2": float(area[thin].sum()),
+           "min_mm": float(dist[thin].min()) if thin.any() else None, "triangles": int(thin.sum()),
+           "own_area_mm2": float(area[own].sum()), "own_min_mm": float(dist[own].min()) if own.any() else None,
+           "edge_area_mm2": float(area[got & ~wall].sum())}
+    if mask:
+        both = thin.copy()
+        both[hit[thin]] = True
+        out["mask"] = both
+    return out
+
+
 def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = None, boundary: dict | None = None,
-                upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400, coarsen: int = 1) -> dict:
+                upsample: int | None = None, smooth_iters: int = 8, wall_samples: int = 400, coarsen: int = 1,
+                min_sheet_mm: float | None = MIN_SHEET_MM, level_guard: float = 0.0) -> dict:
     """Mesh the density field `rho` (nx, ny, nz). Returns {P, I, checks, report, …} with P in mm
     in the part's coordinates.
 
@@ -321,7 +517,24 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
 
     `coarsen` = k > 1 meshes the same design on cells k voxels wide (the cleaned density is
     block-averaged first): a much lighter mesh of the same shape, with the same exact surfaces,
-    for the verification's tetrahedral mesh when the fine surface can't be re-meshed."""
+    for the verification's tetrahedral mesh when the fine surface can't be re-meshed.
+
+    `min_sheet_mm`: sheets of the design thinner than this are given the thickness of their
+    voxels before meshing (`_repair_sheets`), and the walls of the finished mesh are measured on
+    every triangle (`thin_sheets`, in `checks["thin_walls"]`). None switches both off.
+
+    `level_guard`: a sample of the field that is almost exactly at the iso level makes marching
+    cubes put vertices almost on top of that sample, and triangles a few micrometres across
+    that the later steps can turn inside out (an enclosure's corner post leaves a slot thinner
+    than a cell beside the wall; one sample in it sat 0.005 under the level). With a guard g,
+    samples within g of the level are moved to g from it, on their own side, before meshing. It
+    is 0 on the first attempt, so a mesh that passes is exactly what it was without it; if that
+    mesh still cuts through itself with every vertex back where marching cubes put it, the
+    whole reconstruction is done once more with `LEVEL_GUARD`, and `checks["level_guard"]`
+    says so. The exact surfaces move by at most g × 2 cells × the ramp's slope = 0.04 cell
+    there, and the mesh is measured against the original part afterwards as always."""
+    args = dict(holes=holes, boundary=boundary, upsample=upsample, smooth_iters=smooth_iters,
+                wall_samples=wall_samples, coarsen=coarsen, min_sheet_mm=min_sheet_mm)
     from scipy import ndimage
     from skimage.measure import marching_cubes
 
@@ -377,6 +590,8 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     def fine(a: np.ndarray) -> np.ndarray:
         return a.repeat(f, axis=0).repeat(f, axis=1).repeat(f, axis=2) if f > 1 else a
 
+    # where the design is solid: the optimiser's voxels, the bores filled above and the continuation past the exact surfaces
+    solid_f = fine(field > 0.5)
     field = ndimage.gaussian_filter(fine(field), sigma=0.5 * f, mode="nearest" if kind == "box" else "constant")
     f_origin = origin - PAD * h + 0.5 * c  # world position of fine cell (0, 0, 0)'s centre
 
@@ -424,8 +639,19 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
             # tessellated one is an inscribed polygon, a hair smaller)
             ramp[sl] = np.where(near, np.minimum(ramp[sl], d), ramp[sl])
 
+    sheets = {"samples": 0}
+
     def surface(level: float):
-        fld = field if ramp is None else np.minimum(field, np.clip(level + ramp, 0.0, 1.0))
+        cap = None if ramp is None else np.clip(level + ramp, 0.0, 1.0)
+        design = field
+        if min_sheet_mm:
+            design, sheets["samples"] = _repair_sheets(field, cap, level, c, solid_f, float(min_sheet_mm))
+        fld = design if cap is None else np.minimum(design, cap)
+        if level_guard:
+            d = fld - level
+            near = np.abs(d) < level_guard
+            if near.any():
+                fld = np.where(near, level + np.where(d > 0, level_guard, -level_guard), fld)
         with warnings.catch_warnings():  # scikit-image 0.26 trips a NumPy 2.5 deprecation internally
             warnings.simplefilter("ignore", DeprecationWarning)
             v, t, _, _ = marching_cubes(fld, level=level, spacing=(c,) * 3, allow_degenerate=False)
@@ -531,6 +757,24 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
 
     held = np.zeros(len(mc), bool)
     P, outside = place(held)
+    # Smoothing also thins a sheet that is only a cell or two across (it pulls the free side
+    # towards the pinned one). Where the smoothed surface has a wall under the limit, its vertices
+    # and their neighbours go back to where marching cubes put them, if the wall is thicker there.
+    part_tess = boundary["tess"] if kind == "part" else None  # the original part's own surface
+    sheet_held = 0
+    if min_sheet_mm and smooth_iters:
+        scan = thin_sheets(delivered(P), I, float(min_sheet_mm), part=part_tess, mask=True)
+        if scan["triangles"]:
+            ring = np.zeros(len(mc), bool)
+            ring[I[scan["mask"]].ravel()] = True
+            ring[I[ring[I].any(axis=1)].ravel()] = True
+            ring &= ~exact  # only vertices the smoothing moved (a bore-wall vertex stays on its cylinder)
+            P2, outside2 = place(ring)
+            again = thin_sheets(delivered(P2), I, float(min_sheet_mm), part=part_tess)
+            if again["area_mm2"] < scan["area_mm2"]:
+                held, P, outside = ring, P2, outside2
+                sheet_held = int(ring.sum())
+    for_walls = held.copy()  # left unsmoothed for a thin wall's sake, not to undo a crossing
     crossings, cuts_before = 0, None
     for attempt in range(UNCROSS_ROUNDS + 1):
         bad = crossing_vertices(delivered(P), I)
@@ -556,6 +800,7 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
     lo_b = origin - h
     hi_b = origin + (grid_shape + 1) * h
     wt = wall_thickness(P.astype(np.float32), I, samples=wall_samples)
+    thin = thin_sheets(delivered(P), I, float(min_sheet_mm), part=part_tess) if min_sheet_mm else None
     checks = {
         "watertight": topo["watertight"],
         "oriented": topo["oriented"],
@@ -586,13 +831,24 @@ def reconstruct(problem: Problem, rho: np.ndarray, holes: list[dict] | None = No
         # unsmoothed, or off their cylinder, to undo them
         "self_intersections": int(crossings),
         "self_intersections_before": int(cuts_before or 0),
-        "unsmoothed_vertices": int((held & ~exact).sum()),
+        "unsmoothed_vertices": int((held & ~exact & ~for_walls).sum()),
         "unsnapped_hole_vertices": int((held & wall).sum()),
+        # samples of the field that the thin-sheet repair set to solid (`_repair_sheets`; 0 = the field was meshed as it was)
+        "sheet_samples": int(sheets["samples"]),
+        # vertices of thin walls left where marching cubes put them, because smoothing made the wall thinner
+        "sheet_vertices_unsmoothed": sheet_held,
+        "level_guard": float(level_guard),
+        # every triangle of the delivered mesh measured: walls thinner than MIN_SHEET_MM (`thin_sheets`)
+        "thin_walls": thin,
     }
     checks["ok"] = bool(checks["watertight"] and checks["oriented"] and checks["shells"] == 1
                         and checks["positive_volume"] and checks["volume_ok"] and checks["inside_domain"]
                         and checks["self_intersections"] == 0)
     report.update(shells)
+    if crossings and not level_guard:  # see `level_guard` above: once more, with no sample almost at the level
+        again = reconstruct(problem, rho, level_guard=LEVEL_GUARD, **args)
+        if not again["checks"]["self_intersections"]:
+            return again
     return {"P": P, "I": I, "checks": checks, "report": report, "vertices": int(len(P)), "triangles": int(len(I)),
             "bbox": {"min": P.min(axis=0).tolist(), "max": P.max(axis=0).tolist()}}
 
@@ -654,4 +910,4 @@ def read_threemf(data: bytes) -> tuple[np.ndarray, np.ndarray]:
 
 
 __all__ = ["clean_density", "reconstruct", "taubin", "mesh_topology", "mesh_payload", "stl_bytes", "threemf_bytes",
-           "read_threemf"]
+           "read_threemf", "thin_sheets", "MIN_SHEET_MM", "LEVEL_GUARD"]

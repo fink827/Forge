@@ -45,6 +45,10 @@ LIMITS = [
     "smooth NURBS.",
     "Surfaces shared with the original part and its round bores are exact; new free-form surfaces follow the "
     "voxels to about half a voxel.",
+    "Walls: every triangle of the mesh is measured, and walls under 0.8 mm (two 0.4 mm nozzle lines) are reported "
+    "with their area and thinnest reading. Where the optimiser leaves a single voxel layer, the mesh gives it the "
+    "thickness of its voxels and no more. On a part whose own walls are only one or two voxels thick the design "
+    "stays crude: use a higher resolution.",
     "Print orientation is only considered if you set a print direction (the 45° overhang rule on the voxel "
     "grid; kept regions are exempt). Layer direction is never modelled: FDM parts are weaker across layers.",
     "Supports are ideal (fully fixed faces): a bolt hole the load doesn't need may be dropped, and is then reported.",
@@ -114,6 +118,41 @@ def mesh_overhang(P: np.ndarray, I: np.ndarray, direction: str, limit_deg: float
     over = (down > math.cos(math.radians(limit_deg))) & ~on_plate
     return {"overhang_area_mm2": float(area[over].sum()), "surface_area_mm2": float(area.sum()),
             "plate_contact_mm2": float(area[on_plate].sum()), "limit_deg": limit_deg}
+
+
+WALL_NOTE_MM2 = 1.0  # thin walls smaller than this in all are a speck (a few triangles): in the checks, not in a note
+
+
+def wall_notes(checks: dict) -> list[str]:
+    """What the result says about thin walls, from the measurement of every triangle of the delivered mesh
+    (`reconstruct.thin_sheets`): walls of the design under the limit, with area and thinnest reading (from
+    `WALL_NOTE_MM2` up; the exact figures are in `checks["thin_walls"]` and on the panel's checks line
+    whatever their size); walls the original part already had under it; and a second reconstruction, if one
+    was needed."""
+    notes = []
+    tw = checks.get("thin_walls")
+
+    def mm2(a: float) -> str:
+        return f"{a:.0f}" if a >= 10 else f"{a:.1f}"
+
+    if tw and tw["triangles"] and tw["area_mm2"] >= WALL_NOTE_MM2:
+        pct = 100 * tw["area_mm2"] / tw["surface_mm2"]
+        share = f"{pct:.1f} %" if pct >= 0.95 else f"{pct:.2f} %" if pct >= 0.005 else "under 0.01 %"
+        thinnest = f"{tw['min_mm']:.2f}" if tw["min_mm"] >= 0.095 else f"{tw['min_mm']:.3f}"
+        notes.append(f"{mm2(tw['area_mm2'])} mm² of the surface ({share}) is wall thinner than {tw['limit_mm']:g} mm "
+                     f"(two 0.4 mm nozzle lines); the thinnest is {thinnest} mm, measured on every triangle of "
+                     "the mesh. A finer resolution or a larger minimum member size usually removes such walls.")
+    elif tw is None and checks.get("min_wall_mm") is not None and checks["min_wall_mm"] < 0.8:
+        notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
+                     "Raise the minimum member size for FDM.")
+    if tw and tw["own_area_mm2"] >= WALL_NOTE_MM2:
+        notes.append(f"The original part is itself thinner than {tw['limit_mm']:g} mm in places ({mm2(tw['own_area_mm2'])} mm², "
+                     f"thinnest {tw['own_min_mm']:.2f} mm); the design cannot be thicker there.")
+    if checks.get("level_guard"):
+        notes.append("The first reconstruction cut through itself where a detail of the part is thinner than a cell of the "
+                     f"mesh grid. It was built again with no sample of the field closer than {checks['level_guard']:g} to the "
+                     "surface level, and that mesh was tested again: no self-intersections.")
+    return notes
 
 
 TARGET_SF = 2.0
@@ -376,9 +415,7 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     if report["cavities"]["count"]:
         notes.append(f"{report['cavities']['count']} sealed internal void(s) were filled "
                      f"(+{report['cavities']['filled_mm3'] * density / 1000:.2f} g).")
-    if checks["min_wall_mm"] is not None and checks["min_wall_mm"] < 0.8:
-        notes.append(f"Thinnest measured wall: {checks['min_wall_mm']:.2f} mm — under two 0.4 mm nozzle lines. "
-                     "Raise the minimum member size for FDM.")
+    notes += wall_notes(checks)
     if checks.get("unsmoothed_vertices") or checks.get("unsnapped_hole_vertices"):
         n, left = checks["self_intersections_before"], []
         if checks.get("unsmoothed_vertices"):
@@ -422,4 +459,4 @@ def run(spec: dict, setup: dict, options: dict | None = None, on_event: Callable
     }
 
 
-__all__ = ["run", "available", "preview_mesh", "simp_prediction", "LIMITS", "PAD"]
+__all__ = ["run", "available", "preview_mesh", "simp_prediction", "wall_notes", "LIMITS", "PAD"]

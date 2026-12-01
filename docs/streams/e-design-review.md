@@ -1,7 +1,8 @@
 # Design review: verified fixes for warnings and failures (stream E)
 
-Branch `matthew/next-level`, base `17dff2d` (main on 2026-11-30). Built 2026-11-30 in the worktree
-`~/forge-wt-next` (servers on 8100 / 3100). No API key; nothing here is AI.
+Branch `matthew/next-level`, base `17dff2d` (main on 2026-11-30), handed back rebased onto `950bb31`
+as `matthew/next-level-on-main`. Built 2026-11-30 in the worktree `~/forge-wt-next` (servers on
+8100 / 3100). No API key; nothing here is AI.
 
 ## What it is
 
@@ -131,6 +132,10 @@ Runs on 2026-11-30 (this Mac, shared with another session's suites; load average
   also corrected: it now waits for the follow-up FEA before reading the chat, as the existing sizing
   test does. A generative draft run that takes 63 s in the browser at load 7 took over 120 s at
   load 17, which is those tests' limit.
+- The series was then put on top of `main` = `950bb31` (branch `matthew/next-level-on-main`; one
+  line of `Assistant.tsx` merged by hand, both engine labels kept). On that code: backend full suite
+  **1043 passed** in 28 min 47 s (935 existing + 108 new; load average 10 to 17); 11 browser tests
+  passed (the 5 new ones and 6 neighbours, 4.1 min). The full browser suite was not run again.
 - `npx tsc --noEmit`, `npx eslint src e2e`: clean. `NEXT_DIST_DIR=.next-build npx next build`: compiles.
 - Not run: the Mac app build and its smoke test; the suite on the app's own Python.
 

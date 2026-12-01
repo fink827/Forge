@@ -199,6 +199,28 @@ FEA checks it. None of it is AI. Read `docs/streams/a.md` for use, numbers and l
   child process, one attempt per session, and the coarse-cell fallback in `verify.py`; two R3F meshes that swap in one slot need distinct `key`s or the
   second inherits the first's compiled material; scikit-image is a new dependency.
 
+## Design review (`backend/forge/review.py`, added 2026-11-30)
+Verified fixes for the engineering checks' warnings and failures. Deterministic rules and a search;
+none of it is AI. Read `docs/streams/e-design-review.md` for the rule, the limits and the tests.
+
+- `review(spec, checks)` runs with every build (`build["review"]`): per warning or failure, the options
+  that cure it (`text`, `changes`, `ask`, `verify`) or the `reason` there is none. No geometry is built.
+- `REMEDIES[template][check] = [Move, …]`: which dimension cures which check. `_search` finds the
+  smallest change on a grid for which the template's own check passes (`evaluate` is the oracle).
+  `MEASURED_REMEDIES`: cures for measured checks, known to work only after a rebuild
+  (`_search_measured` rebuilds step by step). A `Move` with `ask=True` changes how the part fits
+  others: offered, never applied by "fix all".
+- `run(spec, check_ids, option)` (worker job `review_fix`): build, then one rebuild per fix; a fix is
+  kept only if its check reads as promised on the rebuilt part and no other check is worse.
+  `routes/review.py`: `POST /api/projects/{id}/fix`, `POST /api/review/fix`; `routes/chat.py` sends
+  "fix the warnings" / "make it printable" (`is_fix_request`) there before any interpreter.
+- A new part type or check needs an entry in `REMEDIES` (or a sentence in `NO_FIX`);
+  `tests/test_design_review.py` fails when a parameter named there is renamed, and its random sweep
+  fails when a warning has neither a fix nor a specific reason.
+- UI: `components/Review.tsx` (card in the Analysis tab, strip in the chat tab), state in
+  `lib/store/agent.ts` (`fixChecks`, `lastFix`), types in `lib/types/agent.ts`.
+- Evidence: `backend/scripts/review_evidence.py` → `docs/evidence/review/`.
+
 ## Hard constraints from the user
 - **Never put the user's Anthropic key on a hosted deployment.** Public FORGE runs keyless.
   Visitors may paste their own key in Settings: it's sent in the `X-Anthropic-Key` header,

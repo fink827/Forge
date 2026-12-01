@@ -297,6 +297,45 @@ def test_a_result_that_fails_a_check_is_not_delivered(sphere):
     assert rep["ok"] and [a["target_triangles"] for a in rep["attempts"]] == [2000, 4000] and rep["triangles"] == 4000
 
 
+def test_the_same_size_retry_does_not_use_up_a_size(sphere, monkeypatch):
+    """A simplification that is only off in a few small places is redone once at the same size with
+    those places left alone. That extra try used to count as one of the three: a result that needed it
+    stopped at 12k triangles and was refused, although 24k would have passed (a generated gear at the
+    Fast resolution, judge-pass log #42). Now three sizes are tried whether or not it happens."""
+    P, I = sphere
+
+    def few_places(P_, I_, fwd, back, back_at, tol):  # "off in three places", whatever the real picture is
+        off = np.zeros(len(P_), bool)
+        off[:3] = True
+        return off
+
+    monkeypatch.setattr(ts, "_off_places", few_places)
+    data, rep = ts.mesh_to_step(P, I, "Ball", target_triangles=500, max_deviation_mm=0.02)
+    assert not rep["ok"] and rep["failed"] == ["deviation"] and data == b""
+    assert [a["target_triangles"] for a in rep["attempts"]] == [500, 500, 1000, 2000]
+    assert [a["vertices_kept"] for a in rep["attempts"]] == [0, 3, 3, 3]
+    assert ts.MAX_ATTEMPTS == 3
+
+
+def test_the_places_where_a_simplification_cuts_through_itself_are_found_on_the_original_mesh():
+    """A simplified surface that cuts through itself in one place: the original mesh's vertices near that
+    place (and two rings around them) are the ones a retry leaves alone; the rest stay free."""
+    P, I = box_mesh(30, 20, 10, n=20)
+    # the "simplified" surface: two triangles through each other near the corner (0, 0, 0), and one far away
+    P1 = np.array([[0, 0, 0], [3, 0, 0], [0, 3, 0],                 # in the plane z = 0
+                   [1, 1, -1], [1, 1, 1], [3, 3, 1],                # pierces it at (1, 1, 0)
+                   [28, 18, 10], [30, 18, 10], [28, 20, 10]], float)
+    I1 = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
+    assert len(ts.crossing_vertices(P1, I1)) > 0
+    off = ts._crossing_places(P, I, P1, I1, reach=1.5)
+    assert off.any() and off.sum() < 0.2 * len(P)
+    assert np.linalg.norm(P[off], axis=1).max() < 12      # all of them around that corner
+    assert off[np.linalg.norm(P, axis=1) < 1.4].all()     # and every vertex right at it
+    assert not off[np.linalg.norm(P - [30, 20, 10], axis=1) < 5].any()
+    # a sound surface: nothing to protect
+    assert not ts._crossing_places(P, I, P1[[0, 1, 2, 6, 7, 8]], np.array([[0, 1, 2], [3, 4, 5]]), reach=1.5).any()
+
+
 def test_kept_vertices_survive_the_simplification_untouched(sphere):
     P, I = sphere
     keep = P[:, 0] > 9.0  # a cap of the sphere

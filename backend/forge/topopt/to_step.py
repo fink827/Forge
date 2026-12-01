@@ -38,7 +38,7 @@ from .reconstruct import mesh_topology
 
 KIND = "faceted solid (planar faces approximating the generated surface, not smooth NURBS)"
 TARGET_TRIANGLES = 6_000
-MAX_ATTEMPTS = 3  # tries before the export is refused (see `mesh_to_step`): at most 24k triangles
+MAX_ATTEMPTS = 3  # sizes tried before the export is refused (see `mesh_to_step`): 6k, 12k, at most 24k triangles
 LOCAL_SHARE = 0.05  # "off in a few small places": at most this share of the vertices
 # The re-imported solid and the simplified mesh are the same polyhedron, and both volumes are exact
 # (divergence theorem over planar faces), so they differ only by floating-point round-off and the
@@ -880,6 +880,22 @@ def _off_places(P: np.ndarray, I: np.ndarray, fwd: np.ndarray, back: np.ndarray,
     return off
 
 
+def _crossing_places(P: np.ndarray, I: np.ndarray, P1: np.ndarray, I1: np.ndarray, reach: float) -> np.ndarray:
+    """The original vertices within `reach` of a place where the simplified surface (P1, I1) cuts through
+    itself, with two rings of neighbours around them: thin walls, where collapsing an edge on one side can
+    push it through the other."""
+    from scipy.spatial import cKDTree
+
+    off = np.zeros(len(P), bool)
+    bad = crossing_vertices(P1, I1)
+    if len(bad):
+        for near in cKDTree(P).query_ball_point(P1[bad], reach):
+            off[near] = True
+        for _ in range(2):
+            off[I[off[I].any(axis=1)].ravel()] = True
+    return off
+
+
 def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volume_mm3: float | None = None,
                  target_triangles: int = TARGET_TRIANGLES, max_deviation_mm: float | None = None) -> tuple[bytes, dict]:
     """Triangle mesh → (STEP bytes, verification report). `report["ok"]` is False when a check
@@ -887,10 +903,13 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
 
     `max_deviation_mm`: how far the faceted surface may be from the mesh, either way (default:
     `DEVIATION_EDGES` × the mesh's median edge length). A simplification that is further off, or
-    cuts through itself, is redone, `MAX_ATTEMPTS` tries in all: if it is only off in a few small
-    places (a thin fin or a spike that quadrics can't see: collapsing it along its own faces
-    costs nothing), once with the same number of triangles and those places left untouched;
-    otherwise with twice the triangles."""
+    cuts through itself, is redone with twice the triangles, `MAX_ATTEMPTS` sizes in all. If it
+    is only off in a few small places (a thin fin or a spike that quadrics can't see: collapsing
+    it along its own faces costs nothing), or cuts through itself in a few places (thin walls,
+    where a collapse on one side can push it through the other), it is first redone once with
+    the same number of triangles and those places left untouched, and they stay untouched at
+    the larger sizes. That extra try does not use up a size (it used to, so a result that
+    needed it could never reach the largest size)."""
     t0 = time.perf_counter()
     P = np.asarray(P, dtype=np.float64)
     I = np.asarray(I, dtype=np.int64)
@@ -908,7 +927,8 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
     secs["flat_faces"] = time.perf_counter() - t
     keep = np.zeros(len(P), bool)  # vertices left untouched: where an earlier try lost a small feature
     spared = False
-    for _ in range(MAX_ATTEMPTS):
+    sizes = 1
+    while True:
         full = target >= len(I)
         fwd = back = back_at = None
         if full:  # nothing to simplify: only put the flat faces' vertices exactly on their planes
@@ -936,12 +956,17 @@ def mesh_to_step(P: np.ndarray, I: np.ndarray, name: str = "part", expected_volu
         if (far <= limit and cuts == 0) or full:
             break
         off = _off_places(P, I, fwd, back, back_at, 0.5 * limit) if fwd is not None else keep
-        local = far > limit and cuts == 0 and 0 < off.sum() <= LOCAL_SHARE * len(P)
+        if cuts:  # the places where it cuts through itself are left alone as well
+            off = off | _crossing_places(P, I, P1, I1, 2.0 * edge)
+        local = (far > limit or cuts) and 0 < off.sum() <= LOCAL_SHARE * len(P)
         keep = keep | off if off.sum() <= LOCAL_SHARE * len(P) else keep
         if local and not spared:
             spared = True  # same size again, with those places left alone
+        elif sizes == MAX_ATTEMPTS:
+            break
         else:
             target *= 2
+            sizes += 1
     vol_simple = mesh_signed_volume(P1, I1)
     rep = {
         "format": "step", "kind": KIND, "bytes": 0,

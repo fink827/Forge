@@ -131,10 +131,10 @@ def render(runs: dict, sweep: dict, mach: dict) -> str:
               "faceting stays within half of that"]),
          row(["Facets passing through other facets", "0", "a solid may not cut through itself"]),
          "",
-         f"If the distance or self-intersection check fails, the simplification is redone (up to "
-         f"{to_step.MAX_ATTEMPTS} tries in all), then the export is refused. A result that is only off in a few "
-         "small places (a thin fin, which quadrics can't see) is redone once at the same size with those places "
-         "left untouched; otherwise with twice the triangles. The distance is exact "
+         f"If the distance or self-intersection check fails, the simplification is redone with twice the "
+         f"triangles (up to {to_step.MAX_ATTEMPTS} sizes in all), then the export is refused. A result that is "
+         "only off in a few small places (a thin fin, which quadrics can't see), or cuts through itself in a "
+         "few, is first redone once at the same size with those places left untouched. The distance is exact "
          "point-to-triangle distance: from every vertex of the generated mesh to the faceted surface, and from "
          "the faceted surface's vertices and a grid of points on its facets back to the generated mesh.",
          "",

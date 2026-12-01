@@ -539,7 +539,7 @@ def test_no_suggestion_chip_or_recorded_prompt_is_taken_for_a_fix_request():
                     if isinstance(row, dict) and isinstance(row.get(key), str):
                         prompts.append(row[key])
     prompts += [t.example_prompt for t in TEMPLATES.values() if t.example_prompt]
-    assert len(prompts) > 60, len(prompts)
+    assert len(prompts) > 300, len(prompts)       # 282 eval-set requests, the chips and the example prompts
     assert [p for p in prompts if review.is_fix_request(p)] == []
 
 

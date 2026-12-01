@@ -117,8 +117,10 @@ test("design review: a load the bracket carries with too little margin is sized 
   await expect(page.getByTestId("opt-result")).toContainText(/Thickness 4 → 4\.\d mm/, { timeout: 360_000 });   // thicker, not lighter
   await expect(page.getByTestId("opt-result")).toContainText(/SF 2\.\d\d/);
   await expect(page.getByText("v2", { exact: true })).toBeVisible();
+  // the sized bracket is analysed once more under the same load before the answer is written to the chat
+  await expect(page.getByTestId("fea-results")).toBeVisible({ timeout: 150_000 });
   await page.getByRole("button", { name: "Assistant", exact: true }).click();
-  await expect(page.getByText(/Sized for 147 N at safety factor ≥ 2: thickness 4 → 4\.\d mm/)).toBeVisible();
+  await expect(page.getByText(/Sized for 147 N at safety factor ≥ 2: thickness 4 → 4\.\d mm/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/safety factor 2\.\d\d ≥ 2 under 147 N/)).toBeVisible();
   await expect(page.getByText(/confirmed on the fine mesh/).first()).toBeVisible();
 });

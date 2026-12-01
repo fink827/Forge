@@ -30,6 +30,7 @@ FEA_LIMIT_S = 90.0  # routes/fea.py: max(TIMEOUT_S, 90)
 GEN_LIMIT_S = 600.0  # FORGE_GENERATIVE_TIMEOUT default
 OPT_LIMIT_S = 480.0  # routes/fea.py: sizing (optimize) runs, confirmed on the fine mesh
 STEP_LIMIT_S = 180.0  # FORGE_GENERATIVE_STEP_TIMEOUT default: a generative result as a faceted STEP solid
+REVIEW_LIMIT_S = 120.0  # routes/review.py: max(FORGE_CAD_TIMEOUT, 120) for a design-review fix run
 
 # The requests nearest the limits, from the evidence sweeps (docs/evidence/features/).
 GEAR_130_392 = {"module": 4.13, "pinion_teeth": 130, "gear_teeth": 392, "pressure_angle": 21.59, "backlash": 0.52,
@@ -145,6 +146,21 @@ def run(base: str, skip_high: bool) -> dict:
         ok = status == 200 and isinstance(res, dict) and not res.get("error")
         rows.append(row(f"FEA, bracket, {quality} mesh", dt, FEA_LIMIT_S, ok, "" if ok else str(res)[:200]))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
+
+    # design review, "fix all": a rebuild per fix, and searches by rebuilding for measured checks
+    # (docs/evidence/review/: median 2.1 s, longest 11.9 s per design on the development Mac)
+    for name, tid, params, want in (
+            ("Design review, fix all: enclosure with 1.2 mm walls, 1 mm floor", "enclosure", {"wall": 1.2, "floor": 1.0}, 2),
+            ("Design review, fix all: shaft coupler (length found by rebuilding)", "shaft_coupler", {}, 1)):
+        t = time.perf_counter()
+        status, res = c.call("POST", "/api/review/fix", {"spec": {"template": tid, "params": params}})
+        dt = time.perf_counter() - t
+        applied = len((res or {}).get("outcome", {}).get("steps") or []) if isinstance(res, dict) else 0
+        ok = status == 200 and isinstance(res, dict) and applied >= want
+        note = (f"{applied} fix(es) kept, each checked on the rebuilt part" if ok
+                else f"{status}: {str((res or {}).get('error', res))[:150]}")
+        rows.append(row(name, dt, REVIEW_LIMIT_S, ok, note))
+        print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {name}")
 
     # sizing: "as light as possible while holding 5 kg at a safety factor of 2" (coarse search, fine confirmation)
     t = time.perf_counter()

@@ -47,7 +47,7 @@ re-imports to the same volume, and a Draft generative design re-checked by the s
 
 | Build | Status |
 |---|---|
-| macOS, Apple Silicon | Built on an M-series Mac; rebuilt 2026-11-30 on `a442b90` and the smoke test passed (started in 17 s on the first launch after the build, all checks, Draft generative 38 s; 2026-11-28: 6 s and 30 s). The whole backend test suite (844 tests) passed on the app's own trimmed Python 3.12, and none of the 27 removed packages was loaded by any of the 43 processes the tests started. The UI was used from the app in a browser (a part built, a share link opened). Not yet checked: opening the downloaded .dmg by double-click on a second user account. |
+| macOS, Apple Silicon | Built on an M-series Mac; rebuilt 2026-12-01 on `dd5ce4d` and the smoke test passed (started in 17 s on the first launch after the build, all checks, Draft generative 40 s, a clean stop by SIGTERM; 2026-11-28: 6 s and 30 s). The whole backend test suite passed on the app's own trimmed Python 3.12 (1072 tests on `84b230e`, 2026-11-30; 844 on `a442b90`, when it was also checked that none of the 27 removed packages was loaded by any of the 43 processes the tests started; on `84b230e` the trace again showed none of them). The UI was used from the app in a browser (a part built, a share link opened). Not yet checked: opening the downloaded .dmg by double-click on a second user account. |
 | Windows x64, Linux x64 | The GitHub Actions workflow **Desktop app** (started by hand) builds each on its own runner and runs the same smoke test. Not run yet. |
 
 ## Building it yourself

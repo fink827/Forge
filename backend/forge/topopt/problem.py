@@ -49,6 +49,7 @@ KEEP_MIN_MM = 2.0
 KEEP_VOXELS = 1.5
 BOLT_CLEARANCE = 2.0  # × hole radius, bounding-box domain only
 MAX_FILTER_VOXELS = 4.0
+MAX_TARGET_PCT = 95  # the highest mass target, % of the original: the API's limit and the app's slider
 STRESS_QUANTILE = 0.99  # "Limit stress" works on the same percentile as the reported safety factor
 
 
@@ -604,9 +605,18 @@ def problem_from_part(spec: dict, setup: dict, options: dict | None = None) -> P
     hi = (keep.sum() + 0.97 * free) / n_dom
     if volfrac <= lo:
         need = lo * n_dom * h ** 3 * density / 1000 / original_mass
+        kept_g = keep.sum() * h ** 3 * density / 1000
+        if math.ceil(100 * need + 1) > MAX_TARGET_PCT:
+            # judge-pass log #43: "raise the target above 104 %" on a hinge in the Box domain, where the
+            # slider stopped at 90 % (and a finer resolution measured 103 %): no target can work
+            raise DesignError(
+                f"No mass target can work with these supports and loads: the shells kept around the supports, "
+                f"loaded faces and holes already weigh {kept_g:.1f} g at this resolution (the part weighs "
+                f"{original_mass:.1f} g), so the target would have to be above {math.ceil(100 * need + 1):.0f} % of the "
+                f"original, and the highest is {MAX_TARGET_PCT} %. Pick fewer or smaller supports and load faces.")
         raise DesignError(
             f"The mass target ({target_mass:.1f} g) is below what must stay: the shells around the supports, "
-            f"loaded faces and holes already weigh {keep.sum() * h ** 3 * density / 1000:.1f} g at this resolution. "
+            f"loaded faces and holes already weigh {kept_g:.1f} g at this resolution. "
             f"Raise the target above {math.ceil(100 * need + 1):.0f} % of the original, pick smaller load faces, "
             "or use a finer resolution (the shells are at least 1.5 voxels thick).")
     if volfrac >= hi:

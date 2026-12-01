@@ -513,6 +513,18 @@ function ThinMarkers() {
   );
 }
 
+/** A dimension tag whose line ends near the viewport's edge is moved in until its text fits (judge-pass log
+ *  #36: on a 390 px phone the Z tag was cut at the left edge, up to 44 px of it); one far outside stays out. */
+const TAG_HALF_W = 42, TAG_HALF_H = 12;
+const tagAt = new THREE.Vector3();
+function keepTagInside(el: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }) {
+  tagAt.setFromMatrixPosition(el.matrixWorld).project(camera);
+  const x = (tagAt.x + 1) * size.width / 2, y = (1 - tagAt.y) * size.height / 2;
+  const clamp = (v: number, half: number, max: number) =>
+    v > -half && v < max + half ? Math.min(Math.max(v, half), max - half) : v;
+  return [clamp(x, TAG_HALF_W, size.width), clamp(y, TAG_HALF_H, size.height)];
+}
+
 function Dimensions() {
   const { build, view, units, sim } = useForge();
   if (!build || !view.dims) return null;
@@ -533,7 +545,7 @@ function Dimensions() {
         return (
           <group key={i}>
             <Line points={[a, b]} color="#64748b" lineWidth={1} />
-            <Html position={mid} center zIndexRange={[10, 0]}>
+            <Html position={mid} center zIndexRange={[10, 0]} calculatePosition={keepTagInside}>
               <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/85 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 ring-1 ring-white/10">
                 {["X", "Y", "Z"][i]} {s.label}
               </div>

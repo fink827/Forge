@@ -276,6 +276,12 @@ test.describe("phone", () => {
     await expect(page.getByText("v1", { exact: true })).toBeVisible({ timeout: 30_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await overflow(page)).toEqual([]);
+    // the X, Y and Z dimension tags are whole on screen (judge-pass log #36: the Z tag was cut at the left edge)
+    const tags = () => page.evaluate(() => [...document.querySelectorAll("div.whitespace-nowrap.font-mono")]
+      .filter((d) => /^[XYZ] /.test(d.textContent ?? ""))
+      .map((d) => { const r = d.getBoundingClientRect(); return `${d.textContent} ${r.left >= 0 && r.right <= innerWidth ? "on" : "cut"}`; }));
+    await expect.poll(tags, { timeout: 10_000 }).toHaveLength(3);
+    await expect.poll(tags).toEqual([expect.stringMatching(/^X .* on$/), expect.stringMatching(/^Y .* on$/), expect.stringMatching(/^Z .* on$/)]);
     // the components list starts folded on a phone, so the model and the camera buttons stay reachable
     const toggle = page.getByTestId("components-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -26,6 +26,20 @@ test("requests that came back wrong: no lid means no lid, a 30-tooth gear has 30
   await expect(page.getByText(/FORGE builds one part per request: this is the Motor Wheel\. Left out: Spur \/ Helical Gear/)).toBeVisible();
 });
 
+test("a refused first request leaves no empty project in the Projects list", async ({ page }) => {
+  // judge-pass log #11: "a gear with -5 teeth" was refused and left an empty "Untitled design" behind
+  await page.goto("/");
+  const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();
+  await prompt.fill("a gear with -5 teeth");
+  await prompt.press("Enter");
+  await expect(page.getByText(/Teeth must be/).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Projects" }).click();
+  await expect(page.getByText(/^0 ver · /)).toHaveCount(1);   // listed while it is open: its conversation is there
+  await page.getByRole("button", { name: "New Design" }).click();
+  await expect(page.getByText(/^0 ver · /)).toHaveCount(0);   // and not once it is closed
+  await expect(page.getByText("No projects yet — describe a part to start one.")).toBeVisible();
+});
+
 test("removing the lid of the start-screen enclosure works, and says the vents went with it", async ({ page }) => {
   await page.goto("/");
   const prompt = page.getByPlaceholder(/Describe a part with dimensions/).first();

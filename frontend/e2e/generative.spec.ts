@@ -77,6 +77,20 @@ test("generative design: optimise a bracket live, verified result, STL and STEP 
   await expect(note).toContainText(/re-read after writing: 1 solid, valid and closed, [\d,]+ planar faces/);
   await expect(note).toContainText(/at most \d+\.\d{3} mm from it/);
   await expect(note).toContainText("Faceted solid: planar faces approximating the generated surface, not smooth NURBS.");
+
+  // a reload keeps the result (judge-pass log #58): the same numbers, its supports and load, nothing
+  // marked out of date, and its files still download
+  const before = await page.getByTestId("gen-mass-saved").textContent();
+  await page.reload();
+  await expect(page.getByText("v1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "FEA", exact: true }).click();
+  await page.getByTestId("fea-mode-generate").click();
+  await expect(page.getByTestId("gen-result")).toBeVisible();
+  await expect(page.getByTestId("gen-mass-saved")).toHaveText(before || "");
+  await expect(page.getByTestId("gen-outdated")).toHaveCount(0);
+  await expect(page.getByTestId("gen-verified")).toContainText("Checked by a different solver");
+  const [again] = await Promise.all([page.waitForEvent("download"), page.getByTestId("gen-download-stl").click()]);
+  expect(fs.readFileSync(await again.path()).equals(bytes)).toBe(true);
 });
 
 test("generative design: mirror symmetry and a second load case; an asymmetric request is refused", async ({ page }) => {

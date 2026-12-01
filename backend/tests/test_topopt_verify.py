@@ -144,6 +144,24 @@ def test_a_missing_load_face_fails_with_a_reason():
         verify(pp, m, quality="coarse")
 
 
+def test_a_loaded_face_found_too_large_says_so():
+    """Judge-pass log #44: a loaded face whose generated surface came out larger than the original
+    was refused with "the optimiser left the material under part of that face unconnected". The
+    default bracket re-meshed whole at the draft budget (nothing removed) finds 121 mm² on its
+    104 mm² leg end; the refusal says the face came out larger, and a finer grid passes."""
+    s = default_spec("bracket")
+    setup = {"fixtures": [4], "loads": [{"faces": [13], "force_n": 50, "direction": [0, 0, -1]}]}
+    pp = problem_from_part(s, setup, {"domain": "part", "target": {"mass_fraction": 0.8}, "voxels": 8000})
+    with pytest.raises(DesignError) as e:
+        verify(pp, reconstruct(pp.problem, np.ones(pp.problem.shape)), quality="coarse")
+    msg = str(e.value)
+    assert "more surface was found on it" in msg and "finer resolution" in msg and "unconnected" not in msg
+    a_new, a_old = (float(x) for x in msg.split("mapped area ")[1].split(" mm²)")[0].replace(" mm²", "").split(" vs "))
+    assert a_new > 1.1 * a_old and a_old == pytest.approx(104.0, abs=0.5)
+    fine = problem_from_part(s, setup, {"domain": "part", "target": {"mass_fraction": 0.8}, "voxels": 16000})
+    verify(fine, reconstruct(fine.problem, np.ones(fine.problem.shape)), quality="coarse")  # no refusal
+
+
 def test_gmsh_runs_in_a_child_process_that_is_killed_on_timeout():
     """gmsh's surface classification can run for minutes on some meshes and can't be interrupted
     in-process, so each attempt is a subprocess with a time limit."""

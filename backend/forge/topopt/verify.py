@@ -289,7 +289,15 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | Non
             # In the bounding-box domain new material may grow out of a loaded face and cover part of
             # it; the same total force then acts on what is left of the face, and the result says so.
             covered = grown and COVER_MIN <= ratio < low
-            if not sel.any() or ((ratio < low or ratio > 1 + AREA_TOL) and not covered):
+            if sel.any() and ratio > 1 + AREA_TOL:
+                # judge-pass log #44: this used to blame material left unconnected, for a face that had grown.
+                # Measured on the default bracket's 104 mm² leg end, the part itself re-meshed (nothing removed):
+                # 116 and 121 mm² found at 4,000 and 8,000 voxels (draft); the check passes from 16,000 up.
+                raise DesignError(f"A loaded face doesn't match on the generated shape: more surface was found on it than "
+                                  f"on the original part (mapped area {a_new:.1f} mm² vs {a_old:.1f} mm²), so the same "
+                                  "load can't be applied to it. This happens on small faces at coarse resolutions: use a "
+                                  "finer resolution or a larger load face.")
+            if not sel.any() or (ratio < low and not covered):
                 raise DesignError(f"A loaded face didn't survive on the generated shape (mapped area {a_new:.1f} mm² vs "
                                   f"{a_old:.1f} mm² on the original part), so the same load can't be applied to it. "
                                   "Usually the optimiser left the material under part of that face unconnected: "

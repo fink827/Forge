@@ -4,7 +4,8 @@ import type { StateCreator } from "zustand";
 import { ApiError, api, baseHeaders } from "../api";
 import type { GenDomain, GenIter, GenMesh, GenPhase, GenPrintDir, GenProblem, GenResolution, GenResult, LoadDir } from "../types";
 import type { ForgeState } from "./index";
-import { errOf } from "./util";
+import type { SimState } from "./sim";
+import { errOf, lsGet, lsSet } from "./util";
 
 export interface GenState {
   /** the FEA tab shows Generate instead of Analyse */
@@ -56,10 +57,18 @@ export const genKey = (sim: { fixtures: number[]; load: { faces: number[]; force
 /** True while the viewport belongs to generative design (FEA tab, Generate mode). */
 export const genActive = (s: { rightTab: string; gen: GenState }) => s.rightTab === "simulate" && s.gen.open;
 
+/** The last result of a project, kept in the browser so a reload can show it again (judge-pass log #58):
+ *  its id on the server, the design it belongs to, and the set-up it was generated with. */
+type SavedGen = { job: string; hash: string; sim: Pick<SimState, "component" | "fixtures" | "load">;
+                  gen: Pick<GenState, "targetPct" | "minMember" | "resolution" | "domain" | "printDir" | "symmetry" | "extraCases" | "targetSf"> };
+const savedKey = (projectId: string) => `forge.gen.${projectId}`;
+
 export interface GenSlice {
   gen: GenState;
   setGen: (p: Partial<GenState>) => void;
   runGenerative: () => Promise<void>;
+  /** after a project is opened: its last result, if it belongs to the design now shown */
+  restoreGenerative: () => Promise<void>;
   cancelGenerative: () => void;
   downloadGenerative: (fmt: "stl" | "3mf" | "step") => Promise<void>;
 }
@@ -97,12 +106,39 @@ export const createGenSlice: StateCreator<ForgeState, [], [], GenSlice> = (set, 
         else if (e.type === "shape") upd({ shape: e });
       }, mine.signal);
       upd({ running: false, phase: null, result, show: "generated", resultKey: key });
+      const pid = get().project?.id;
+      if (pid) {
+        const { targetPct, minMember, resolution, domain, printDir, symmetry, extraCases, targetSf } = gen;
+        const saved: SavedGen = { job: result.job, hash, sim: { component: sim.component, fixtures: sim.fixtures, load: sim.load },
+                                  gen: { targetPct, minMember, resolution, domain, printDir, symmetry, extraCases, targetSf } };
+        lsSet(savedKey(pid), JSON.stringify(saved));
+      }
     } catch (e) {
       // a cancelled run is not an error; anything else is shown
       const msg = mine.signal.aborted ? null : e instanceof ApiError || e instanceof Error ? errOf(e).message : String(e);
       upd({ running: false, phase: null, error: msg, shape: mine.signal.aborted ? null : get().gen.shape });
     } finally {
       if (abort === mine) abort = null;
+    }
+  },
+
+  restoreGenerative: async () => {
+    const { project, build, gen } = get();
+    if (!project || !build || gen.running) return;
+    let saved: SavedGen | null = null;
+    try { saved = JSON.parse(lsGet(savedKey(project.id)) || "null"); } catch { /* not ours */ }
+    if (!saved || saved.hash !== build.spec_hash || (gen.result?.job === saved.job && gen.hash === saved.hash)) return;
+    try {
+      const result = await api.generativeResult(saved.job);
+      const now = get();
+      if (now.project?.id !== project.id || now.build?.spec_hash !== saved.hash || now.gen.running) return;
+      const sim = { ...now.sim, ...saved.sim };
+      const g: GenState = { ...now.gen, ...saved.gen, hash: saved.hash, result, iters: result.optimisation.history,
+                            problem: result.problem, shape: null, error: null, phase: null, show: "generated",
+                            stress: false, exporting: null, exportNote: null, resultKey: null };
+      set({ sim, gen: { ...g, resultKey: genKey(sim, g) } });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) lsSet(savedKey(project.id), null);  // gone from the server
     }
   },
 

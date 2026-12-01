@@ -233,6 +233,7 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
         const { build } = await api.projectBuild(id);
         set({ build, hidden: {} });
         get().requestView("fit");
+        void get().restoreGenerative();
       } else set({ build: null });
     } catch (e) { set({ error: errOf(e) }); }
     set({ busy: null });

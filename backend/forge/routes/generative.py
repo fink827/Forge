@@ -73,7 +73,7 @@ class GenerativeRequest(BaseModel):
     fixtures: list[int] = Field(max_length=64)
     loads: list[FeaLoad] = Field(max_length=8)
     # the mass to aim for: a fraction of the original part's mass, or grams
-    target_fraction: float | None = Field(default=None, ge=0.05, le=0.95)
+    target_fraction: float | None = Field(default=None, ge=0.05, le=0.95)  # topopt.problem.MAX_TARGET_PCT; the app's slider too
     target_mass_g: float | None = Field(default=None, gt=0, le=1e7)
     min_member_mm: float = Field(default=2.0, ge=0.8, le=100)
     resolution: Literal["draft", "fast", "high"] = "fast"
@@ -129,7 +129,8 @@ def _save(job: str, rec: dict) -> None:
         tmp = os.path.join(d, f".{job}.tmp")
         with open(tmp, "wb") as fh:
             np.savez_compressed(fh, P=rec["P"], I=rec["I"],
-                                meta=np.array(json.dumps({k: rec[k] for k in ("owner", "name", "volume_mm3")})))
+                                meta=np.array(json.dumps({k: rec[k] for k in ("owner", "name", "volume_mm3", "result")
+                                                          if k in rec}, default=float)))
         os.replace(tmp, os.path.join(d, f"{job}.npz"))
         saved = sorted((f for f in os.listdir(d) if f.endswith(".npz")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
         for f in saved[:-MAX_SAVED]:
@@ -193,7 +194,9 @@ def _store(data: dict, key: str, name: str) -> dict:
     m = data["mesh"]
     _jobs[job] = {"P": np.frombuffer(base64.b64decode(m["positions"]), np.float32).reshape(-1, 3).astype(np.float64),
                   "I": np.frombuffer(base64.b64decode(m["indices"]), np.uint32).reshape(-1, 3).astype(np.int64),
-                  "owner": key, "name": name, "volume_mm3": data["checks"]["volume_mm3"]}
+                  "owner": key, "name": name, "volume_mm3": data["checks"]["volume_mm3"],
+                  # the report without its mesh (that is P and I), so a reloaded page can show the result again
+                  "result": {k: v for k, v in data.items() if k != "mesh"}}
     _save(job, _jobs[job])
     while len(_jobs) > MAX_JOBS:
         _jobs.popitem(last=False)
@@ -323,6 +326,19 @@ def refusal(fmt: str, rep: dict) -> str:
             "resolution or a larger minimum member size usually gives one that converts.")
     return ("No STEP file for this result: " + "; ".join(why) + ". FORGE doesn't deliver a file that fails its checks. "
             "The STL and 3MF downloads are the full mesh and are not affected." + thin)
+
+
+@router.get("/api/generative/{job_id}")
+async def generative_result(job_id: str, request: Request, owner: str = Depends(client_id)):
+    """A finished result again, as the stream delivered it (judge-pass log #58: a page reload
+    lost it from the panel). Read from memory or from its copy on disk; only for its own
+    workspace."""
+    from ..topopt.reconstruct import mesh_payload
+
+    job = _jobs.get(job_id) or await asyncio.to_thread(_load, job_id)
+    if job is None or job["owner"] != _workspace(owner, request) or not job.get("result"):
+        raise HTTPException(404, "This generative result is no longer on the server — generate it again.")
+    return {"job": job_id, **job["result"], "mesh": mesh_payload(job["P"], job["I"])}
 
 
 @router.get("/api/generative/{job_id}/export.{fmt}")

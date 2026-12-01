@@ -162,6 +162,7 @@ export const api = {
     return result;
   },
   generativeExportUrl: (job: string, fmt: "stl" | "3mf" | "step") => `/api/generative/${job}/export.${fmt}`,
+  generativeResult: (job: string) => req<GenResult>(`/generative/${job}`),
   projects: () => req<ProjectSummary[]>("/projects"),
   project: (id: string) => req<Project>(`/projects/${id}`),
   createProject: (body: { name?: string; template?: string; spec?: Spec }) =>

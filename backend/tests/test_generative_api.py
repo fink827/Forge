@@ -133,6 +133,22 @@ def test_mesh_downloads_are_verified_and_private_to_the_workspace(run):
     assert other.status_code == 404  # someone else's result
 
 
+def test_a_finished_result_can_be_read_again_after_a_reload(run):
+    """Judge-pass log #58: reloading the page lost the result from the panel. The same result
+    comes back by its id (mesh included, bit for bit), from memory or its copy on disk, for its
+    own workspace only."""
+    client, events = run
+    r = events[-1]["data"]
+    got = client.get(f"/api/generative/{r['job']}", headers=HEADERS)
+    assert got.status_code == 200 and got.json() == json.loads(json.dumps(r))
+    gen._jobs.clear()  # as after a restart
+    assert client.get(f"/api/generative/{r['job']}", headers=HEADERS).json() == got.json()
+    gen._jobs.clear()
+    assert client.get(f"/api/generative/{r['job']}", headers={"X-Forge-Client": "another-workspace-00000002"}).status_code == 404
+    assert client.get(f"/api/generative/{'0' * 32}", headers=HEADERS).status_code == 404
+    assert client.get("/api/generative/not-a-job", headers=HEADERS).status_code == 404
+
+
 @pytest.mark.parametrize("change,status,needle", [
     (dict(fixtures=[]), 422, "fixed face"),
     (dict(loads=[]), 422, "Add a load"),

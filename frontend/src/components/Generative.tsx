@@ -206,7 +206,7 @@ export default function GenerativePanel() {
             {(mass0 * gen.targetPct / 100).toFixed(1)} g <span className="text-slate-500">· {gen.targetPct} % of {mass0.toFixed(1)} g</span>
           </span>
         </div>
-        <input type="range" min={20} max={90} step={5} value={gen.targetPct} disabled={running} data-testid="gen-target"
+        <input type="range" min={20} max={95} step={5} value={gen.targetPct} disabled={running} data-testid="gen-target"
           onChange={(e) => setGen({ targetPct: Number(e.target.value) })} className="mt-1 w-full accent-[#ff6b2c]" />
       </label>
       <div className="mt-2 grid grid-cols-2 gap-1.5">

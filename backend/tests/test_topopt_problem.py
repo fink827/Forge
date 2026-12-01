@@ -264,3 +264,22 @@ def test_refusals_say_what_target_would_work():
     assert 60 < pct < 95
     pp = problem_from_part(s, setup, {"resolution": "draft", "target": {"mass_fraction": min(0.95, (pct + 2) / 100)}})
     assert pp.problem.volfrac > 0  # the suggested target is accepted
+
+
+def test_a_target_no_slider_position_can_reach_is_not_suggested():
+    """Judge-pass log #43: a hinge in the Box domain was told to "raise the target above 104 %"
+    (the slider stopped at 90 %; the API at 95 %). The shells alone weigh more than the part, at
+    every resolution (measured: draft 104 %, fast and normal 103 %), so no target is suggested."""
+    from forge.fea import suggest
+    from forge.topopt.problem import MAX_TARGET_PCT
+    s = default_spec("hinge")
+    g = suggest(s)
+    setup = {"component": g.get("component"), "fixtures": g["fixtures"],
+             "loads": [{"faces": g["load_faces"], "force_n": 50, "direction": g["direction"]}]}
+    with pytest.raises(DesignError) as e:
+        problem_from_part(s, setup, {"resolution": "draft", "domain": "bbox", "target": {"mass_fraction": MAX_TARGET_PCT / 100}})
+    msg = str(e.value)
+    assert msg.startswith("No mass target can work") and "Raise the target" not in msg
+    assert f"and the highest is {MAX_TARGET_PCT} %" in msg and "smaller supports" in msg
+    pct = int(msg.split("would have to be above ")[1].split(" %")[0])
+    assert pct > MAX_TARGET_PCT

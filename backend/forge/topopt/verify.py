@@ -213,7 +213,8 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | Non
         if time.perf_counter() - t_start > MESH_DEADLINE_S:
             break
         hh, timed_out = h, False
-        for _ in range(4):
+        works = fails = None  # at this crease angle: the largest size that meshed (with its vertex count), the smallest that didn't
+        for _ in range(6):
             try:
                 X, tets, btri = tet_mesh(P, I, hh, remesh=True, angle=angle)
             except MeshTimeout as e:
@@ -221,12 +222,25 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | Non
                 break
             except Exception as e:  # noqa: BLE001 — gmsh reports failures as plain exceptions
                 err = str(e)
-                break
-            if best is None or len(X) < len(best[0]):
-                best, used_angle = (X, tets, btri, hh, True), angle
-            if len(X) <= budget * 1.25:
-                break
-            hh *= max(1.15, (len(X) / budget) ** 0.5)  # thin shapes are mostly surface: count ∝ size⁻²
+                if works is None:
+                    break
+                fails = hh
+            else:
+                if best is None or len(X) < len(best[0]):
+                    best, used_angle = (X, tets, btri, hh, True), angle
+                if len(X) <= budget * 1.25:
+                    break
+                works = (hh, len(X))
+            # A coarser size next. Thin shapes are mostly surface (count ∝ size⁻²), so the step that would
+            # reach the budget can be several times the wall thickness, and gmsh then fails on some surfaces
+            # and not on others (an enclosure with 2 mm walls: 4.2 mm worked on one mesh of it, 4.1 mm did not
+            # on another). After a failure the next try is therefore between the size that worked and the one
+            # that didn't, instead of giving this crease angle up.
+            hh = works[0] * max(1.15, (works[1] / budget) ** 0.5)
+            if fails is not None:
+                hh = min(hh, math.sqrt(works[0] * fails))
+                if hh < 1.08 * works[0]:
+                    break  # no room left between the two
         if timed_out or (best is not None and len(best[0]) <= budget * 2):
             break
     if (best is None or len(best[0]) > budget * 2) and coarse_mesh is not None:

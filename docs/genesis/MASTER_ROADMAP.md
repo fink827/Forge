@@ -23,7 +23,7 @@ Feature freeze **Thu Dec 3**.
 |---|---|---|
 | Brief 03: stress limit, convergence evidence, exact GT2 volume, big gear pairs | ✅ | merged; decision 14 for the one pair left |
 | Separate worker pool for generative runs (audit A4) | ✅ | `tests/test_worker_isolation.py` |
-| Desktop app, macOS arm64 | ✅ | smoke test PASS (now also: SIGTERM stops it with nothing left running), 522 MB, rebuilt 2026-12-01 on `dd5ce4d` (`desktop/README.md`) |
+| Desktop app, macOS arm64 | ✅ | smoke test PASS (now also: SIGTERM stops it with nothing left running), 533 MB, rebuilt 2026-12-01 on `3a66e01` (`desktop/README.md`) |
 | Offline parser accuracy (three held-out sets) | ✅ | `docs/evidence/parser/`; stopped at diminishing returns |
 | Load checks and sizing confirmed on the fine mesh | ✅ | `tests/test_fea.py`, e2e "sizing from plain language" |
 | Generative results saved beside the database (audit A8) | ✅ | `tests/test_generative_api.py` |
@@ -31,7 +31,7 @@ Feature freeze **Thu Dec 3**.
 | Generative evidence regenerated on that code (incl. convergence), screenshots 18–20 retaken | ✅ | 2026-11-29 |
 | Design review with verified fixes (parallel session) | ✅ | 10 patches merged 2026-11-30; `docs/streams/e-design-review.md`, `docs/evidence/review/` |
 | Judge's-eye bug hunt (brief 05, parallel) | ✅ | 14 patches merged 2026-11-30; log `docs/streams/d-judge-pass-log.md`; open P1s there |
-| Final desktop rebuild and smoke test | ✅ | 2026-12-01 on `dd5ce4d` (clean build, with the design review and every fix to date): smoke PASS (start 17 s, Draft generative 40 s, clean stop by SIGTERM); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded); rebuild again only if code changes before Dec 3 |
+| Final desktop rebuild and smoke test | ✅ | 2026-12-01 on `3a66e01` (clean build, with the design review and every fix to date): smoke PASS (start 15 s, Draft generative 36 s, clean stop by SIGTERM); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded); rebuild again only if code changes before Dec 3 |
 | Signed and notarised Mac app | ⛔ | Matthew's Developer ID certificate |
 | Windows/Linux desktop builds | ⛔ | "Desktop app" workflow, once the repository is public |
 

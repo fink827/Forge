@@ -207,6 +207,8 @@ push before the freeze. Restart only your own server by port (`pkill -f "forge.a
 
 **Update 2026-12-01 (morning).** Pushed `19535ee` (#67 docs, after the browser suite passed 43/43 with the Mac awake) and `dd5ce4d` (judge-pass #52: the generative 3MF carries the STL's own 32-bit coordinates to 9 significant digits, so it reads back as exactly the STL's mesh; `test_topopt_reconstruct`, `test_generative_api`, `test_generative_step` 60 passed). Mac app rebuilt clean on `dd5ce4d`: 522 MB, smoke PASS (start 17 s, Draft generative 40 s). The recording guide was walked again in the app on `dd5ce4d`: shots 1–6 and 2b work as written (shot 4: 40 % lighter, checked by the second solver, about 70 s of optimising); shot 5 now has the Design review card above the overlaps list, noted in the guide. #32 (a wheel's dished recess listed as a Ø55 hole on STEP import): the axis midpoint alone fails when a bore runs along the same axis, so points across the cross-section are used; fixed in the next commit.
 
+**Update 2026-12-01 (late morning).** Pushed `ce083c8` (`host_timing.py` times the design review's "fix all"; a local trial of the whole script: every row ok, the 150:365 gear pair 39.8 s) and `3a66e01` (judge-pass #32: a wheel's dished recess is a ring-shaped recess, not a Ø55 hole). On `3a66e01`: backend 1085/1085 (23 min), browser 43/43 (20 min), Mac app rebuilt clean: smoke PASS (start 15 s, Draft generative 36 s). Its disk image is 533 MB (installed size the same 1,489 MB as the 518 and 522 MB builds: only the compression varies), so the docs now say about 520–530 MB.
+
 The state on 2026-11-12, for history:
 
 **`main` = `origin/main` = `068675b`, CI (backend + frontend) green, confirmed by Matthew

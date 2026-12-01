@@ -54,6 +54,11 @@ export interface GenChecks {
   // places where the surface cuts through itself (0 = nowhere; measured on the delivered mesh), how many the
   // smoothing had made, and the vertices left unsmoothed to undo them
   self_intersections?: number; self_intersections_before?: number; unsmoothed_vertices?: number;
+  // every triangle measured: walls of the design under `limit_mm` (area, thinnest), the original part's own
+  // (`own_*`), and how many samples of the field the thin-sheet repair set to solid before meshing
+  thin_walls?: { limit_mm: number; surface_mm2: number; area_mm2: number; min_mm: number | null; triangles: number;
+                 own_area_mm2: number; own_min_mm: number | null; edge_area_mm2: number } | null;
+  sheet_samples?: number; sheet_vertices_unsmoothed?: number; level_guard?: number;
 }
 export interface GenReport {
   islands: { count: number; volume_mm3: number; largest_mm3: number; with_support: number; with_load: number };

@@ -45,6 +45,10 @@ test("generative design: optimise a bracket live, verified result, STL and STEP 
   await expect(page.getByTestId("gen-notice")).toContainText("STEP is a faceted solid");
   await expect(page.getByTestId("gen-checks")).toContainText(/watertight · 1 shell · [\d,]+ triangles/);
   await expect(page.getByTestId("gen-checks")).toContainText("within the original part (exact distance)");
+  // walls: measured on every triangle of the mesh, not sampled (judge-pass log #42). Either wording is a
+  // true statement about this run; which one depends on the optimiser's result on this machine
+  await expect(page.getByTestId("gen-checks")).toContainText(
+    /(no wall under 0\.8 mm|walls under 0\.8 mm: [\d.]+ mm², thinnest [\d.]+ mm) \(every triangle measured\)/);
 
   // the viewport shows the generated shape (orange), and the original on request
   await page.waitForTimeout(1200);

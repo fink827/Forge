@@ -430,7 +430,12 @@ export default function GenerativePanel() {
           <div className="mt-2.5 font-mono text-[10px] leading-relaxed text-slate-500" data-testid="gen-checks">
             <CheckCircle2 size={10} className="mr-1 inline text-emerald-400" />
             watertight · {r.checks.shells} shell · {r.mesh.triangle_count.toLocaleString()} triangles ·{r.checks.self_intersections === 0 ? " no self-intersections ·" : ""} volume {r.checks.volume_error_pct >= 0 ? "+" : ""}{r.checks.volume_error_pct.toFixed(2)} % vs voxels ·
-            thinnest wall {r.checks.min_wall_mm == null ? "—" : `${r.checks.min_wall_mm.toFixed(2)} mm`} (ray cast) ·
+            {r.checks.thin_walls
+              ? (r.checks.thin_walls.triangles === 0
+                ? ` no wall under ${r.checks.thin_walls.limit_mm} mm (every triangle measured) ·`
+                : ` walls under ${r.checks.thin_walls.limit_mm} mm: ${r.checks.thin_walls.area_mm2 < 10 ? r.checks.thin_walls.area_mm2.toFixed(1) : r.checks.thin_walls.area_mm2.toFixed(0)} mm², thinnest ${r.checks.thin_walls.min_mm?.toFixed((r.checks.thin_walls.min_mm ?? 1) < 0.095 ? 3 : 2)} mm (every triangle measured) ·`)
+              : ` thinnest wall ${r.checks.min_wall_mm == null ? "—" : `${r.checks.min_wall_mm.toFixed(2)} mm`} (ray cast) ·`}
+            {r.checks.sheet_samples ? ` ${r.checks.sheet_samples.toLocaleString()} thin spots given their voxels' thickness ·` : ""}
             {r.checks.outside_part_mm != null && (r.checks.outside_part_mm < 0.0005
               ? " within the original part (exact distance) ·"
               : ` ${r.checks.outside_part_mm.toFixed(3)} mm outside the original part ·`)}

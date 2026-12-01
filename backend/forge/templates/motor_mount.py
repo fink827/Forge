@@ -123,6 +123,11 @@ class MotorMountAssemblyTemplate(Template):
         if m:
             ctx.set("gussets", False)
             ctx.consume(m)
+        m = ctx.find(r"\b(?:remove|delete|drop|no|without|leave\s+out)\s+(?:the\s+)?(?:coupl(?:er|ing)|output\s+shaft)\b")
+        if m:  # judge-pass log #67
+            ctx.assumptions.append("The motor mount always includes its coupler and output shaft; FORGE has no option "
+                                   "to leave them out (their sizes are in Params).")
+            ctx.consume(m)
         m = ctx.find(r"\bnema\s*(\d+)\b")
         if m:
             if m.group(1) != "17":

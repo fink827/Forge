@@ -884,8 +884,9 @@ class RuleInterpreter:
         # feet ("3 feet", "2 ft", "a 1-foot plate") as inches, so the size is read (and one past the
         # part's limit is refused with that limit) instead of being listed as not understood
         t = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)[\s-]*(?:feet|foot|ft)\b", lambda m: f"{float(m.group(1)) * 12:g} inch", t)
-        # "remove the vents", "get rid of all the holes", "without any fillets" → "no vents" …
-        t = re.sub(r"\b(?:remove|delete|drop|eliminate|get rid of|take (?:off|away|out)|without)\s+"
+        # "remove the vents", "get rid of all the holes", "without any fillets" → "no vents" …; "undo the
+        # fillet" too (a whole message "undo that" never gets here: routes/chat.py handles it as a command)
+        t = re.sub(r"\b(?:remove|delete|drop|eliminate|get rid of|take (?:off|away|out)|without|undo)\s+"
                    r"(?:all\s+)?(?:the\s+|any\s+|its\s+)?", "no ", t)
         t = re.sub(r"\bno\s+an?\s+(?=[a-z])", "no ", t) if re.search(r"\bwithout\s+an?\s", message.lower()) else t  # "without a lid"
         t = re.sub(r"\bno\s+(?:the|any|all)\s+", "no ", t)
@@ -1857,9 +1858,13 @@ class RuleInterpreter:
                      f"Read {v:g} mm as the {tpl.param(prim).label.lower()}.")
                 t = t.replace(sizes[0].group(0), " ")
         if action == "modify" and not updates and not material and feats in (None, (current or {}).get("features")):
+            # what the part type's own phrases said about the request ("Only NEMA 17 motors are supported…"),
+            # instead of the general reply (judge-pass log #67)
+            said = " ".join(a for a in assumptions if a)
             return Interpretation(DesignAction(
                 action="clarify",
                 explanation=((zero_note + " (Offline rule-based parser.)") if zero_note else
+                             (said + " No change made. (Offline rule-based parser.)") if said else
                              "I couldn't identify a supported change in that request. Try e.g. "
                              "'make it 20% wider', 'change the shaft hole to 6 mm', 'add six "
                              "mounting holes', 'add a 1 mm chamfer'. (Offline rule-based parser — "

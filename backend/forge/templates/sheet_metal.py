@@ -143,9 +143,15 @@ class SheetMetalBracketTemplate(Template):
         if m:
             ctx.set("bend_radius", float(m.group(1) or m.group(2)))
             ctx.consume(m)
-        m = ctx.find(rf"(?:bent|bend|folded|fold)\s+(?:at\s+|to\s+|by\s+)?{num}\s*(?:°|deg(?:rees?)?)|{num}\s*(?:°|deg(?:rees?)?)\s+bend")
+        m = ctx.find(rf"(?:bent|bend|folded|fold)\s+(?:it\s+|the\s+(?:upright|flange|sheet)\s+)?(?:at\s+|to\s+|by\s+)?{num}\s*(?:°|deg(?:rees?)?)"
+                     rf"|{num}\s*(?:°|deg(?:rees?)?)\s+bend")
         if m:
             ctx.set("bend_angle", float(m.group(1) or m.group(2)))
+            ctx.consume(m)
+        m = ctx.find(r"\bgussets?\b")  # judge-pass log #67: said instead of "I couldn't identify a supported change"
+        if m:
+            ctx.assumptions.append("FORGE's sheet-metal part has no gussets; a thicker sheet or a shorter upright "
+                                   "makes it stiffer.")
             ctx.consume(m)
         m = ctx.find(rf"k[\s-]?factor\s+(?:of\s+)?{num}")
         if m:

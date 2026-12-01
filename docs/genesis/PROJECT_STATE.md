@@ -29,7 +29,7 @@ or makes the repository public.
 |---|---|---|
 | Backend `pytest -q` | **1072 passed** (24 min 17 s) | 2026-11-30 (night), the design-review integration on `1c48075` |
 | Browser `playwright test` | **43 passed** in one run (22.2 min) | 2026-11-30 (night), the design-review integration on `1c48075` |
-| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-11-30 (night), rebuilt clean on `84b230e` (518 MB; start 16 s, Draft generative 39 s, all 5 processes it started ended with it); the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
+| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-12-01, rebuilt clean on `dd5ce4d` (522 MB; start 17 s, Draft generative 40 s, all 5 processes it started ended with it); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |
 

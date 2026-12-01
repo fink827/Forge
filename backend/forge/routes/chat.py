@@ -49,6 +49,9 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
         return await fix_project(pid, p, FixRequest(), said=req.message)
     history = db.recent_messages(pid, 10)
     db.add_message(pid, "user", req.message)
+    cmd = ai.chat_command(req.message)
+    if cmd:  # "undo that", "thanks!": handled here, the same with or without a key
+        return await _chat_command(cmd, pid, p)
     asked = ai.measurement_question(req.message) if current else []
     if asked:  # "what is the mass?": answered from the design's own measurements, nothing changes
         try:
@@ -109,6 +112,33 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
             reply = act.explanation or "I couldn't map that request to a supported design change."
     m = db.add_message(pid, "assistant", reply, version["id"] if version else None, meta)
     return {"project": db.get_project(pid), "reply": m, "build": build, "version": version}
+
+
+async def _chat_command(cmd: str, pid: str, p: dict) -> dict:
+    """Undo and redo move the current version back or forward, exactly as the toolbar's buttons do
+    (no new version); thanks and hello get a short reply. Nothing here is interpreted by AI."""
+    vs = sorted(p.get("versions", []), key=lambda v: v["number"])
+    i = next((k for k, v in enumerate(vs) if v["id"] == p.get("head_version_id")), -1)
+    build = None
+    if cmd in ("undo", "redo"):
+        j = i - 1 if cmd == "undo" else i + 1
+        if i < 0 or not 0 <= j < len(vs):
+            reply = ("There's nothing to undo: " + ("no design yet." if i < 0 else f"v{vs[i]['number']} is the first version.")
+                     if cmd == "undo" else "There's nothing to redo: this is the latest version.")
+        else:
+            v = vs[j]
+            build = await _build(v["spec"])
+            db.set_head(pid, v["id"])
+            what = f" (“{v['message']}”)" if v.get("message") else ""
+            reply = (f"{'Undone' if cmd == 'undo' else 'Redone'}: back to v{v['number']}{what}. "
+                     f"Every version stays in Design History.")
+    elif cmd == "thanks":
+        reply = "You're welcome."
+    else:
+        reply = ("Hello. Describe a part with its sizes, for example “a 65 mm wheel, 15 mm wide, with a 4 mm "
+                 "D-shaped shaft hole”, or ask for a change to the current design.")
+    m = db.add_message(pid, "assistant", reply, None, {"engine": "rules", "action": cmd})
+    return {"project": db.get_project(pid), "reply": m, "build": build, "version": None}
 
 
 def _measured_answer(asked: list[str], build: dict, project: dict) -> str:

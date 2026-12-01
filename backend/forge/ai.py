@@ -463,6 +463,28 @@ MEASURE_QUESTIONS = [  # (what is asked, how it is asked)
 ]
 
 
+# Chat words that aren't design requests (judge-pass log #22: "undo that" and "thanks!" got "I couldn't
+# identify a supported change"). The whole message must be the command, so "undo the fillet" or
+# "thanks, now make it wider" still go to the interpreter.
+_POLITE = r"(?:\s*,?\s*please)?"
+CHAT_COMMANDS = [
+    ("undo", re.compile(r"^\s*(?:please\s+)?(?:undo|revert|go\s+back|take\s+(?:that|it)\s+back)"
+                        r"(?:\s+(?:that|it|this|(?:the\s+)?last\s+(?:change|edit|step)))?" + _POLITE + r"[\s.!]*$", re.I)),
+    ("redo", re.compile(r"^\s*(?:please\s+)?redo(?:\s+(?:that|it|this))?" + _POLITE + r"[\s.!]*$", re.I)),
+    ("thanks", re.compile(r"^\s*(?:thanks|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|very\s+much))?"
+                          r"(?:\s*,?\s*(?:forge|claude))?[\s.!]*$", re.I)),
+    ("hello", re.compile(r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))(?:\s+(?:there|forge|claude))?[\s.!]*$", re.I)),
+]
+
+
+def chat_command(message: str) -> str | None:
+    """'undo', 'redo', 'thanks' or 'hello' when the whole message is that, else None."""
+    for name, rx in CHAT_COMMANDS:
+        if rx.match(message):
+            return name
+    return None
+
+
 def measurement_question(message: str) -> list[str]:
     """What a question about the current design asks for ("mass", "size", …), in this order; [] when
     it is not such a question (then it goes to the interpreter as before)."""

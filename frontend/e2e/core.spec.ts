@@ -33,7 +33,7 @@ test("NL wheel → edit → measurements → verified exports", async ({ page, r
   await expect(page.getByText("Min wall (ray-cast)").first()).toBeVisible();
 
   // Make tab: HLR drawings render as SVG polylines
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByText("Recommended:").first()).toBeVisible();
   await expect.poll(async () => page.locator("aside polyline").count()).toBeGreaterThan(100);
 

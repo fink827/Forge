@@ -22,7 +22,7 @@ async function make(page: Page, text: string) {
 
 test("26 sheet-metal bracket with its flat pattern", async ({ page }) => {
   await make(page, "Make a sheet metal bracket from 2 mm aluminium, 40 mm and 30 mm flanges, 50 mm wide, with two M4 holes in each flange.");
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await page.getByTestId("flat-pattern").scrollIntoViewIfNeeded();
   await settle(page, 2000);
   await page.screenshot({ path: path.join(SHOTS, "26-sheet-metal-flat-pattern.png") });

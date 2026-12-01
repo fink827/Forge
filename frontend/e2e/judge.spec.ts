@@ -105,7 +105,7 @@ test("inches: every length on the Analysis and Make tabs is in the unit shown", 
   await page.getByRole("button", { name: "in", exact: true }).click();
   await expect(page.getByText("0.118 in").first()).toBeVisible();
   await expect(page.getByText("p5 0.118 · median 0.157")).toBeVisible();     // was still "p5 3.00 · median 4.00"
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByText(/0\.59 in tall/)).toBeVisible();
   const first = page.locator("aside").last().locator("table tbody tr").first();
   await expect(first).toContainText("+Z up");

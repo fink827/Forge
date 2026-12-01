@@ -43,7 +43,7 @@ test("02–05 wheel demo, analysis, drawings, compare", async ({ page }) => {
   await settle(page, 800);
   await shot(page, "03-analysis-measured-vs-estimated");
 
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect.poll(async () => page.locator("aside polyline").count()).toBeGreaterThan(100);
   await page.getByText("Drawing views (HLR)").scrollIntoViewIfNeeded();
   await settle(page, 600);

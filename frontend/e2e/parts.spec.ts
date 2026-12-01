@@ -27,7 +27,7 @@ test("timing pulley from plain language; bearing housing restyled via parameters
   await expect(page.getByText(/OD Ø12\.224 mm/).first()).toBeVisible();
   await expect(page.getByText("Groove profile is community-measured")).toBeVisible();
   // purchased hardware inferred from the design appears in the in-app BOM
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByText(/GT2 2 mm timing belt, 6 mm wide/)).toBeVisible();
   await expect(page.getByText("Set screw (tap Ø2.5)")).toBeVisible();
 
@@ -53,7 +53,7 @@ test("real ISO thread: bolt from plain language, thread feature highlight, simpl
   await expect(page.getByText(/ISO 68-1 basic profile/)).toBeVisible();
   await page.getByRole("button", { name: "Features" }).click();
   await expect(page.locator('[data-feature="Thread"]')).toBeVisible();
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByText(/ISO 6410 convention/)).toBeVisible({ timeout: 30_000 });
 });
 
@@ -94,7 +94,7 @@ test("assembly: motor mount from plain language, measured mates, exploded view, 
   await expect(explode).toHaveValue("1");
   await explode.fill("0");
   // the BOM counts the purchased screws together and lists the motor once
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByText("ISO 4762 M3×8 socket head cap screw")).toBeVisible();
   await expect(page.getByText(/NEMA 17 stepper motor/)).toBeVisible();
   // a screw that is too long runs into the motor: found, measured and failed
@@ -119,7 +119,7 @@ test("sheet metal: bracket from plain language, flat pattern, verified DXF expor
   await page.getByRole("button", { name: "Analysis" }).click();
   // L = 40 + 30 − BD, BD = 2·(2+2) − (π/2)·(2 + 0.44·2) = 3.476
   await expect(page.getByText(/L = 40 \+ 30 − 3\.476 = 66\.524 mm/)).toBeVisible();
-  await page.getByRole("button", { name: "Make" }).click();
+  await page.getByRole("button", { name: "Make", exact: true }).click();
   const flat = page.getByTestId("flat-pattern");
   await expect(flat).toContainText("66.52 × 50.0 mm");
   await expect(flat.locator("svg circle")).toHaveCount(4);

@@ -9,7 +9,7 @@ from .. import ai
 from ..materials import MATERIALS
 from ..spec import default_spec
 from ..templates import TEMPLATES
-from ..worker import POOL
+from ..worker import POOL, TIMEOUT_S as CAD_TIMEOUT_S
 
 log = logging.getLogger("forge.api")
 router = APIRouter()
@@ -42,7 +42,28 @@ async def health():
             "kernel": f"OpenCascade via OCP {ocp_version}", "cadquery": cadquery.__version__,
             "llm": {"configured": cfg["configured"], "byok": cfg["byok"], "model": cfg["model"],
                     "mode": "llm" if cfg["configured"] else "byok" if cfg["byok"] else "rules"},
-            "templates": len(TEMPLATES), "fea": _fea_available(), "generative": _generative_available()}
+            "templates": len(TEMPLATES), "fea": _fea_available(), "generative": _generative_available(),
+            "host": _host()}
+
+
+def _host() -> dict:
+    """How long the heavy requests take on this server, for the app's hints: the defaults are the
+    development Mac's; a slower host states its own, measured with backend/scripts/host_timing.py
+    (docs/DEPLOY_VM.md step 7)."""
+    import os
+
+    from .generative import RESOLUTIONS
+
+    times = {}
+    for item in os.environ.get("FORGE_GENERATIVE_TIMES", "").split(","):
+        k, _, v = item.partition("=")
+        if k.strip() in ("draft", "fast", "high") and v.strip():
+            times[k.strip()] = v.strip()
+    out = {"cad_timeout_s": CAD_TIMEOUT_S, "generative_resolutions": list(RESOLUTIONS), "generative_times": times,
+           "times_measured_on": os.environ.get("FORGE_TIMES_MEASURED_ON", "").strip() or None}
+    minutes = os.environ.get("FORGE_DEMO_MINUTES", "").strip()
+    out["demo_minutes"] = int(minutes) if minutes.isdigit() else None
+    return out
 
 
 @router.get("/api/templates")

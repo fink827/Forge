@@ -41,6 +41,10 @@ log = logging.getLogger("forge.api")
 router = APIRouter()
 
 TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_TIMEOUT", "600"))
+# The resolutions this server runs: a slow host leaves out the ones that can't finish within
+# TIMEOUT_S (on the 2-vCPU website, high ran past 600 s; docs/evidence/host-timing.md).
+RESOLUTIONS = tuple(r for r in os.environ.get("FORGE_GENERATIVE_RESOLUTIONS", "draft,fast,high").replace(" ", "").split(",")
+                    if r in ("draft", "fast", "high")) or ("draft", "fast", "high")
 STEP_TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_STEP_TIMEOUT", "180"))  # simplify, build, write, re-read
 MAX_GLOBAL = LONG_WORKERS  # one run per worker of the generative pool; builds and exports have their own
 MAX_JOBS = 16
@@ -255,6 +259,10 @@ def _setup(req: GenerativeRequest) -> tuple[dict, dict]:
 @router.post("/api/generative/stream")
 async def generative_stream(req: GenerativeRequest, request: Request, owner: str = Depends(client_id)):
     spec = _validate_spec(req.spec)
+    if req.resolution not in RESOLUTIONS:
+        raise DesignError(f"The {req.resolution} resolution isn't offered on this server: it takes longer than its "
+                          f"{TIMEOUT_S / 60:.0f}-minute limit here. Use {' or '.join(r.capitalize() for r in RESOLUTIONS)}, "
+                          "or the desktop app, which runs every resolution on your own computer.")
     setup, options = _setup(req)
     key = _workspace(owner, request)
     refused = claim(key)

@@ -121,6 +121,10 @@ export interface ProjectSummary {
 export interface Health {
   status: string; cad: string; kernel: string; cadquery: string; fea?: boolean; generative?: boolean;
   llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules" }; templates: number;
+  /** this server's limits and measured times (a slow host states its own; absent on older servers) */
+  host?: { cad_timeout_s: number; generative_resolutions: ("draft" | "fast" | "high")[];
+           generative_times: Partial<Record<"draft" | "fast" | "high", string>>; times_measured_on: string | null;
+           demo_minutes: number | null };
 }
 export interface SavedComponent { id: string; name: string; spec: Spec; summary: Version["summary"]; created_at: number }
 export interface Views {

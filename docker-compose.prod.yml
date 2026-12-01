@@ -11,6 +11,16 @@ services:
       # Caddy replaces any client-sent X-Forwarded-For with the client's IP; Next.js may add one
       # more hop. The backend takes the 2nd entry from the right, or the only one.
       FORGE_TRUSTED_PROXIES: "2"
+      # Limits and hints for a small host. Measured on the Google Cloud e2-standard-2 (2 vCPU) that
+      # serves the website, 3-5x slower than the development Mac (docs/evidence/host-timing.md,
+      # 2026-12-01): huge gear pairs ran past 45 s, a high-resolution generative run past 600 s,
+      # draft took 152 s and fast 406 s, the guided demo about 4.5 min. Another host: re-time it
+      # (docs/DEPLOY_VM.md step 7) and set these in .env.
+      FORGE_CAD_TIMEOUT: ${FORGE_CAD_TIMEOUT:-90}
+      FORGE_GENERATIVE_RESOLUTIONS: ${FORGE_GENERATIVE_RESOLUTIONS:-draft,fast}
+      FORGE_GENERATIVE_TIMES: ${FORGE_GENERATIVE_TIMES:-draft=≈ 2½ min,fast=≈ 7 min}
+      FORGE_TIMES_MEASURED_ON: ${FORGE_TIMES_MEASURED_ON:-this server (2 vCPU)}
+      FORGE_DEMO_MINUTES: ${FORGE_DEMO_MINUTES:-5}
   frontend:
     ports: !reset []
   caddy:

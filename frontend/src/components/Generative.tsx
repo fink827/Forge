@@ -269,12 +269,21 @@ export default function GenerativePanel() {
       )}
       <div className="mt-2 flex items-center gap-1.5">
         <span className="text-[10.5px] text-slate-500">Resolution</span>
-        {RES.map((o) => (
-          <button key={o.id} disabled={running} onClick={() => setGen({ resolution: o.id })} data-testid={`gen-res-${o.id}`}
-            title={`${o.voxels}, ${o.time} on an Apple M1`} className={chip(gen.resolution === o.id)}>
-            {o.label} <span className="text-[9.5px] text-slate-500">{o.time}</span>
-          </button>
-        ))}
+        {RES.map((o) => {
+          // a slower server states its own measured times, and leaves out what can't finish there
+          const host = health?.host;
+          const offered = !host || host.generative_resolutions.includes(o.id);
+          const time = host?.generative_times[o.id] ?? o.time;
+          const where = host?.times_measured_on ?? "an Apple M1";
+          return (
+            <button key={o.id} disabled={running || !offered} onClick={() => setGen({ resolution: o.id })} data-testid={`gen-res-${o.id}`}
+              title={offered ? `${o.voxels}, ${time} on ${where}`
+                : `${o.voxels}: takes longer than this server's limit. The desktop app runs it on your own computer.`}
+              className={clsx(chip(gen.resolution === o.id), !offered && "cursor-not-allowed opacity-40")}>
+              {o.label} <span className="text-[9.5px] text-slate-500">{offered ? time : "desktop app"}</span>
+            </button>
+          );
+        })}
       </div>
 
       {running ? (

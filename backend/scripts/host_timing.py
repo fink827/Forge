@@ -123,6 +123,11 @@ def run(base: str, skip_high: bool) -> dict:
     if status != 200 or not health or health.get("cad") != "ok":
         sys.exit(f"health check failed: {status} {health}")
     print("health:", json.dumps(health))
+    # a host that states its own limits (docker-compose.prod.yml): time against those
+    host = health.get("host") or {}
+    cad_limit = float(host.get("cad_timeout_s") or CAD_LIMIT_S)
+    offered = host.get("generative_resolutions") or ["draft", "fast", "high"]
+    hints = {"draft": "≈ ½ min", "fast": "≈ 1½ min", "high": "≈ 3–5 min", **(host.get("generative_times") or {})}
 
     for name, spec, source in BUILDS:
         t = time.perf_counter()
@@ -130,7 +135,7 @@ def run(base: str, skip_high: bool) -> dict:
         dt = time.perf_counter() - t
         ok = status == 200 and isinstance(res, dict) and not res.get("error")
         note = source if ok else f"{source}; {status}: {(res or {}).get('error', '')}"[:200]
-        rows.append(row(name, dt, CAD_LIMIT_S, ok, note))
+        rows.append(row(name, dt, cad_limit, ok, note))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {name}")
 
     bracket = {"template": "bracket", "params": {}}
@@ -144,7 +149,7 @@ def run(base: str, skip_high: bool) -> dict:
                                                   "quality": quality})
         dt = time.perf_counter() - t
         ok = status == 200 and isinstance(res, dict) and not res.get("error")
-        rows.append(row(f"FEA, bracket, {quality} mesh", dt, FEA_LIMIT_S, ok, "" if ok else str(res)[:200]))
+        rows.append(row(f"FEA, bracket, {quality} mesh", dt, max(cad_limit, FEA_LIMIT_S), ok, "" if ok else str(res)[:200]))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
 
     # design review, "fix all": a rebuild per fix, and searches by rebuilding for measured checks
@@ -159,7 +164,7 @@ def run(base: str, skip_high: bool) -> dict:
         ok = status == 200 and isinstance(res, dict) and applied >= want
         note = (f"{applied} fix(es) kept, each checked on the rebuilt part" if ok
                 else f"{status}: {str((res or {}).get('error', res))[:150]}")
-        rows.append(row(name, dt, REVIEW_LIMIT_S, ok, note))
+        rows.append(row(name, dt, max(cad_limit, REVIEW_LIMIT_S), ok, note))
         print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {name}")
 
     # sizing: "as light as possible while holding 5 kg at a safety factor of 2" (coarse search, fine confirmation)
@@ -174,8 +179,12 @@ def run(base: str, skip_high: bool) -> dict:
     rows.append(row("Sizing, bracket, 5 kg at SF 2", dt, OPT_LIMIT_S, ok, note))
     print(f"{rows[-1]['seconds']:7.1f} s  {rows[-1]['verdict']:22s} {rows[-1]['name']}")
 
-    hints = {"draft": "UI says ≈ ½ min", "fast": "UI says ≈ 1½ min", "high": "UI says ≈ 3–5 min"}
     for res_name in ("draft", "fast") + (() if skip_high else ("high",)):
+        if res_name not in offered:
+            rows.append({"name": f"Generative, bracket, {res_name}", "seconds": 0.0, "limit_s": GEN_LIMIT_S,
+                         "verdict": "not offered", "note": "this host leaves it out (FORGE_GENERATIVE_RESOLUTIONS)"})
+            print(f"{'':>7}    not offered            Generative, bracket, {res_name}")
+            continue
         body = {"spec": bracket, "fixtures": sug["fixtures"], "loads": loads, "target_fraction": 0.4,
                 "resolution": res_name}
         t = time.perf_counter()
@@ -183,7 +192,7 @@ def run(base: str, skip_high: bool) -> dict:
         dt = time.perf_counter() - t
         last = events[-1] if events else {}
         ok = status == 200 and last.get("type") == "result"
-        note = hints[res_name] + (f"; first event after {first:.1f} s" if first is not None else "")
+        note = f"UI says {hints[res_name]}" + (f"; first event after {first:.1f} s" if first is not None else "")
         if not ok:
             note += f"; ended with {last.get('type')}: {str(last.get('message', ''))[:150]}"
         rows.append(row(f"Generative, bracket, {res_name}", dt, GEN_LIMIT_S, ok, note))

@@ -180,7 +180,7 @@ function EmptyState() {
         </div>
         <button disabled={!!busy} onClick={() => runTour()}
           className="mt-4 flex w-fit items-center gap-2 whitespace-nowrap rounded-lg bg-[#ff6b2c]/10 px-3 py-2 text-[12.5px] font-medium text-[#ffb17a] ring-1 ring-[#ff6b2c]/40 transition hover:bg-[#ff6b2c]/20 disabled:opacity-40">
-          <PlayCircle size={15} />Run the 2-minute guided demo
+          <PlayCircle size={15} />Run the {health?.host?.demo_minutes ?? 2}-minute guided demo
           <span className="hidden text-[10.5px] font-normal text-orange-200/50 xl:inline">real requests, nothing pre-recorded</span>
         </button>
         <StepImportCard />

@@ -130,6 +130,12 @@ P1 or P2 is open and listed in the return brief.
   16,000 up; the snap-fit in the Box domain is refused at Draft (6.2 vs 4.8 mm²) and delivers at
   Fast. The refusal now says the face came out larger and to use a finer resolution or a larger
   load face.
+- **#22 (the rest):** "undo that" (also "undo", "go back", "revert that", "redo") moves the current
+  version back or forward exactly as the toolbar's buttons do, and says which version is now shown;
+  "thanks!" and "hi" get a short reply. The whole message must be the command ("undo the fillet"
+  still goes to the interpreter); no app prompt or eval-set request is taken for one, and none
+  overlaps the design review's fix phrases. `tests/test_chat_commands.py`. "make it red" and "add a
+  keyway" keep the "couldn't identify a supported change" reply: FORGE has no colour and no keyway.
 - **#36:** a dimension tag near the viewport's edge is moved in until its text fits. At 390 px the
   Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
   (the phone browser test checks it, and fails with the old code).

@@ -118,7 +118,7 @@ with and without the Caddy HTTPS proxy (`docker-compose.prod.yml`, runbook
 
 The fastest way: press **Run the 2-minute guided demo** on the start screen. It drives the
 real app (no recordings) through a wheel from plain language, a conversational edit, measured
-analysis, a feature → face trace, a moving belt drive, an FEA load check on a bracket, and a
+analysis, a design-review fix re-measured on the rebuilt wheel, a feature → face trace, a moving belt drive, an FEA load check on a bracket, and a
 generative-design run on that bracket that a separate FEA then verifies.
 
 By hand:
@@ -129,7 +129,9 @@ By hand:
 3. Type: *"Make the wheel 20% wider and add traction grooves."* The chat shows a verified diff
    (Width 15 → 18 mm, Traction grooves 0 → 24), and the D-shaft parameters are unchanged.
 4. **Analysis** tab: exact volume, mass (density × volume), ray-cast minimum wall, and
-   labelled checks.
+   labelled checks. The **Design review** card lists the wheel's print warning with its fix:
+   **Fix it and re-check** moves the web flush with one face, rebuilds the wheel and shows
+   "Print orientation warn → pass".
 5. **Make** tab: print-orientation ranking, filament estimate, BOM, hidden-line drawings.
 6. **Export → STEP / STL.** Each download carries a verification report: the STEP is
    re-imported and volume-compared; the STL is checked watertight and volume-matched.
@@ -195,6 +197,19 @@ Every check in the UI and PDF is tagged with what kind of result it is:
 
 These checks are rule-of-thumb estimates; the stress analysis lives in the FEA tab (below). FORGE
 does **not** certify parts as safe.
+
+### Design review: fixes that are checked on the rebuilt part
+
+Each warning or failure comes with the change that cures it. `backend/forge/review.py` holds a
+table of which dimension cures which check (87 ways to cure 54 checks across 16 part types) and
+searches for the smallest change, on a 0.1 mm grid, for which the part type's own check passes.
+Applying a fix rebuilds the part and runs every check again; the fix is kept only if its check
+passes on the rebuilt part and no other check is worse. Measured checks are handled by rebuilding:
+a wheel's print overhang (a flush web), the web between a coupler's bores (lengthened step by step
+until the ray-cast wall passes), a thinnest wall that is one thickness parameter. Fixes that
+change how the part fits others are offered as decisions and never applied by "Fix all". Type
+"fix the warnings" or "make it printable" in the chat, or use the Design review card in the
+Analysis tab. Deterministic rules, not AI. Evidence: `docs/evidence/review/`.
 
 ### Feature tree → faces
 
@@ -345,13 +360,14 @@ SQLite by canonical spec hash and are private to the workspace.
 ## Tests
 
 ```bash
-cd forge/backend && .venv/bin/python -m pytest -q    # 938 backend tests (about 25–30 min on an 8-core Mac; the optimiser tests run real FEA and topology-optimisation loops)
+cd forge/backend && .venv/bin/python -m pytest -q    # 1072 backend tests (about 25–30 min on an 8-core Mac; the optimiser tests run real FEA and topology-optimisation loops)
 cd forge/backend && .venv/bin/python scripts/feature_evidence.py   # regenerates docs/evidence/features/ (every quoted number, ~6 min)
 cd forge/backend && .venv/bin/python scripts/sweep_templates.py    # random parameter sweep of the newer part types (~3 min)
+cd forge/backend && .venv/bin/python scripts/review_evidence.py    # regenerates docs/evidence/review/ (design-review fixes on rebuilt parts, ~5–7 min)
 ```
 
 ```bash
-cd forge/frontend && npm run test:e2e                 # 38 Playwright browser tests (starts/reuses both servers)
+cd forge/frontend && npm run test:e2e                 # 43 Playwright browser tests (starts/reuses both servers)
 cd forge/frontend && npm run screenshots              # regenerates docs/screenshots/*.png (Devpost)
 cd forge/frontend && npm run demo-video && ../backend/.venv/bin/python video/postprocess.py
                                                       # docs/demo/forge-demo.mp4: real app, captioned;
@@ -369,7 +385,10 @@ feature highlight, ISO 6410 drawing note), FEA from the tab and from a chat ques
 legend, equilibrium, invalidation on edit), sizing from a chat request (new version, run
 table), a belt drive's motion at the right ratio, the whole guided demo, and two generative-design
 runs (live iterations, a verified result, the generated shape read back from WebGL pixels, a real
-STL download; mirror symmetry, a second load case and the refusal of an asymmetric request).
+STL download; mirror symmetry, a second load case and the refusal of an asymmetric request), and the
+design review (a thin-walled enclosure fixed from the card with before → after, "fix the warnings"
+on a wheel, a decision left to the user, a load sized from the card, a template's warning fixed in
+the Params tab, a screw clash cured).
 
 The suite covers:
 
@@ -414,6 +433,8 @@ The suite covers:
 - NL → validated spec → OpenCascade B-rep for 16 part families plus the feature-based custom
   part, including assemblies of up to nine parts.
 - Feature tree → 3D face highlight (and face → feature), traced through the build history.
+- Design review: verified fixes for check warnings, from the Analysis tab or the chat, with a
+  decision left to the user wherever a fix changes how the part fits others.
 - Custom-part revolve, linear pattern and shell; timing-belt pulley and bearing housing.
 - Real ISO metric threads (bolts, rods, nuts, tapped holes), helical gears, loft and sweep.
 - Linear-static FEA with validated accuracy, from the FEA tab or a plain-language load

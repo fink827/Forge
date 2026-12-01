@@ -56,9 +56,11 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   Pico) is sized around the board's published outline with 2 mm clearance, and the reply says
   what it leaves to the user (the height, openings for connectors that stick out). Questions
   ("what is the mass?", "how big is it?") are answered from the design's measured volume, mass and
-  bounding box, labelled as measured.
-- **Not AI:** the CAD kernel, measurements, FEA and the sizing optimiser are deterministic
-  engineering code. The AI decides *what* to build; physics-based code decides whether it works.
+  bounding box, labelled as measured; "undo that" steps back a version, as the toolbar's button does.
+- **Not AI:** the CAD kernel, measurements, FEA, the sizing optimiser and the design review's fixes
+  are deterministic engineering code (the review is a table of which dimension cures which check
+  and a search for the smallest change that passes, confirmed by rebuilding). The AI decides *what*
+  to build; physics-based code decides whether it works.
 - **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
   fixed set of realistic requests and builds every result with the kernel.
 - **Status, stated plainly:** the Claude path is built and covered by unit tests against a
@@ -107,6 +109,15 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   busy with other work, 2026-11-30: an M8 × 30 bolt 5.5 s, an M10 × 30 13 s, an M8 × 50
   11–18 s; long threads are meshed in strips, which took the M8 × 50 down from 45–48 s;
   `docs/streams/d-judge-pass-log.md` #63).
+- **Design review limits:** one dimension per fix; a warning that needs two dimensions changed
+  together has no automatic fix and says so. "Fix all" never changes a dimension other parts depend
+  on (a bore, a tooth count, an outside size): those are offered as decisions. In a sweep of 225
+  random valid designs across 16 part types, 148 had warnings or failures (263 in all): "fix all"
+  cured 75, left 80 as decisions (68 of them held when taken one at a time), 4 that it tried and did
+  not keep, and 104 with no automatic fix (the most frequent: a belt drive's print overhang, 21 times,
+  and thin measured walls on belt drives, pulleys and snap-fits, 34). No kept fix failed its check on
+  the rebuilt part and no design ended with a check worse than before (`docs/evidence/review/`). The
+  checks are printing and rule-of-thumb checks, not a strength guarantee.
 - **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
   keep this line only if the website is live]; heavy requests from several visitors at once
   queue; when one runs over its time limit the CAD workers restart, and other builds, exports
@@ -131,7 +142,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   (README → Quick start). If the website is down, the demo video below shows the whole flow.
 
 ## 6. Screenshots
-See the image gallery list at the end of this file (`docs/screenshots/`, 31 images).
+See the image gallery list at the end of this file (`docs/screenshots/`, 33 images).
 
 ## 7. Source code
 [TODO Matthew: https://github.com/fink827/Forge once it is public]. MIT licence. Setup
@@ -164,6 +175,12 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - It measures the part: exact volume, surface area, mass from material density, minimum wall
   thickness by ray casting, and print-overhang area for six orientations. Every number is
   labelled as measured, estimated or rule-of-thumb.
+- **It fixes what it flags, and proves the fix.** Every build runs engineering checks. For each
+  warning FORGE shows the exact change that cures it ("Wall thickness 1 → 1.6 mm"), applies it on
+  one click, rebuilds the part and runs every check again. A fix is kept only if its check passes
+  on the rebuilt part and no other check got worse; otherwise the design is left as it was and
+  FORGE says what it measured. Fixes that change how the part fits others (a bore, a tooth count)
+  are offered but left to you. These are engineering rules and a deterministic search, not AI.
 - It exports **verified** files. Each STEP is re-imported and volume-checked, and each STL is
   checked watertight before you get it. It also generates 3MF, a 2-page PDF with hidden-line
   drawings and a BOM, and the editable JSON spec.
@@ -265,7 +282,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 938 backend tests and 38 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 1072 backend tests and 43 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
@@ -337,6 +354,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - No key or account needed to try it: FORGE runs keyless on its offline parser, and the Mac app
   carries its own Python, CAD kernel, mesher and solvers and passes a smoke test in a bare
   environment.
+- FORGE repairs its own output and shows its work: a fix is a rebuilt part with every check run
+  again, before → after, and it is refused when the rebuilt part does not pass.
 - When FORGE can't do something, it says so: the parser reports numbers it couldn't place, the
   stress limit says when its target wasn't reached, and the limits are listed above.
 
@@ -401,6 +420,8 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 29. `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
 30. `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
 31. `31-share-page.png`: a shared design as someone with the link sees it.
+32. `32-design-review-warnings.png`: three warnings on a wheel, each with the exact fix.
+33. `33-design-review-fixed.png`: after "Fix all": rebuilt, every check run again, before → after.
 
 ## Try it
 - Code: [TODO Matthew: GitHub link]

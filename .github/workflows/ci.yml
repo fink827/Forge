@@ -21,7 +21,8 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-24.04  # x86-64: gmsh/pyamg (FEA) have wheels here; pinned: apt failed on the 26.04 image
-    timeout-minutes: 45
+    # the suite alone took 36.6 min here on 2026-12-01 (1085 tests) and one run reached the old 45 min limit
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: backend

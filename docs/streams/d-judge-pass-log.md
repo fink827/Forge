@@ -126,8 +126,8 @@ P1 or P2 is open and listed in the return brief.
   end face loaded, both domains accept a 60 % target.
 - **#44:** a loaded face that comes out *larger* on the generated shape is no longer blamed on
   material left unconnected. Measured: the default bracket re-meshed whole (nothing removed)
-  finds 116 and 121 mm² on its 104 mm² leg end at 4,000 and 8,000 voxels and passes the check from
-  16,000 up; the snap-fit in the Box domain is refused at Draft (6.2 vs 4.8 mm²) and delivers at
+  finds 116 and 121 mm² on its 104 mm² leg end at 4,000 and 8,000 voxels on the development Mac
+  (within 10 % on Linux CI: the mapped area depends on the mesher) and passes the check from 16,000 up; the snap-fit in the Box domain is refused at Draft (6.2 vs 4.8 mm²) and delivers at
   Fast. The refusal now says the face came out larger and to use a finer resolution or a larger
   load face.
 - **#22 (the rest):** "undo that" (also "undo", "go back", "revert that", "redo") moves the current

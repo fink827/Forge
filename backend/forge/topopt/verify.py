@@ -292,7 +292,8 @@ def verify(pp: PartProblem, mesh: dict, quality: str = "normal", case: int | Non
             if sel.any() and ratio > 1 + AREA_TOL:
                 # judge-pass log #44: this used to blame material left unconnected, for a face that had grown.
                 # Measured on the default bracket's 104 mm² leg end, the part itself re-meshed (nothing removed):
-                # 116 and 121 mm² found at 4,000 and 8,000 voxels (draft); the check passes from 16,000 up.
+                # 116 and 121 mm² found at 4,000 and 8,000 voxels (draft) on the development Mac, within 10 % on Linux
+                # CI (the area depends on the mesher); the check passes from 16,000 up.
                 raise DesignError(f"A loaded face doesn't match on the generated shape: more surface was found on it than "
                                   f"on the original part (mapped area {a_new:.1f} mm² vs {a_old:.1f} mm²), so the same "
                                   "load can't be applied to it. This happens on small faces at coarse resolutions: use a "

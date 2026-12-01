@@ -144,22 +144,38 @@ def test_a_missing_load_face_fails_with_a_reason():
         verify(pp, m, quality="coarse")
 
 
-def test_a_loaded_face_found_too_large_says_so():
+def test_a_loaded_face_found_too_large_says_so(monkeypatch):
     """Judge-pass log #44: a loaded face whose generated surface came out larger than the original
-    was refused with "the optimiser left the material under part of that face unconnected". The
-    default bracket re-meshed whole at the draft budget (nothing removed) finds 121 mm² on its
-    104 mm² leg end; the refusal says the face came out larger, and a finer grid passes."""
+    was refused with "the optimiser left the material under part of that face unconnected"; the
+    refusal now says the face came out larger. How much larger a face comes out depends on the
+    mesher: the default bracket re-meshed whole at the draft budget found 121 mm² on its 104 mm² leg
+    end on the development Mac, but stayed within 10 % on Linux CI. So here the face is made larger
+    on purpose: every boundary triangle facing the same way as the loaded face counts as it."""
+    from forge.topopt import verify as V
+
+    real = V.map_faces
+
+    def wide(X, btri, samples, tol, others=None):
+        sel = real(X, btri, samples, tol, others)
+        _, nrm, _ = V._tri_area_normal(X, btri)
+        n = samples["normals"].mean(axis=0)
+        return sel | (nrm @ (n / np.linalg.norm(n)) > 0.99)
+
     s = default_spec("bracket")
     setup = {"fixtures": [4], "loads": [{"faces": [13], "force_n": 50, "direction": [0, 0, -1]}]}
     pp = problem_from_part(s, setup, {"domain": "part", "target": {"mass_fraction": 0.8}, "voxels": 8000})
+    m = reconstruct(pp.problem, np.ones(pp.problem.shape))
+    monkeypatch.setattr(V, "map_faces", wide)
     with pytest.raises(DesignError) as e:
-        verify(pp, reconstruct(pp.problem, np.ones(pp.problem.shape)), quality="coarse")
+        verify(pp, m, quality="coarse")
     msg = str(e.value)
     assert "more surface was found on it" in msg and "finer resolution" in msg and "unconnected" not in msg
     a_new, a_old = (float(x) for x in msg.split("mapped area ")[1].split(" mm²)")[0].replace(" mm²", "").split(" vs "))
     assert a_new > 1.1 * a_old and a_old == pytest.approx(104.0, abs=0.5)
+    monkeypatch.setattr(V, "map_faces", real)
+    # the same part on a finer grid, mapped as usual, is not refused
     fine = problem_from_part(s, setup, {"domain": "part", "target": {"mass_fraction": 0.8}, "voxels": 16000})
-    verify(fine, reconstruct(fine.problem, np.ones(fine.problem.shape)), quality="coarse")  # no refusal
+    verify(fine, reconstruct(fine.problem, np.ones(fine.problem.shape)), quality="coarse")
 
 
 def test_gmsh_runs_in_a_child_process_that_is_killed_on_timeout():

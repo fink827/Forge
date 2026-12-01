@@ -29,7 +29,7 @@ from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepLProp import BRepLProp_SLProps
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
-from OCP.TopAbs import TopAbs_OUT, TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_IN, TopAbs_OUT, TopAbs_REVERSED
 
 from . import assembly, fasteners
 from .engine import DesignError, build_components
@@ -132,11 +132,28 @@ def _merge(cyls: list[dict]) -> list[dict]:
     return [m for m in out if m["span"] > 2 * math.pi - 0.05]  # full circles only: a fillet is not a hole
 
 
+def _ring(solid: cq.Shape, m: dict) -> bool:
+    """True when material stands inside an inward-facing cylinder: points across its cross-section,
+    half-way along it, that lie in the solid. A wheel's dished recess around its hub is such a ring,
+    not a hole (judge-pass log #32: two were listed as Ø55 holes). A bore along the same axis
+    doesn't hide the hub: the points are spread over 20-70 % of the radius."""
+    a = m["axis"]
+    u, v = _basis(a)
+    c = m["foot"] + a * (m["s0"] + m["s1"]) / 2
+    for f in (0.2, 0.45, 0.7):
+        for k in range(6):
+            t = 2 * math.pi * k / 6 + f
+            if _state(solid, c + m["radius"] * f * (math.cos(t) * u + math.sin(t) * v)) == TopAbs_IN:
+                return True
+    return False
+
+
 def recognise(solid: cq.Shape) -> dict:
-    """Round holes and bosses of a solid, and the bolt patterns its holes form."""
+    """Round holes and bosses of a solid, the ring-shaped recesses around a hub, and the bolt
+    patterns its holes form."""
     cyls, planes = _faces(solid)
     feats = _merge(cyls)
-    holes, bosses = [], []
+    holes, bosses, recesses = [], [], []
     for m in feats:
         a = m["axis"]
         ends = []
@@ -145,7 +162,9 @@ def recognise(solid: cq.Shape) -> dict:
             ends.append(m["foot"] + a * (s + step))
         d = {"diameter": 2 * m["radius"], "axis": a.tolist(), "depth": m["s1"] - m["s0"],
              "center": (m["foot"] + a * (m["s0"] + m["s1"]) / 2).tolist(), "_foot": m["foot"], "_s": (m["s0"], m["s1"]), "_axis": a}
-        if m["hole"]:
+        if m["hole"] and _ring(solid, m):
+            recesses.append(d)
+        elif m["hole"]:
             # past each end of the hole, on its axis: empty space means the hole is open there
             d["open"] = [_state(solid, p) == TopAbs_OUT for p in ends]
             d["through"] = all(d["open"])
@@ -157,7 +176,7 @@ def recognise(solid: cq.Shape) -> dict:
     return {"bbox": {"min": [bb.xmin, bb.ymin, bb.zmin], "max": [bb.xmax, bb.ymax, bb.zmax],
                      "size": [bb.xlen, bb.ylen, bb.zlen]},
             "volume_mm3": float(solid.Volume()), "faces": len(solid.Faces()),
-            "holes": holes, "bosses": bosses, "patterns": patterns, "_planes": planes}
+            "holes": holes, "bosses": bosses, "recesses": recesses, "patterns": patterns, "_planes": planes}
 
 
 def _basis(w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -374,7 +393,7 @@ def import_step(data: bytes, options: dict | None = None) -> dict:
     """Read a STEP file, recognise the part, and (when it has a bolt pattern) design the plate.
 
     options: {pattern?: index, thickness?: mm, margin?: mm, screw?: "m3", material?: id}.
-    Returns {file, part: {bbox, volume, faces, holes, bosses, patterns}, adapter | None,
+    Returns {file, part: {bbox, volume, faces, holes, bosses, recesses, patterns}, adapter | None,
     reference: the part as a mesh in the plate's frame (or its own, without a plate), notes}."""
     o = options or {}
     solid, info = load_step(data)

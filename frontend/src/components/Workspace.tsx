@@ -16,6 +16,12 @@ import { TemplateIcon } from "./TemplateIcon";
 import { FeaLegend } from "./Simulate";
 import { GenLegend, StructuralTab } from "./Generative";
 
+/** "a", "a and b", "a, b and c" (falsy entries left out). */
+const listed = (xs: (string | false)[]) => {
+  const v = xs.filter(Boolean) as string[];
+  return v.length > 1 ? `${v.slice(0, -1).join(", ")} and ${v[v.length - 1]}` : v[0] ?? "";
+};
+
 /** Screw sizes the STEP-import API takes (ISO 273 clearance holes). */
 const SCREWS = ["m2", "m2.5", "m3", "m4", "m5", "m6", "m8", "m10", "m12"];
 
@@ -43,8 +49,12 @@ function StepImportCard() {
             <button onClick={() => setImport({ result: null, file: null, error: null })} className="ml-auto text-slate-500 hover:text-slate-200" aria-label="Dismiss the import"><X size={13} /></button>
           </div>
           <div className="mt-1 text-[11.5px] text-slate-400">
-            Found {r.part.holes.length} round hole{r.part.holes.length === 1 ? "" : "s"}
-            {r.part.bosses.length > 0 && <> and {r.part.bosses.length} round boss{r.part.bosses.length === 1 ? "" : "es"}</>}
+            Found {listed([
+              `${r.part.holes.length} round hole${r.part.holes.length === 1 ? "" : "s"}`,
+              r.part.bosses.length > 0 && `${r.part.bosses.length} round boss${r.part.bosses.length === 1 ? "" : "es"}`,
+              (r.part.recesses?.length ?? 0) > 0 &&
+                `${r.part.recesses!.length} ring-shaped recess${r.part.recesses!.length === 1 ? "" : "es"} around a hub`,
+            ])}
             {r.file.solids > 1 && <> in the largest of {r.file.solids} solid bodies</>}.
           </div>
           {r.part.patterns.length > 0 ? (

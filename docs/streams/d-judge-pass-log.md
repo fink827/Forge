@@ -146,6 +146,10 @@ P1 or P2 is open and listed in the return brief.
   reads back as exactly the STL's mesh (with 5 decimals, 45,232 of 60,000 random coordinates came back
   as a different 32-bit value; the rounding alone had made 6 self-crossings on a generated enclosure).
   `tests/test_topopt_reconstruct.py` checks the coordinates bit for bit.
+- **#32:** STEP import no longer lists a wheel's dished recesses as two Ø55 "holes": an inward-facing cylinder
+  with material inside it (points across its cross-section, half-way along, at 20-70 % of the radius) is a
+  ring-shaped recess around a hub, and the import says so. Checked on FORGE's own export of all 17 part types
+  and the demo motor: only the wheel's two recesses change. `tests/test_step_import.py`.
 - **#36:** a dimension tag near the viewport's edge is moved in until its text fits. At 390 px the
   Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
   (the phone browser test checks it, and fails with the old code).

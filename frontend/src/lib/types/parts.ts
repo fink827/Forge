@@ -20,7 +20,9 @@ export interface ImportAdapter {
 export interface StepImportResult {
   file: { name: string; solids: number; volumes_mm3: number[] };
   part: { bbox: { min: number[]; max: number[]; size: number[] }; volume_mm3: number; faces: number;
-          holes: ImportHole[]; bosses: ImportHole[]; patterns: ImportPattern[] };
+          holes: ImportHole[]; bosses: ImportHole[];
+          /** ring-shaped recesses around a hub (not holes) */
+          recesses?: ImportHole[]; patterns: ImportPattern[] };
   adapter: ImportAdapter | null; no_adapter_reason: string | null;
   /** the imported part as a mesh, in the plate's frame when there is a plate */
   reference: { positions: string; indices: string; count: number };

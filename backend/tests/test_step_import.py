@@ -37,7 +37,7 @@ def motor():
 
 def test_recognises_a_nema17_motor(motor):
     part = motor["part"]
-    assert len(part["holes"]) == 4 and len(part["bosses"]) == 1
+    assert len(part["holes"]) == 4 and len(part["bosses"]) == 1 and part["recesses"] == []
     for h in part["holes"]:
         assert h["diameter"] == pytest.approx(3.0) and h["depth"] == pytest.approx(4.5)
         assert h["through"] is False and sorted(h["open"]) == [False, True]          # blind, open at the flange
@@ -128,7 +128,9 @@ def test_screw_inference():
 def test_parts_without_a_pattern_and_bad_files():
     wheel = importer.import_step(step_of("wheel"))
     assert wheel["adapter"] is None and "No bolt pattern was found" in wheel["no_adapter_reason"]
-    assert len(wheel["part"]["holes"]) >= 1 and wheel["reference"]["count"] > 0      # still shown and listed
+    assert wheel["reference"]["count"] > 0                                            # still shown
+    # its dished recesses around the hub are listed as recesses, not as two Ø55 "holes" (judge-pass log #32)
+    assert [round(r["diameter"], 2) for r in wheel["part"]["recesses"]] == [55.0, 55.0] and wheel["part"]["holes"] == []
     with pytest.raises(DesignError, match="doesn't look like a STEP file"):
         importer.import_step(b"solid ascii stl\nendsolid\n")
     with pytest.raises(DesignError, match="couldn't be read|no solid body"):

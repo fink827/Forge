@@ -16,7 +16,7 @@ CadQuery/OpenCascade.
 
 | Way | What you need | How |
 |---|---|---|
-| **Website** | A browser | [TODO Matthew: link once the VM is up]. No sign-up; press "Run the 2-minute guided demo" or type a request. |
+| **Website** | A browser | **[34-9-229-137.sslip.io](https://34-9-229-137.sslip.io)**. No sign-up; press "Run the 5-minute guided demo" or type a request. It runs on a small 2-vCPU server, 3–5 times slower than a laptop for the heavy steps, so generative design offers Draft and Fast there; the desktop app also runs High. |
 | **Desktop app** | macOS on Apple Silicon | [TODO Matthew: download link once released]. Nothing to install first; about 520–530 MB. How to open it: [desktop/README.md](desktop/README.md). Windows and Linux builds come from the "Desktop app" CI workflow once it passes. |
 | **Docker** | Docker Compose ≥ 2.24 | `docker compose up --build`, then http://localhost:3000 ([below](#docker)). |
 | **From source** | Python ≥ 3.10, Node ≥ 20 | [Quick start](#quick-start-local) below. |

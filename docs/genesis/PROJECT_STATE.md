@@ -29,7 +29,7 @@ or makes the repository public.
 |---|---|---|
 | Backend `pytest -q` | **1112 passed** (23 min 50 s) | 2026-12-01, the thin-wall integration (#42) |
 | Browser `playwright test` | **43 passed** in one run (20.6 min) | 2026-12-01, the thin-wall integration (#42) |
-| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-12-01, rebuilt clean on `3a66e01` (533 MB; start 15 s, Draft generative 36 s, all 5 processes it started ended with it); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
+| Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-12-01, rebuilt clean on `3502a89` (521 MB; start 16 s, Draft generative 40 s, all 5 processes it started ended with it); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |
 
@@ -69,9 +69,9 @@ or makes the repository public.
 
 - **The Claude path** (structured outputs, repair loop, bring-your-own-key): unit-tested against a
   stand-in only. No key; stated plainly in `docs/DEVPOST.md` §3.
-- **The website:** no VM yet. Matthew creates it on the Google Cloud free trial and sends the IP
-  (planned Tue Dec 1); then deploy, `host_timing.py` on the host, and timeouts adjusted only if
-  the numbers say so.
+- **The website:** live since 2026-12-01 at https://34-9-229-137.sslip.io (Google Cloud
+  e2-standard-2, trial credit). It is 3–5× slower than the development Mac, so it sets its own
+  limits (`docker-compose.prod.yml`; `docs/evidence/host-timing*.md`).
 - **Windows and Linux desktop builds:** the manual "Desktop app" workflow exists; no run of it
   has been reported (Actions minutes are free once the repository is public).
 

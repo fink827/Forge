@@ -1,8 +1,8 @@
 # FORGE — Devpost submission draft
 
-> Checked against the app and `docs/evidence/` on 2026-11-27. Only the parts marked
-> **[TODO Matthew: …]** are left: links that don't exist yet (website, download, repository,
-> video) and what only you can write (team, your story). Edit freely to make it your own voice.
+> Checked against the app and `docs/evidence/` on 2026-11-27 and kept current since (the website
+> link added 2026-12-01). Only the parts marked **[TODO Matthew: …]** are left: links that don't
+> exist yet (download, repository, video) and what only you can write (team, your story). Edit freely to make it your own voice.
 > The event's rules are in [`HACKATHON_RULES.md`](HACKATHON_RULES.md);
 > [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md) tracks what is still missing. The first
 > eight sections below are the ones the SLAY HACKS rules require; the rest follow Devpost's usual
@@ -108,7 +108,8 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   slows steeply before that).
 - **Known limits:** belts are drawn without teeth; HTD pulley grooves are an approximation (no
   verifiable standard data was available); smooth-loft shells don't have uniform walls; very
-  large helical gear pairs (around 400 teeth) can exceed the 45 s build limit; FEA
+  large helical gear pairs (around 400 teeth) can exceed the build limit (45 s on a computer, 90 s on
+  the website: one 150:365 pair did both); FEA
   isn't offered on parts with real threads; FEA needs an x86-64 or macOS host (gmsh/pyamg have no
   Linux-arm64 wheels); real threads are the slowest parts to build (on an 8-core Mac that was
   busy with other work, 2026-11-30: an M8 × 30 bolt 5.5 s, an M10 × 30 13 s, an M8 × 50
@@ -123,9 +124,13 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   and thin measured walls on belt drives, pulleys and snap-fits, 34). No kept fix failed its check on
   the rebuilt part and no design ended with a check worse than before (`docs/evidence/review/`). The
   checks are printing and rule-of-thumb checks, not a strength guarantee.
-- **Hosting limits:** the public site runs on one small virtual machine (2 vCPU) [TODO Matthew:
-  keep this line only if the website is live]; heavy requests from several visitors at once
-  queue; when one runs over its time limit the CAD workers restart, and other builds, exports
+- **Hosting limits:** the public site runs on one small virtual machine (Google Cloud
+  e2-standard-2, 2 vCPU), 3–5 times slower than the development Mac for the heavy steps
+  (`docs/evidence/host-timing-defaults.md`). So the site sets its own limits and says so in the
+  app: CAD builds may take up to 90 s, generative design offers Draft (about 2½ minutes there) and
+  Fast (about 7) but not High (over 10 minutes there; the desktop app runs it), and the guided demo
+  takes about 5 minutes (`docs/evidence/host-timing.md`). Heavy requests from several visitors at
+  once queue; when one runs over its time limit the CAD workers restart, and other builds, exports
   and analyses in progress are run again (they take longer), while a sizing or convergence run
   must be started again. Generative-design downloads are kept for the last 64 runs. The
   desktop download is large (about 520–530 MB for macOS) because it carries its own Python, CAD kernel,
@@ -136,8 +141,8 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   path against a stand-in, not the model's accuracy.
 
 ## 5. Working demo
-- **Website:** [TODO Matthew: https://…sslip.io once the VM is up]. No sign-up: open it and type a
-  request, or press "Run the 2-minute guided demo". It runs keyless with the offline parser;
+- **Website:** https://34-9-229-137.sslip.io. No sign-up: open it and type a request, or press "Run the 5-minute
+  guided demo". It runs keyless with the offline parser;
   paste your own Anthropic key under Settings in the sidebar to use Claude.
 - **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (about 520–530 MB;
   install notes in `desktop/README.md`) [TODO Matthew: say "signed and notarized" only once it is;
@@ -430,6 +435,6 @@ Upload these from `docs/screenshots/` in this order. Regenerate them with `npm r
 
 ## Try it
 - Code: [TODO Matthew: GitHub link]
-- Website: [TODO Matthew: URL]. It runs keyless; paste your own Anthropic key in Settings to use Claude.
+- Website: https://34-9-229-137.sslip.io. It runs keyless; paste your own Anthropic key in Settings to use Claude.
 - Desktop app: [TODO Matthew: download link]
 - Video: [TODO Matthew: YouTube link]

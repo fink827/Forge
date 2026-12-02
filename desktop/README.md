@@ -22,7 +22,7 @@ the browser.
 ## Good to know
 
 - **Size:** the macOS download is about 520–530 MB and takes 1.5 GB once installed (the build of
-  `3a66e01`, 2026-12-01: 533 MB; clean builds of nearly the same code have measured 518–533 MB,
+  `3502a89`, 2026-12-01: 521 MB; clean builds of nearly the same code have measured 518–533 MB,
   the disk image's compression varies, the installed size stays 1,489 MB). It carries its own Python, CAD kernel (OpenCascade with VTK, which CadQuery loads),
   meshing (gmsh) and solvers, which are most of that. Packages that come with those but that FORGE
   never loads (numba, matplotlib, CadQuery's Jupyter viewer, pip) are left out.

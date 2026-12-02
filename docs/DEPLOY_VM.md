@@ -5,9 +5,17 @@ x86-64 Linux machine: the backend and frontend containers from `docker-compose.y
 in front for HTTPS (`docker-compose.prod.yml`, `deploy/Caddyfile`). No API key goes on the
 server: visitors bring their own, or use the offline parser.
 
-**Not yet done on a real host.** CI builds the images and starts them on x86-64 Linux, with and
-without Caddy (`.github/workflows/ci.yml`, "Docker images build and start"; green on `2b80a60`,
-2026-11-12, after the `libgomp1` fix), but no one has run these steps on a rented VM yet. Note anything that differs and fix this file.
+**Done on a real host on 2026-12-01**: https://34-9-229-137.sslip.io, a Google Cloud e2-standard-2
+(trial credit) with the Ubuntu 24.04 LTS Minimal x86/64 image. Steps 3–7 worked as written; the first
+build took about 10 minutes. What differed:
+
+- Step 7 needs a Python that can check HTTPS certificates. The python.org Python on the Mac has none
+  installed (`CERTIFICATE_VERIFY_FAILED`); this works:
+  `SSL_CERT_FILE=$(backend/.venv/bin/python -c "import certifi; print(certifi.where())") backend/.venv/bin/python backend/scripts/host_timing.py …`
+- The host is 3–5 times slower than the development Mac (`docs/evidence/host-timing-defaults.md`),
+  so `docker-compose.prod.yml` sets the site's own limits and hints: CAD builds up to 90 s,
+  generative design at Draft and Fast only, the measured times in the app, a 5-minute guided demo.
+  On another host, re-time it (step 7) and set those variables in `.env`.
 
 Steps marked **(you)** need an account, a payment or a credential: only Matthew does those.
 

@@ -198,6 +198,10 @@ This section's run: commit `6c39f97`, written 2026-11-29 21:16, macOS-15.6.1-arm
 
 The part runs above end at the optimiser's iteration cap, not at its tolerance. `convergence.md` (from `backend/scripts/convergence_evidence.py`) runs each of them on until the tolerance is met or 300 iterations, and compares the verified mass, safety factor and deflection of the two.
 
+## Thin walls
+
+Thin walls: `thin-walls.md` compares the old and the new reconstruction on the judge's cases, every part type at Draft and the seven demos of this folder (`scripts/thin_wall_evidence.py`). The meshes and numbers above were made by the reconstruction as it was before 2026-12-01; the current code gives each of them a slightly different mesh (see the last table there).
+
 ## Where these numbers come from
 
 Machine: macOS-15.6.1-arm64-arm-64bit-Mach-O, 8 cores, Python 3.14.3; commit `6c39f97`; written 2026-11-29 21:29.

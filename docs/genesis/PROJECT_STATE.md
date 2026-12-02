@@ -27,8 +27,8 @@ or makes the repository public.
 
 | Suite | Result | When |
 |---|---|---|
-| Backend `pytest -q` | **1085 passed** (23 min 13 s) | 2026-12-01, `3a66e01` |
-| Browser `playwright test` | **43 passed** in one run (20.0 min) | 2026-12-01, `3a66e01` |
+| Backend `pytest -q` | **1112 passed** (23 min 50 s) | 2026-12-01, the thin-wall integration (#42) |
+| Browser `playwright test` | **43 passed** in one run (20.6 min) | 2026-12-01, the thin-wall integration (#42) |
 | Desktop app smoke test (bare environment: start, part, FEA, STEP round trip, Draft generative, a clean stop by SIGTERM) | PASS | 2026-12-01, rebuilt clean on `3a66e01` (533 MB; start 15 s, Draft generative 36 s, all 5 processes it started ended with it); on `84b230e` the whole backend suite passed on its own trimmed Python 3.12 (1072/1072, 24 min; none of `build.py`'s UNUSED packages was loaded) |
 | Thread sweep: every size at 11 turn counts up to the cap, rods, bolts, nuts | 743 built, 0 failed | 2026-11-28, `ab05b2a` |
 | `host_timing.py` against the local server (incl. sizing and the generative STEP download) | all rows within their limits | 2026-11-29, `6c39f97` |

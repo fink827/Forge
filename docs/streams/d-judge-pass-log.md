@@ -154,6 +154,26 @@ P1 or P2 is open and listed in the return brief.
   Z tag was cut by 27–44 px on the default enclosure, gear, plate and wheel; now every tag is whole
   (the phone browser test checks it, and fails with the old code).
 
+**Fixed afterwards (2026-12-01, the parallel session's branch `matthew/gen-thin-walls`):**
+
+- **#42 (paper-thin walls):** the cause was the meshing step, not the design: one solid voxel
+  layer of a wall blurs to about 0.70, the level that preserves the volume was 0.686 on the
+  enclosure, and marching cubes made the layer 0.06 mm thick. Before meshing, a sheet under 0.8 mm
+  whose voxel is solid is now set to solid (`reconstruct._repair_sheets`), so it keeps its voxels'
+  thickness, and the delivered mesh's walls are measured on every triangle (`thin_sheets`; the old
+  reading was 400 sampled rays that also hit sharp edges). Enclosure at Draft: 561 mm² of wall
+  under 0.8 mm, thinnest 0.002 mm, before; 5.9 mm², thinnest 0.59 mm, after. Gear at Draft:
+  thinnest 0.23 → 0.45 mm, nothing under 0.4 mm left (6.6 mm² before). Not all walls reach
+  0.8 mm: where the voxel is not solid, or a voxel layer cut by the part's face is thinner itself,
+  they stay and are stated (area and thinnest reading). The Draft enclosure's verified deflection
+  went up, 0.053 → 1.22 mm at the worst vertex (median unchanged): the former flake is now a real
+  1 mm wall that carries load. Along the way: the tetrahedral verification tries sizes between one
+  that meshed and one that failed, and the STEP converter's retry at the same size no longer uses
+  up a size and spares self-crossings too; with both, every one of 19 runs (the judge's cases and
+  all part types at Draft) is verified by the same solver as before and converts to STEP. The
+  meshing step takes 1.2 to 2.2 times as long. Evidence: `docs/evidence/generative/thin-walls.md`;
+  log: `docs/streams/f-generative-thin-walls.md`; tests: `tests/test_topopt_thin_walls.py`.
+
 ## Log
 
 | # | Area | Tried | What happened | Grade |

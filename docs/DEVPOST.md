@@ -87,11 +87,16 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   (planar faces, not smooth NURBS, bores as polygons; `docs/evidence/generative/step.md`); new
   surfaces follow the voxel grid; print orientation is only considered when a print direction is
   set. Every result's surface is tested for cutting through itself before it is shown; where
-  smoothing or bore finishing would cause that, it is undone locally and the result says so. On
-  parts whose walls are under about three voxels thick (an enclosure with 2 mm walls at Draft or
-  Fast) a result can still contain paper-thin walls, reported as "thinnest wall"; its STEP file
-  can then be refused, with the reason, while STL and 3MF are delivered. No physical test has
-  been done yet.
+  smoothing or bore finishing would cause that, it is undone locally and the result says so.
+  Where the optimiser leaves a single voxel layer of a thin wall, the mesh gives it the thickness
+  of its voxels; it used to come out as a sheet a few hundredths of a millimetre thick. Every
+  triangle's wall is measured, and the result states the area under 0.8 mm and the thinnest
+  reading: on an enclosure with 2 mm walls at Draft, 561 mm² down to 0.002 mm before and 5.9 mm²
+  down to 0.59 mm after (`docs/evidence/generative/thin-walls.md`). Walls between about 0.35 and
+  0.8 mm can remain, and on a part whose walls are only one or two voxels thick the design is
+  still crude: the run says so before it starts, and a higher resolution is the remedy. A STEP
+  file can still be refused on such shapes, with the reason, while STL and 3MF are delivered.
+  No physical test has been done yet.
 - **Limits of the newer features:** one assembly template (the motor mount), with mates the
   template declares; threads in assemblies are plain cylinders at their major diameter; at most
   two bends per sheet-metal part (an L, a U-channel or a Z, the same angle and radius for both)
@@ -282,7 +287,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 1085 backend tests and 43 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 1112 backend tests and 43 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

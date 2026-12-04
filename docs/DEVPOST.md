@@ -40,6 +40,16 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 - **What the AI does:** it interprets the request (create, modify, ask a clarifying question,
   run a load check or size the part) and chooses a part family and parameter values. It never
   writes or runs code, and it never produces geometry directly.
+- **Claude as a design agent, through MCP (run for real):** FORGE is also a Model Context
+  Protocol server (`/api/mcp`). Add it to Claude (Claude Code, the Claude apps or any MCP client)
+  and Claude can design with FORGE's own tools: list and describe part types, build and measure a
+  part, check its strength with FEA, apply the design review's verified fixes, and save it as a
+  link with 3D view and STEP/STL downloads. Claude plans and iterates; every number it reports
+  comes from a tool result. This path **has run with a real model**: on 2026-12-03 Claude Sonnet
+  5.5, given only these six tools, designed a PETG shelf bracket for 4 kg, checked it on the fine
+  FEA mesh (safety factor 49.6), found no warnings to fix and saved it, in 45 s and 5 turns. The
+  run is kept unedited as a labelled recording (`docs/evidence/mcp/agent-run-shelf-bracket.md`).
+  FORGE holds no key for this: the model runs in the user's own Claude.
 - **Guardrails:** every AI answer is validated against typed, bounded parameters and
   cross-feature engineering constraints (e.g. gear undercut, bolt-circle fit). Violations, and
   any CAD-kernel error, are fed back to Claude for at most two repair attempts; if it still
@@ -63,10 +73,11 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   to build; physics-based code decides whether it works.
 - **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
   fixed set of realistic requests and builds every result with the kernel.
-- **Status, stated plainly:** the Claude path is built and covered by unit tests against a
-  scripted stand-in for the API (strict schema, request shape, the repair loop, refusals,
-  bounded retries), but it has **not been run with a real key**, so we report no accuracy figure
-  for it. The video, the screenshots and the public site use the offline parser. Judges can
+- **Status, stated plainly:** the in-app Claude interpreter (your own API key in Settings) is
+  built and covered by unit tests against a scripted stand-in for the API (strict schema, request
+  shape, the repair loop, refusals, bounded retries), but it has **not been run with a real key**,
+  so we report no accuracy figure for it. The MCP path above has run with a real model, once,
+  recorded; one run is a demonstration, not an accuracy figure. The video, the screenshots and the public site use the offline parser. Judges can
   paste their own Anthropic key in Settings to try the Claude path.
 
 ## 4. Responsible use, limitations and dependencies
@@ -178,6 +189,10 @@ manufactured. We wanted the opposite: AI that only makes *decisions*, while a re
 does the geometry, so every millimetre on screen is a millimetre in the STEP file.
 
 ## What it does
+- **Claude can drive it.** FORGE is an MCP server: connect it to Claude and ask for a part ("a
+  PETG shelf bracket for 4 kg, safety factor 2"); Claude builds it, checks its strength with
+  FORGE's FEA, fixes warnings and hands back a link, every number from FORGE's tools. A real run is
+  recorded unedited in `docs/evidence/mcp/`.
 - You type *"a 65 mm wheel, 15 mm wide, 4 mm D-shaft, groove for a rubber tire"* and FORGE
   builds a real B-rep solid with the OpenCascade kernel and shows it in a browser CAD viewport.
 - You keep talking: *"make it 20% wider and add traction grooves"*. FORGE changes only those

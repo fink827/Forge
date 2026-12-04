@@ -44,6 +44,27 @@ read them instead, paste your own Anthropic key in **Settings** ([who pays](#who
                                                    └─ STEP / STL / 3MF export → re-import & verify
 ```
 
+## Use FORGE from Claude (MCP)
+
+FORGE is also a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude can
+design with FORGE's tools: list and describe part types, build and measure a part, check its
+strength with FEA, apply the design review's verified fixes, and save it as a link with a 3D view
+and STEP/STL downloads. The model runs in your own Claude; FORGE holds no key and calls no model.
+The tools are deterministic engineering code, and every number Claude reports comes from one.
+
+```bash
+claude mcp add --transport http forge http://127.0.0.1:8000/api/mcp
+```
+
+That is the address of a local backend (`backend/run.sh`); the desktop app's is
+`http://127.0.0.1:47800/api/mcp` and the website's `https://34-9-229-137.sslip.io/api/mcp`. In the
+Claude apps, add the same address as a custom connector. Then ask, for example: *"Design a PETG
+wall bracket for a shelf that holds 4 kg, check it with a safety factor of at least 2, and give
+me the link."* A recorded real run of exactly that request, every tool call and result unedited:
+[`docs/evidence/mcp/agent-run-shelf-bracket.md`](docs/evidence/mcp/agent-run-shelf-bracket.md).
+Transport: Streamable HTTP, stateless JSON (`backend/forge/routes/mcp.py`, tests in
+`backend/tests/test_mcp.py`).
+
 ## Quick start (local)
 
 Requirements: Python ≥ 3.10 (tested on 3.14) and Node ≥ 20.

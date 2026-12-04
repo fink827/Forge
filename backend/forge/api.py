@@ -101,6 +101,7 @@ async def _timeout(_: Request, e: CadTimeout):
 
 # ----------------------------------------------------------------------------- routes
 from .routes import chat, export, fea, generative, meta, parts, projects, share  # noqa: E402
+from .routes import mcp as mcp_routes  # noqa: E402
 from .routes import review as review_routes  # noqa: E402
 from .routes.common import MAX_PROJECTS, client_id  # noqa: E402,F401  (re-exported)
 
@@ -111,6 +112,7 @@ for _r in (meta.router, parts.router, fea.router, export.router, chat.router, pr
 app.include_router(generative.router)
 app.include_router(share.router)
 app.include_router(review_routes.router)
+app.include_router(mcp_routes.router)  # FORGE's tools for an AI assistant (Model Context Protocol)
 
 # The downloadable app (desktop/) serves the exported frontend from this same port. Last, so
 # every API route above is matched first.

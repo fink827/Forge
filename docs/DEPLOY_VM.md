@@ -201,6 +201,18 @@ cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose
 
 (If the code was sent from the Mac, step 4's `git archive` command replaces `git pull`.)
 
+**Then recreate Caddy if `deploy/Caddyfile` changed** (always safe; a few seconds offline):
+
+```bash
+cd ~/forge && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate caddy
+```
+
+`up -d` leaves the Caddy container running because its image did not change, and step 4's
+`git archive` replaces the Caddyfile with a new file, while a running container keeps the old one
+mounted. On 2026-12-04 the site ran the new code with the old Caddyfile (no security headers, no
+body limit) until Caddy was recreated. Check with `curl -sI https://<host>/`: it must show
+`strict-transport-security` and `x-content-type-options`.
+
 Projects, share links and stored FEA runs live in the `forge-data` volume and survive this.
 Generative design results are kept there too (the last 64, `generative/` beside the database), so
 their download links survive a restart (audit A8, fixed 2026-11-28).

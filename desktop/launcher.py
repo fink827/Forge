@@ -99,6 +99,8 @@ def main() -> int:
     os.environ["FORGE_CORS_ORIGINS"] = url.rstrip("/")
     os.environ["FORGE_TRUSTED_PROXIES"] = "0"  # no proxy in front: the socket peer is the client
     os.environ["FORGE_SINGLE_WORKSPACE"] = "1"  # one local user: same projects in any browser
+    # only these host names: a web page can't reach this API through a DNS-rebinding name
+    os.environ["FORGE_ALLOWED_HOSTS"] = "127.0.0.1,localhost,::1"
     os.environ.setdefault("FORGE_RATE_AI", "0")  # and no per-minute limits
     os.environ.setdefault("FORGE_RATE_CAD", "0")
     sys.path.insert(0, HERE)

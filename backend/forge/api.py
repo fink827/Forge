@@ -67,13 +67,21 @@ def _bucket(method: str, path: str) -> str | None:
     return None
 
 
+def _prune_hits(now: float) -> None:
+    """Forget clients idle for a minute, so the table can't grow without end (many addresses)."""
+    for k in [k for k, q in _hits.items() if not q or now - q[-1] > 60]:
+        del _hits[k]
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     bucket = _bucket(request.method, request.url.path)
     if bucket and _RATE[bucket] > 0:
         ip = client_ip(request)
-        q = _hits[(bucket, ip)]
         now = _time.monotonic()
+        if len(_hits) > 10_000:
+            _prune_hits(now)
+        q = _hits[(bucket, ip)]
         while q and now - q[0] > 60:
             q.popleft()
         if len(q) >= _RATE[bucket]:
@@ -81,6 +89,37 @@ async def rate_limit(request: Request, call_next):
                 "error": f"Rate limit: max {_RATE[bucket]} {'AI' if bucket == 'ai' else 'CAD'} requests "
                          "per minute. Please wait a moment.", "errors": []})
         q.append(now)
+    return await call_next(request)
+
+
+# Largest request body accepted (the biggest legitimate one is a STEP import: 12 MB of file as
+# base64 inside JSON, about 16 MB). The website's Caddy enforces a limit too (deploy/Caddyfile),
+# also for bodies sent without a Content-Length.
+MAX_BODY = int(float(os.environ.get("FORGE_MAX_BODY_MB", "20")) * 1_000_000)
+# Host names this server answers to; empty = any. The desktop app sets its own localhost names,
+# so a web page can't reach its API through a DNS-rebinding host name.
+ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("FORGE_ALLOWED_HOSTS", "").split(",") if h.strip()}
+
+
+def _host_ok(host: str) -> bool:
+    if not ALLOWED_HOSTS:
+        return True
+    host = host.strip().lower()
+    name = host[1:].split("]", 1)[0] if host.startswith("[") else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    return name in ALLOWED_HOSTS
+
+
+@app.middleware("http")
+async def request_guards(request: Request, call_next):
+    if not _host_ok(request.headers.get("host", "")):
+        return JSONResponse(status_code=421, content={"error": "Unknown host name.", "errors": []})
+    length = request.headers.get("content-length")
+    if length is not None:
+        if not length.isdigit():
+            return JSONResponse(status_code=400, content={"error": "Bad Content-Length.", "errors": []})
+        if int(length) > MAX_BODY:
+            return JSONResponse(status_code=413, content={
+                "error": f"The request is larger than {MAX_BODY // 1_000_000} MB.", "errors": []})
     return await call_next(request)
 
 

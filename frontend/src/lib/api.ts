@@ -10,16 +10,31 @@ export class ApiError extends Error {
 let userKey: string | null = null;
 export function setUserKey(k: string | null) { userKey = k && k.trim() ? k.trim() : null; }
 
+// 128 random bits as hex. crypto.getRandomValues also works where crypto.randomUUID doesn't
+// (pages not served over HTTPS or from localhost).
+function randomId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Without storage (private mode, blocked storage) the id lives for this page only: never the
+// shared "local" workspace, which on a public server would mix visitors' projects.
+let memoryId: string | null = null;
+
 function clientId(): string {
   try {
     let id = localStorage.getItem("forge.client");
     if (!id) {
-      id = crypto.randomUUID();
+      id = randomId();
       localStorage.setItem("forge.client", id);
     }
     return id;
   } catch {
-    return "local";
+    try {
+      return (memoryId ??= randomId());
+    } catch {
+      return "local";
+    }
   }
 }
 

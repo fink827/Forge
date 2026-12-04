@@ -441,8 +441,12 @@ async def mcp_post(request: Request):
     except Exception:  # noqa: BLE001
         return JSONResponse(_err(None, -32700, "Parse error"), status_code=400)
     if isinstance(msg, list):  # a batch (allowed by the 2025-03-26 revision)
-        if not msg or len(msg) > 20:
-            return JSONResponse(_err(None, -32600, "Invalid Request"), status_code=400)
+        # One tool call per HTTP request: the rate limit counts requests, so a batch of tool calls
+        # (each can be an FEA run) would multiply what one request is allowed to do.
+        calls = sum(1 for m in msg if isinstance(m, dict) and m.get("method") == "tools/call")
+        if not msg or len(msg) > 20 or calls > 1:
+            return JSONResponse(_err(None, -32600, "Invalid Request: at most one tools/call per batch"
+                                     if calls > 1 else "Invalid Request"), status_code=400)
         out = [r for r in [await handle(m, request) for m in msg] if r is not None]
         return JSONResponse(out) if out else Response(status_code=202)
     r = await handle(msg, request)

@@ -11,6 +11,9 @@ services:
       # Caddy replaces any client-sent X-Forwarded-For with the client's IP; Next.js may add one
       # more hop. The backend takes the 2nd entry from the right, or the only one.
       FORGE_TRUSTED_PROXIES: "2"
+      # every project request must carry the browser's anonymous workspace id: none falls into
+      # the shared 'local' workspace that anyone could read
+      FORGE_REQUIRE_WORKSPACE: "1"
       # Limits and hints for a small host. Measured on the Google Cloud e2-standard-2 (2 vCPU) that
       # serves the website, 3-5x slower than the development Mac (docs/evidence/host-timing.md,
       # 2026-12-01): huge gear pairs ran past 45 s, a high-resolution generative run past 600 s,

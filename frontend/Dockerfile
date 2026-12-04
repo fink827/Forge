@@ -12,5 +12,9 @@ FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./
+# Run as the image's unprivileged `node` user; the app's files stay root-owned (read-only to it),
+# only Next.js's own cache directory is writable.
+RUN mkdir -p .next/cache && chown -R node:node .next/cache
+USER node
 EXPOSE 3000
 CMD ["npm", "start"]

@@ -26,6 +26,10 @@ import importlib; [importlib.import_module(m) for m in (('gmsh', 'skfem', 'pyamg
 from forge import fea; from forge.topopt import pipeline; \
 assert not x86 or (fea.available() and pipeline.available()), 'FEA/generative unavailable'; \
 print('fea', fea.available(), 'generative', pipeline.available())"
+# Run as an unprivileged user: code that gets control of the server process can't change the
+# installed code or the system. Only /data (the database, generative results) is writable.
+RUN useradd --create-home --uid 10001 forge && mkdir -p /data && chown forge:forge /data
+USER forge
 ENV FORGE_DB=/data/forge.db PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8000

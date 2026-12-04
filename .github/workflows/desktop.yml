@@ -30,14 +30,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       # only runs the build script; the app ships its own Python (python-build-standalone 3.12)
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: npm ci
@@ -56,7 +56,7 @@ jobs:
         run: python desktop/build.py --build-dir build
       - name: Smoke test (start, health, pages, bracket, FEA, STEP round trip, Draft generative)
         run: python desktop/smoke_test.py ${{ matrix.target }} --generative
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: FORGE-${{ matrix.name }}
           path: build/dist/*

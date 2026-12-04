@@ -1,19 +1,16 @@
 # Large media and generated output stay out of Git (the repository is public).
 # Text that describes the edit (README, scripts, transcripts, compositions source) is tracked.
 
-# Raw footage, narration and music: only the folder placeholders are tracked
-raw/**
-!raw/**/
-!raw/**/.gitkeep
+# Raw footage and renders live outside iCloud in ~/forge-video-media; raw and exports here are
+# links to it, made by scripts/link-media.sh (the links name a home folder, so they stay untracked)
+/raw
+/exports
+
+# Narration and music: only the folder placeholders are tracked
 narration/**
 !narration/.gitkeep
 music/**
 !music/.gitkeep
-
-# Renders
-exports/**
-!exports/**/
-!exports/**/.gitkeep
 
 # Whisper working audio (16 kHz WAV made from the clips)
 transcripts/**/*.wav

@@ -5,7 +5,7 @@ Media and renders are ignored by Git (see `.gitignore`); text that describes the
 
 | Folder | What goes in it | In Git? |
 |---|---|---|
-| `raw/screen/` | screen recordings, one clip per shot (`shot1.mp4`, `shot2-take2.mp4`, …) | no |
+| `raw/screen/` | screen recordings, one clip per shot (`shot1.mp4`, `shot2-take2.mp4`, …); `raw/` is a link, see below | no |
 | `raw/camera/` | face-camera clips (`intro.mp4`, `outro.mp4`) | no |
 | `narration/` | voice recordings, if recorded apart from the screen (`shot1-voice.m4a`, …) | no |
 | `music/` | a music track and a text file saying where it came from and its licence | no (the licence note: yes, if `.txt`) |
@@ -13,7 +13,7 @@ Media and renders are ignored by Git (see `.gitignore`); text that describes the
 | `transcripts/` | Whisper output: word-level JSON and `.srt` per recording | yes |
 | `references/` | notes, the script, shot timings, links to the evidence each caption quotes | yes |
 | `compositions/` | the Remotion project (React): the editable video | yes (not `node_modules/`) |
-| `exports/drafts/`, `exports/final/` | rendered videos | no |
+| `exports/drafts/`, `exports/final/` | rendered videos; `exports/` is a link, see below | no |
 | `scripts/` | helper scripts (`transcribe.sh`) | yes |
 
 ## Tools (checked 2026-12-04)
@@ -32,8 +32,12 @@ Notes:
   Start it with `cd compositions && npx remotion studio --no-open`.
 - `npm audit` reports `ws` (high, a denial-of-service in Remotion's preview server's websocket).
   It only matters if Studio is reachable from a network; it listens on this Mac only. Left as is.
-- This folder is on the Desktop, which iCloud syncs: raw footage (gigabytes) uploads to iCloud,
-  and fast rewrites can leave "name 2.ext" conflict copies. Check for those before trusting a file.
+- **`raw/` and `exports/` are links to `~/forge-video-media/`** (outside iCloud; the Desktop
+  syncs). Gigabytes of footage would otherwise upload to iCloud, might be evicted to the cloud
+  ("Optimize Mac Storage") mid-render, and fast rewrites leave "name 2.ext" conflict copies. The
+  catch: footage and renders there are **not backed up by iCloud**. On a new checkout run
+  `scripts/link-media.sh` (set `FORGE_VIDEO_MEDIA` for another location). `narration/` and
+  `music/` stay here: small files, and backed up.
 
 ## Rules every frame keeps (hackathon rule on accurate representation; `docs/HACKATHON_RULES.md`)
 

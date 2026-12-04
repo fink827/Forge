@@ -185,7 +185,7 @@ skim: the first five uploaded are the ones most will see, so the gallery starts 
 request → part → edit, the FEA answer, generative design and the design review.
 
 ## 7. Source code
-[TODO Matthew: https://github.com/fink827/Forge once it is public]. MIT licence. Setup
+https://github.com/fink827/Forge (public since 2026-12-04). MIT licence. Setup
 instructions are in `README.md` ("Try it" at the top: website, download, Docker, from source),
 architecture notes in `docs/HANDOFF.md`, the desktop build in `desktop/README.md`.
 
@@ -486,7 +486,7 @@ first five are what most judges will see). Regenerate them with `npm run screens
 33. `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
 
 ## Try it
-- Code: [TODO Matthew: GitHub link]
+- Code: https://github.com/fink827/Forge
 - Website: https://34-9-229-137.sslip.io. It runs keyless; paste your own Anthropic key in Settings to use Claude.
 - Desktop app: [TODO Matthew: download link]
 - Video: [TODO Matthew: YouTube link]

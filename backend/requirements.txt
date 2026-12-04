@@ -12,5 +12,5 @@ scikit-fem==12.0.2
 pyamg==5.4.1; platform_system != "Linux" or platform_machine == "x86_64"
 scikit-image==0.26.0  # marching cubes for generative-design meshes
 pytest>=8
-pypdfium2>=4  # tests read the PDF report
+pypdfium2>=5.15.2  # tests read the PDF report
 httpx>=0.27

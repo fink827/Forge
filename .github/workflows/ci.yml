@@ -13,6 +13,10 @@ on:
         type: boolean
         default: true
 
+# the workflow only reads the repository; its token gets no write access
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -45,6 +49,14 @@ jobs:
             libice6 libfontconfig1 libfreetype6 \
             || echo "::warning::apt-get install failed; the OpenCascade import check decides"
       - run: pip install -r requirements.txt pyflakes
+      # Fails on any known advisory in the installed packages (pip-audit has no severity filter;
+      # a documented exception would be an --ignore-vuln ID here). The list is frozen before
+      # pip-audit itself is installed, so only FORGE's own dependencies are checked.
+      - name: Python dependency advisories (pip-audit)
+        run: |
+          pip freeze --exclude-editable > "$RUNNER_TEMP/freeze.txt"
+          pip install pip-audit
+          pip-audit -r "$RUNNER_TEMP/freeze.txt" --no-deps --disable-pip --progress-spinner off
       - name: OpenCascade imports
         run: python -c "import OCP, cadquery; from forge import engine; print('OpenCascade OK')"
       - name: Lint (pyflakes)
@@ -68,6 +80,10 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # The website runs these packages: a high or critical advisory fails CI (the Next.js remote
+      # code execution of 2025, GHSA-9qr9-h5gf-34mp, is how the first website VM was taken over).
+      - name: npm advisories in production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx eslint src e2e

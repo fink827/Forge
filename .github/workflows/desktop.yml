@@ -13,6 +13,10 @@ concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
+# the workflow only reads the repository; its token gets no write access
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.name }}

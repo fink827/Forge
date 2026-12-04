@@ -1,4 +1,4 @@
-"""Verified file exports (STEP/STL/3MF/PDF/BOM/JSON) and kernel-drawn thumbnails."""
+"""Verified file exports (STEP/STL/3MF/USDZ/DXF/PDF/BOM/JSON) and kernel-drawn thumbnails."""
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +20,9 @@ router = APIRouter()
 
 
 async def _export_response(spec: dict, fmt: str, component: str | None, project: str = "",
-                           version: int | None = None, fea: dict | None = None) -> Response:
+                           version: int | None = None, fea: dict | None = None, attachment: bool = True) -> Response:
+    """`attachment=False` leaves out Content-Disposition (CAD and mesh formats only): the address then
+    opens in place, which is how an AR viewer is handed a USDZ file."""
     fmt = fmt.lower()
     base = _slug(spec.get("name", "part")) + (f"_v{version}" if version else "")
     if component:
@@ -38,21 +40,21 @@ async def _export_response(spec: dict, fmt: str, component: str | None, project:
         pdf = await asyncio.to_thread(pdf_report, b, views, project, version, fea)
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="{base}_summary.pdf"'})
-    if fmt not in ("stl", "step", "3mf", "dxf"):
+    if fmt not in ("stl", "step", "3mf", "dxf", "usdz"):
         raise HTTPException(400, f"Unsupported export format '{fmt}'")
     data, report = await POOL.run("export", spec, fmt, component)
     if not report.get("ok"):
         raise DesignError("Export failed verification — refusing to deliver an invalid file.",
                           [json.dumps(report)])
-    media = {"stl": "model/stl", "step": "model/step", "3mf": "model/3mf", "dxf": "image/vnd.dxf"}[fmt]
-    ext = {"stl": "stl", "step": "step", "3mf": "3mf", "dxf": "dxf"}[fmt]
+    media = {"stl": "model/stl", "step": "model/step", "3mf": "model/3mf", "dxf": "image/vnd.dxf",
+             "usdz": "model/vnd.usdz+zip"}[fmt]
+    ext = {"stl": "stl", "step": "step", "3mf": "3mf", "dxf": "dxf", "usdz": "usdz"}[fmt]
     if fmt == "dxf":
         base += "_flat"
-    return Response(data, media_type=media, headers={
-        "Content-Disposition": f'attachment; filename="{base}.{ext}"',
-        "X-Forge-Verification": json.dumps({k: v for k, v in report.items() if k != "entries"},
-                                           default=float),
-    })
+    headers = {"X-Forge-Verification": json.dumps({k: v for k, v in report.items() if k != "entries"}, default=float)}
+    if attachment:
+        headers["Content-Disposition"] = f'attachment; filename="{base}.{ext}"'
+    return Response(data, media_type=media, headers=headers)
 
 
 @router.post("/api/export/{fmt}")

@@ -847,6 +847,8 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
     fmt = fmt.lower()
     if fmt == "dxf":
         return _export_dxf(rd)
+    if fmt == "usdz":
+        return _export_usdz(rd, comps, component)
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, f"out.{fmt}")
         if fmt == "step":
@@ -875,6 +877,42 @@ def export_bytes(spec: dict, fmt: str, component: str | None = None) -> tuple[by
             data = fh.read()
         report = verify_export(fmt, path, comps, component, locals().get("mesh_tol"))
     return data, report
+
+
+def _export_usdz(rd, comps: list[Component], component: str | None) -> tuple[bytes, dict]:
+    """The design's display mesh (the triangles the viewer shows, one mesh per component with its
+    material's colour) as a USDZ file at true size: metres, Y up, standing on the ground plane
+    (`usdz.py`). The file is read back and compared with the solid before it is returned: the
+    volume inside its triangles against the exact B-rep volume, its bounding box against the
+    B-rep's, and the archive's layout against the USDZ rules. The report's `entries` has the
+    figures per component; the top level has the worst of them."""
+    from . import usdz
+
+    sel = [c for c in comps if component in (None, "", c.name)]
+    if not sel:
+        raise DesignError(f"No component named '{component}'.")
+    diag = max(fast_diag(c.shape) for c in comps)  # as `build_design`: the same mesh as on screen
+    parts, expected, tol = [], [], 0.0
+    for c in sel:
+        m = tessellate(c.shape, diag, None, None, c.mesh_scale, split_for_mesh(c))
+        tol = max(tol, max(diag * 0.0006, 0.005) * c.mesh_scale)
+        bb = exact_bbox(c.mesh_split[0] if c.mesh_split else c.shape)
+        parts.append({"name": c.name, "color": get_material(c.material or rd.spec.material)["color"],
+                      "P": m["_P"], "I": m["_I"]})
+        expected.append({"name": c.name, "volume_mm3": volume(c.shape, c.adaptive_volume),
+                         "area_mm2": m["_area"] if m["_area"] is not None else c.shape.Area(),
+                         "bbox_min": [bb.xmin, bb.ymin, bb.zmin], "bbox_max": [bb.xmax, bb.ymax, bb.zmax],
+                         "triangles": int(len(m["_I"]))})
+    data = usdz.write(rd.spec.name, parts)
+    rep = usdz.verify(data, expected, tol)
+    entries = rep.pop("components")
+    rep.update(entries=entries, components=len(entries), mesh_tolerance_mm=tol,
+               expected_volume_mm3=sum(e["expected_volume_mm3"] for e in entries),
+               mesh_volume_mm3=sum(e["mesh_volume_mm3"] for e in entries),
+               volume_error_pct=max(e["volume_error_pct"] for e in entries),
+               bbox_error_mm=max(e["bbox_error_mm"] for e in entries),
+               watertight=all(e["watertight"] for e in entries))
+    return data, rep
 
 
 def _export_dxf(rd) -> tuple[bytes, dict]:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from .. import db
 from .common import _project_or_404, client_id
+from .export import _export_response
 
 router = APIRouter()
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -48,3 +49,16 @@ def shared(token: str):
     if not s:
         raise HTTPException(404, "This link is not shared any more, or never existed.")
     return s
+
+
+@router.api_route("/api/share/{token}/{filename}.usdz", methods=["GET", "HEAD"])
+async def shared_usdz(token: str, filename: str):
+    """Public: the shared version as a USDZ file at true size, verified like every other export.
+    A plain address ending in .usdz, served as model/vnd.usdz+zip without Content-Disposition, is
+    what Safari on an iPhone or iPad needs to open it in AR Quick Look from an `<a rel="ar">` link.
+    `filename` only names the file for whoever opens it; the token decides what is served, and
+    nothing but that version's geometry and the design's name is in the file."""
+    s = db.get_share(token) if _TOKEN.match(token) else None
+    if not s:
+        raise HTTPException(404, "This link is not shared any more, or never existed.")
+    return await _export_response(s["spec"], "usdz", None, s["name"], s["version"], attachment=False)

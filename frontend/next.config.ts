@@ -18,6 +18,9 @@ const nextConfig: NextConfig = DESKTOP
       // allows a production build alongside a running dev server (NEXT_DIST_DIR=.next-build)
       distDir: process.env.NEXT_DIST_DIR || ".next",
       poweredByHeader: false,  // no "X-Powered-By: Next.js": don't advertise the framework
+      // no Next.js "N" badge in the corner of the dev server (it showed in screen recordings);
+      // error overlays still appear
+      devIndicators: false,
       // The browser only ever talks to Next; the CAD/AI backend (and its API keys) stay server-side.
       async rewrites() {
         return [{ source: "/api/:path*", destination: `${API}/api/:path*` }];

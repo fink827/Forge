@@ -27,7 +27,7 @@ services:
   frontend:
     ports: !reset []
   caddy:
-    image: caddy:2.11.7
+    image: caddy:2.11.9
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       FORGE_DOMAIN: ${FORGE_DOMAIN:?set FORGE_DOMAIN to the site's host name}

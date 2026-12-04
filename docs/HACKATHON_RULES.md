@@ -4,6 +4,87 @@ Reference copy of the event text, as given to us on 2026-11-07. The authoritativ
 on the Devpost page: <https://slayy-hacks.devpost.com/>. If the two differ, the Devpost page
 wins. How FORGE meets each point is tracked in [`SUBMISSION_CHECKLIST.md`](SUBMISSION_CHECKLIST.md).
 
+**Re-checked against the live Devpost pages on 2026-12-03 (late night, ET), logged out.** The
+official rules ([/rules](https://slayy-hacks.devpost.com/rules)) match our copy below word for
+word. The submission requirements match too; **item 7 is cut off on the Devpost page itself**
+(it ends at "explaining its"), so nothing is missing from our copy. What the pages add, and where
+they disagree with each other, is in the next section.
+
+## What the Devpost pages add (read 2026-12-03)
+
+### Eligibility (the "Who can participate" box on the [overview](https://slayy-hacks.devpost.com/))
+
+- "Above legal age of majority in country of residence"
+- **"Students only"**
+- "Companies/professional organizations excluded from participation"
+- All countries/territories, excluding Brazil, Crimea, Cuba, Iran, North Korea, Quebec, Russia.
+
+The overview text also welcomes "developers, designers, researchers, independent builders",
+which contradicts "Students only". Two participants asked about this in the
+[discussion forum](https://slayy-hacks.devpost.com/forum_topics/45836-is-it-only-open-to-students)
+(25 and 16 days before 2026-12-03); **no organiser has answered**. Rule 11.5 makes a violation
+of the published eligibility requirements a disqualification ground.
+
+### Deadline and schedule: the pages disagree
+
+| Source | Submission deadline | Judging | Winners |
+|---|---|---|---|
+| Rules §2 and the overview text | "December 7, 2026, at the deadline displayed on the official Devpost submission page" | Dec 8–14 (overview) | Dec 16 (overview, "planned") |
+| Devpost's deadline widget and [schedule page](https://slayy-hacks.devpost.com/details/dates), timezone EST | **Dec 25, 2026, 5:00 PM EST** (submissions opened Nov 7, 12:00 AM EST) | Dec 26, 9:00 AM – Dec 30, 5:00 PM EST | Dec 31, 6:00 PM EST |
+
+A manager answered "DEC 7" in the forum
+([Submission Deadline Clarification](https://slayy-hacks.devpost.com/forum_topics/45801-submission-deadline-clarification),
+about 28 days before 2026-12-03, when the widget showed a different date). A newer thread,
+[Dates Extended](https://slayy-hacks.devpost.com/forum_topics/46055-dates-extended) (2026-12-02),
+asks whether the dates really moved; no organiser answer. **Plan for Dec 7**: submitting earlier
+is never wrong, and Devpost lets you edit a submission until the deadline it enforces.
+
+### Prizes ([overview → Prizes](https://slayy-hacks.devpost.com/#prizes))
+
+Grand Prize $2,000 · Runner-Up $1,200 · Third Place $800 · **Best Beginner Hack** $500 ("built
+entirely by first-time hackathon participants") · Participation Perk (digital certificates) ·
+Adaption credits (3 winning teams) · DevSwarm Pro (one month for every participant; a year for
+the top two teams). The rules still say a $5,000 pool; the widget says "$4,500 in cash".
+
+### Judging criteria: two versions
+
+Rules §9 and the overview text: Innovation and Originality 25 %, Technical Implementation 25 %,
+Real World Impact 20 %, AI Integration and Responsible Use 15 %, User Experience and
+Presentation 15 % (table below).
+
+Devpost's own **"Judging criteria"** box on the overview (the criteria Devpost's judging form is
+normally built from) is different, in points:
+
+| Criterion | Points | The questions, as written |
+|---|---|---|
+| Innovation & Creativity | 30 | "Is the project original, creative, and unique?" "Does it solve a real-world problem or approach a challenge from a fresh, innovative perspective?" |
+| Technical Execution & Complexity | 30 | "Is the code functional, well-structured, and robust?" "How effectively did the team utilize APIs, frameworks, databases, or algorithms within the hackathon timeframe?" |
+| Design & User Experience | 20 | "Is the interface intuitive, responsive, and visually appealing?" "How seamless is the overall user journey from start to finish?" |
+| Presentation & Impact | 20 | "How clearly does the demo video and project description explain the problem, solution, and potential impact?" "Is the project fully deployable and practical for end-users?" |
+
+Write for both: the second set has no separate AI criterion but asks about the code itself, the
+video and whether the project is deployable.
+
+### Judges
+
+One judge is listed: Dr. Aliza Bano, "Researcher and EDUCATOR".
+
+### Resources page ([/resources](https://slayy-hacks.devpost.com/resources))
+
+Lists tools only (no requirement to use any) and seven principles for a strong project, among
+them "Use AI meaningfully rather than adding it simply for the sake of using it" and "Test your
+application and address major issues before submission."
+
+### Not stated anywhere on the pages
+
+Video length limit, host or visibility (the requirements only "recommend" about 2 to 4 minutes);
+whether the repository must be public (a forum question, "can we submit a private repo?", has no
+answer; rule 8 says links must be "accessible"); maximum team size (asked, no answer); a licence
+requirement; any rule about disclosing AI tools used to *build* the project (rule 11.3 forbids
+misrepresenting "project functionality or contributions"; rule 5 asks descriptions to
+"accurately represent the technologies used"). The project gallery is not yet published, so the
+number of submissions is unknown; 1,095 participants are registered.
+
 ---
 
 ## Project submission requirements
@@ -47,7 +128,8 @@ Please include the following information with your Devpost submission.
 7. **Project Demonstration Video.** We recommend a short video of approximately 2 to 4 minutes
    introducing your project, explaining its …
 
-   *(The text we were given ends here. Check the Devpost page for the rest of item 7.)*
+   *(The Devpost page itself ends here, mid-sentence; checked 2026-12-03. There is no hidden
+   rest of item 7 to find.)*
 
 ---
 

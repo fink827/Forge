@@ -5,3 +5,6 @@ dist
 
 # Ignore the output video from Git but not videos you import into src/.
 out
+
+# kept out of iCloud: node_modules is a link to node_modules.nosync
+node_modules.nosync

@@ -1,0 +1,551 @@
+{
+ "intro": {
+  "speechStart": 3.162,
+  "speechEnd": 15.393,
+  "duration": 17.0,
+  "pages": [
+   {
+    "text": "Making a real part that holds",
+    "from": 3.162,
+    "to": 5.654
+   },
+   {
+    "text": "its load and can actually be",
+    "from": 5.654,
+    "to": 7.956
+   },
+   {
+    "text": "printed takes CAD skills that most",
+    "from": 7.956,
+    "to": 10.305
+   },
+   {
+    "text": "people don't have.",
+    "from": 10.305,
+    "to": 11.348
+   },
+   {
+    "text": "So I built FORGE,",
+    "from": 11.348,
+    "to": 12.128
+   },
+   {
+    "text": "you describe the part,",
+    "from": 12.128,
+    "to": 13.219
+   },
+   {
+    "text": "and it builds real checked engineering",
+    "from": 13.219,
+    "to": 14.987
+   },
+   {
+    "text": "geometry.",
+    "from": 14.987,
+    "to": 15.393
+   }
+  ]
+ },
+ "outro": {
+  "speechStart": 2.166,
+  "speechEnd": 12.624,
+  "duration": 14.2,
+  "pages": [
+   {
+    "text": "FORGE is open source and it",
+    "from": 2.166,
+    "to": 4.168
+   },
+   {
+    "text": "runs in the browser or as",
+    "from": 4.168,
+    "to": 5.946
+   },
+   {
+    "text": "a Mac app.",
+    "from": 5.946,
+    "to": 7.291
+   },
+   {
+    "text": "It's linear analysis,",
+    "from": 7.291,
+    "to": 8.254
+   },
+   {
+    "text": "not a certification,",
+    "from": 8.254,
+    "to": 8.994
+   },
+   {
+    "text": "so check anything safety-critical.",
+    "from": 8.994,
+    "to": 11.003
+   },
+   {
+    "text": "Thank you for watching.",
+    "from": 11.003,
+    "to": 12.624
+   }
+  ]
+ },
+ "vo-shot1": {
+  "speechStart": 1.362,
+  "speechEnd": 11.055,
+  "duration": 12.568,
+  "pages": [
+   {
+    "text": "I type what I want in",
+    "from": 1.362,
+    "to": 2.665
+   },
+   {
+    "text": "plain English, with no key FORGE's",
+    "from": 2.665,
+    "to": 4.992
+   },
+   {
+    "text": "offline parser reads it,",
+    "from": 4.992,
+    "to": 6.821
+   },
+   {
+    "text": "no AI involved,",
+    "from": 6.821,
+    "to": 7.993
+   },
+   {
+    "text": "and the OpenCascade kernel builds real",
+    "from": 7.993,
+    "to": 10.207
+   },
+   {
+    "text": "CAD geometry.",
+    "from": 10.207,
+    "to": 11.055
+   }
+  ]
+ },
+ "vo-shot2": {
+  "speechStart": 0.94,
+  "speechEnd": 19.474,
+  "duration": 20.837,
+  "pages": [
+   {
+    "text": "Then I just talked to it.",
+    "from": 0.94,
+    "to": 3.396
+   },
+   {
+    "text": "18 mm wide and traction grooves.",
+    "from": 3.396,
+    "to": 6.456
+   },
+   {
+    "text": "Every number here is measured from",
+    "from": 6.456,
+    "to": 7.773
+   },
+   {
+    "text": "the solid itself.",
+    "from": 7.773,
+    "to": 9.099
+   },
+   {
+    "text": "The design review flags what won't",
+    "from": 9.099,
+    "to": 10.896
+   },
+   {
+    "text": "work, and “Fix it and re-check”",
+    "from": 10.896,
+    "to": 12.436
+   },
+   {
+    "text": "changes one dimension at a time,",
+    "from": 12.436,
+    "to": 14.286
+   },
+   {
+    "text": "rebuilds, and keeps a fix only",
+    "from": 14.286,
+    "to": 16.885
+   },
+   {
+    "text": "if every check passes.",
+    "from": 16.885,
+    "to": 19.474
+   }
+  ]
+ },
+ "vo-shot3": {
+  "speechStart": 1.239,
+  "speechEnd": 18.036,
+  "duration": 19.403,
+  "pages": [
+   {
+    "text": "A shelf bracket?",
+    "from": 1.239,
+    "to": 4.038
+   },
+   {
+    "text": "Will it hold 5 kilos?",
+    "from": 4.038,
+    "to": 5.905
+   },
+   {
+    "text": "It runs a real finite-element analysis",
+    "from": 5.905,
+    "to": 8.2
+   },
+   {
+    "text": "on this exact part,",
+    "from": 8.2,
+    "to": 9.964
+   },
+   {
+    "text": "on a fine mesh,",
+    "from": 9.964,
+    "to": 11.336
+   },
+   {
+    "text": "and answers with the safety factor,",
+    "from": 11.336,
+    "to": 13.575
+   },
+   {
+    "text": "how far it bends,",
+    "from": 13.575,
+    "to": 14.76
+   },
+   {
+    "text": "and how much a coarser mesh",
+    "from": 14.76,
+    "to": 16.375
+   },
+   {
+    "text": "would change the answer.",
+    "from": 16.375,
+    "to": 18.036
+   }
+  ]
+ },
+ "vo-shot4": {
+  "speechStart": 1.05,
+  "speechEnd": 15.568,
+  "duration": 15.568,
+  "pages": [
+   {
+    "text": "Now, as light as possible,",
+    "from": 1.05,
+    "to": 4.023
+   },
+   {
+    "text": "still safe at twice the load.",
+    "from": 4.023,
+    "to": 6.407
+   },
+   {
+    "text": "This part sped up.",
+    "from": 6.407,
+    "to": 7.585
+   },
+   {
+    "text": "It re-runs the analysis nine times,",
+    "from": 7.585,
+    "to": 10.483
+   },
+   {
+    "text": "thins it from 4 mm to 2.5 mm,",
+    "from": 10.483,
+    "to": 12.979
+   },
+   {
+    "text": "and cuts a third of the",
+    "from": 12.979,
+    "to": 14.475
+   },
+   {
+    "text": "weight.",
+    "from": 14.475,
+    "to": 15.568
+   }
+  ]
+ },
+ "vo-shot5": {
+  "speechStart": 1.388,
+  "speechEnd": 11.578,
+  "duration": 12.668,
+  "pages": [
+   {
+    "text": "Will it buzz near a motor?",
+    "from": 1.388,
+    "to": 4.403
+   },
+   {
+    "text": "From the same model,",
+    "from": 4.403,
+    "to": 5.491
+   },
+   {
+    "text": "the natural frequencies,",
+    "from": 5.491,
+    "to": 6.636
+   },
+   {
+    "text": "lowest 271 Hz, and how the part",
+    "from": 6.636,
+    "to": 9.901
+   },
+   {
+    "text": "shakes in each one",
+    "from": 9.901,
+    "to": 11.578
+   }
+  ]
+ },
+ "vo-shot6": {
+  "speechStart": 1.513,
+  "speechEnd": 20.973,
+  "duration": 22.738,
+  "pages": [
+   {
+    "text": "or let a topology optimiser decide",
+    "from": 1.513,
+    "to": 4.432
+   },
+   {
+    "text": "where the material goes with the",
+    "from": 4.432,
+    "to": 6.953
+   },
+   {
+    "text": "same supports and load.",
+    "from": 6.953,
+    "to": 8.589
+   },
+   {
+    "text": "This is sped up too.",
+    "from": 8.589,
+    "to": 10.394
+   },
+   {
+    "text": "Before the result is shown,",
+    "from": 10.394,
+    "to": 12.127
+   },
+   {
+    "text": "a separate solver re-checks the new",
+    "from": 12.127,
+    "to": 13.578
+   },
+   {
+    "text": "shape on a fresh mesh,",
+    "from": 13.578,
+    "to": 16.028
+   },
+   {
+    "text": "40% lighter and 22 times stiffer",
+    "from": 16.028,
+    "to": 18.071
+   },
+   {
+    "text": "than the bracket it started from.",
+    "from": 18.071,
+    "to": 20.973
+   }
+  ]
+ },
+ "vo-shot7": {
+  "speechStart": 0.645,
+  "speechEnd": 13.954,
+  "duration": 15.935,
+  "pages": [
+   {
+    "text": "Assemblies too. It picks the screws",
+    "from": 0.645,
+    "to": 3.37
+   },
+   {
+    "text": "and measures every mate.",
+    "from": 3.37,
+    "to": 5.328
+   },
+   {
+    "text": "If I change the motor screws",
+    "from": 5.328,
+    "to": 7.287
+   },
+   {
+    "text": "to 12 mm, they run into the",
+    "from": 7.287,
+    "to": 9.629
+   },
+   {
+    "text": "motor, and it finds all four",
+    "from": 9.629,
+    "to": 11.544
+   },
+   {
+    "text": "clashes and shows them in red.",
+    "from": 11.544,
+    "to": 13.954
+   }
+  ]
+ },
+ "vo-shot8": {
+  "speechStart": 1.313,
+  "speechEnd": 6.726,
+  "duration": 7.833,
+  "pages": [
+   {
+    "text": "Mechanisms move, a 3-to-1",
+    "from": 1.313,
+    "to": 3.601
+   },
+   {
+    "text": "helical gear pair turning at the",
+    "from": 3.601,
+    "to": 5.859
+   },
+   {
+    "text": "real ratio.",
+    "from": 5.859,
+    "to": 6.726
+   }
+  ]
+ },
+ "vo-shot9": {
+  "speechStart": 1.175,
+  "speechEnd": 10.393,
+  "duration": 11.835,
+  "pages": [
+   {
+    "text": "And, I can bring my own",
+    "from": 1.175,
+    "to": 3.085
+   },
+   {
+    "text": "part in. It finds the motor's",
+    "from": 3.085,
+    "to": 4.979
+   },
+   {
+    "text": "bolt pattern, designs a plate that",
+    "from": 4.979,
+    "to": 7.007
+   },
+   {
+    "text": "bolts straight on,",
+    "from": 7.007,
+    "to": 8.231
+   },
+   {
+    "text": "and checks the fit against the",
+    "from": 8.231,
+    "to": 9.781
+   },
+   {
+    "text": "real part.",
+    "from": 9.781,
+    "to": 10.393
+   }
+  ]
+ },
+ "vo-shot10": {
+  "speechStart": 1.343,
+  "speechEnd": 31.914,
+  "duration": 33.407,
+  "pages": [
+   {
+    "text": "Here's the AI part.",
+    "from": 1.343,
+    "to": 4.648
+   },
+   {
+    "text": "FORGE is also a toolbox for",
+    "from": 4.648,
+    "to": 6.555
+   },
+   {
+    "text": "an AI agent.",
+    "from": 6.555,
+    "to": 7.656
+   },
+   {
+    "text": "This is Claude,",
+    "from": 7.656,
+    "to": 8.921
+   },
+   {
+    "text": "live, connected over MCP,",
+    "from": 8.921,
+    "to": 10.827
+   },
+   {
+    "text": "and allowed to use only FORGE's",
+    "from": 10.827,
+    "to": 12.983
+   },
+   {
+    "text": "tools. I ask for a shelf",
+    "from": 12.983,
+    "to": 15.072
+   },
+   {
+    "text": "bracket for 4 kilos.",
+    "from": 15.072,
+    "to": 16.911
+   },
+   {
+    "text": "Claude picks the part,",
+    "from": 16.911,
+    "to": 18.568
+   },
+   {
+    "text": "builds it, runs the fine-mesh",
+    "from": 18.568,
+    "to": 20.475
+   },
+   {
+    "text": "analysis, and saves it.",
+    "from": 20.475,
+    "to": 22.41
+   },
+   {
+    "text": "Every number it reports comes from",
+    "from": 22.41,
+    "to": 24.173
+   },
+   {
+    "text": "FORGE, not from the model,",
+    "from": 24.173,
+    "to": 25.619
+   },
+   {
+    "text": "and it even tells me what",
+    "from": 25.619,
+    "to": 26.913
+   },
+   {
+    "text": "it didn't check.",
+    "from": 26.913,
+    "to": 28.369
+   },
+   {
+    "text": "In the app,",
+    "from": 28.379,
+    "to": 28.982
+   },
+   {
+    "text": "Claude can also read your requests",
+    "from": 28.982,
+    "to": 30.774
+   },
+   {
+    "text": "with your own key.",
+    "from": 30.774,
+    "to": 31.914
+   }
+  ]
+ }
+}

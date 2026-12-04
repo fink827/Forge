@@ -13,5 +13,7 @@ for f in "$@"; do
   ffmpeg -hide_banner -loglevel error -y -i "$f" -vn -ar 16000 -ac 1 -c:a pcm_s16le "$wav"
   whisper-cli -m "$model" -f "$wav" -l en -ml 1 -sow --prompt "$prompt" -ojf -osrt -of "$here/transcripts/$name" -np
   rm -f "$wav"
+  # the JSON records the model's full path, which names the Mac user: keep only the file name
+  sed -i '' 's#"model": "[^"]*/#"model": "#' "$here/transcripts/$name.json"
   echo "transcribed: transcripts/$name.json"
 done

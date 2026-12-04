@@ -5,6 +5,7 @@
 # links to it, made by scripts/link-media.sh (the links name a home folder, so they stay untracked)
 /raw
 /exports
+/proxy
 
 # Narration and music: only the folder placeholders are tracked
 narration/**

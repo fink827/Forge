@@ -4,9 +4,9 @@
 set -euo pipefail
 here=${0:A:h}/..
 media=${FORGE_VIDEO_MEDIA:-$HOME/forge-video-media}
-mkdir -p "$media"/raw/{screen,camera} "$media"/exports/{drafts,final}
-for d in raw exports; do
+mkdir -p "$media"/raw/{screen,camera} "$media"/exports/{drafts,final} "$media"/proxy
+for d in raw exports proxy; do
   if [[ -e "$here/$d" && ! -L "$here/$d" ]]; then echo "$here/$d is a real folder: move its contents to $media/$d first"; exit 1; fi
   ln -sfn "$media/$d" "$here/$d"
 done
-echo "raw -> $media/raw, exports -> $media/exports"
+echo "raw, exports, proxy -> $media/"

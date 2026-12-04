@@ -14,7 +14,8 @@ Media and renders are ignored by Git (see `.gitignore`); text that describes the
 | `references/` | notes, the script, shot timings, links to the evidence each caption quotes | yes |
 | `compositions/` | the Remotion project (React): the editable video | yes (not `node_modules/`) |
 | `exports/drafts/`, `exports/final/` | rendered videos; `exports/` is a link, see below | no |
-| `scripts/` | helper scripts (`transcribe.sh`) | yes |
+| `proxy/` | edit-ready media: cropped H.264 screen clips, cleaned and loudness-normalised voice; a link like `raw/` | no |
+| `scripts/` | helper scripts (`transcribe.sh`, `make-captions.py`, `link-media.sh`) | yes |
 
 ## Tools (checked 2026-12-04)
 
@@ -57,8 +58,14 @@ Notes:
 
 1. Matthew records (see the materials list below and `docs/demo/recording-guide.md`).
 2. `scripts/transcribe.sh raw/screen/*.mp4 narration/*` → `transcripts/`.
-3. Claude builds the edit in `compositions/` (scenes, cuts, zooms, titles, captions), previewed
+3. Proxies: screen clips are cropped below Chrome's own bars (2880x1620; shot10 stays 2880x1800)
+   with the Next.js dev badge patched out; voice gets `highpass=f=80,afftdn=nf=-25` and two-pass
+   `loudnorm=I=-16:TP=-1.5:LRA=11`. `scripts/make-captions.py` turns the transcripts into
+   `compositions/src/data/captions.json` (Whisper's word times are mapped onto the speech window
+   that `silencedetect` finds, because medium.en starts them early).
+4. Claude builds the edit in `compositions/` (scenes, cuts, zooms, titles, captions), previewed
    in Remotion Studio; drafts render to `exports/drafts/`.
-4. Matthew watches each draft and gives notes; Claude revises.
-5. Final render → `exports/final/forge-demo.mp4` (1080p, H.264, AAC, loudness-normalised), then
+   The cut list is `compositions/src/data/edl.ts`; `compositions/src/Forge.tsx` draws it.
+5. Matthew watches each draft and gives notes; Claude revises.
+6. Final render → `exports/final/forge-demo.mp4` (1080p, H.264, AAC, loudness-normalised), then
    Matthew uploads it to YouTube as Unlisted.

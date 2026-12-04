@@ -1,0 +1,60 @@
+# FORGE demo video: production folder
+
+Everything for the SLAY HACKS submission video lives here, apart from the app's source code.
+Media and renders are ignored by Git (see `.gitignore`); text that describes the edit is tracked.
+
+| Folder | What goes in it | In Git? |
+|---|---|---|
+| `raw/screen/` | screen recordings, one clip per shot (`shot1.mp4`, `shot2-take2.mp4`, …) | no |
+| `raw/camera/` | face-camera clips (`intro.mp4`, `outro.mp4`) | no |
+| `narration/` | voice recordings, if recorded apart from the screen (`shot1-voice.m4a`, …) | no |
+| `music/` | a music track and a text file saying where it came from and its licence | no (the licence note: yes, if `.txt`) |
+| `brand/` | `logo.svg`, `tokens.json` (the app's colours and fonts, from `docs/DESIGN.md`) | yes |
+| `transcripts/` | Whisper output: word-level JSON and `.srt` per recording | yes |
+| `references/` | notes, the script, shot timings, links to the evidence each caption quotes | yes |
+| `compositions/` | the Remotion project (React): the editable video | yes (not `node_modules/`) |
+| `exports/drafts/`, `exports/final/` | rendered videos | no |
+| `scripts/` | helper scripts (`transcribe.sh`) | yes |
+
+## Tools (checked 2026-12-04)
+
+| Tool | Version / state |
+|---|---|
+| FFmpeg | 9.1 (Homebrew): libx264, libx265, ProRes, AAC, VideoToolbox; `zoompan`, `xfade`, `loudnorm`, `overlay`. **No `drawtext` or `subtitles`** (built without freetype/libass): all text is drawn by Remotion instead. The ffmpeg in `backend/.venv` (imageio-ffmpeg 9.0) has `drawtext` if ever needed. |
+| whisper.cpp | `whisper-cli` with `~/whisper-models/ggml-medium.en.bin`, runs on the M1 GPU (Metal): 6.6 s of speech in 4.7 s, word-level timestamps. `scripts/transcribe.sh` passes a vocabulary prompt (without it "FORGE" came out as "Forged"). |
+| Remotion | 4.0.548 (`compositions/`), Node 24.13, Chrome Headless Shell downloaded. A test render (1080p30, H.264 + AAC, Libre Franklin and Source Code Pro, a clip with sound from `raw/` through `public/media/`) worked: 3 s rendered in 18 s. Extra packages: `@remotion/media`, `@remotion/google-fonts`, `@remotion/captions`. |
+| Remotion licence | Free: an individual may use it, commercially too; no attribution needed (remotion.dev/docs/license/faq). |
+
+Notes:
+- `compositions/public/media/{raw,narration,music,brand}` are links to the folders above, so a
+  clip is `staticFile("media/raw/screen/shot1.mp4")` and media never gets copied.
+- Remotion Studio runs on **port 3100** (`remotion.config.ts`), because FORGE's dev server uses 3000.
+  Start it with `cd compositions && npx remotion studio --no-open`.
+- `npm audit` reports `ws` (high, a denial-of-service in Remotion's preview server's websocket).
+  It only matters if Studio is reachable from a network; it listens on this Mac only. Left as is.
+- This folder is on the Desktop, which iCloud syncs: raw footage (gigabytes) uploads to iCloud,
+  and fast rewrites can leave "name 2.ext" conflict copies. Check for those before trusting a file.
+
+## Rules every frame keeps (hackathon rule on accurate representation; `docs/HACKATHON_RULES.md`)
+
+1. Show the real app doing the real thing. No mocked screens, no results from one run shown as
+   another's.
+2. A shortened or sped-up wait says so on screen ("4× · real run, 2 min 10 s").
+3. CAD, measurements, FEA, generative design and the design review's fixes are **engineering
+   code, not AI**: never captioned as AI. The AI is Claude reading requests (with a key) and
+   Claude driving FORGE's tools over MCP.
+4. The 2026-12-03 MCP run is a **recording** and is labelled "Recorded run, 3 Dec 2026" if shown
+   from its file. The offline parser is named as the offline parser when it reads the requests.
+5. Every number in a caption, title or callout comes from the footage itself or from a file under
+   `docs/evidence/`; `references/claims.md` lists each one with its source.
+6. Under 4 minutes (the rules recommend about 2 to 4).
+
+## Workflow
+
+1. Matthew records (see the materials list below and `docs/demo/recording-guide.md`).
+2. `scripts/transcribe.sh raw/screen/*.mp4 narration/*` → `transcripts/`.
+3. Claude builds the edit in `compositions/` (scenes, cuts, zooms, titles, captions), previewed
+   in Remotion Studio; drafts render to `exports/drafts/`.
+4. Matthew watches each draft and gives notes; Claude revises.
+5. Final render → `exports/final/forge-demo.mp4` (1080p, H.264, AAC, loudness-normalised), then
+   Matthew uploads it to YouTube as Unlisted.

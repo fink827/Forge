@@ -1,0 +1,42 @@
+# Large media and generated output stay out of Git (the repository is public).
+# Text that describes the edit (README, scripts, transcripts, compositions source) is tracked.
+
+# Raw footage, narration and music: only the folder placeholders are tracked
+raw/**
+!raw/**/
+!raw/**/.gitkeep
+narration/**
+!narration/.gitkeep
+music/**
+!music/.gitkeep
+
+# Renders
+exports/**
+!exports/**/
+!exports/**/.gitkeep
+
+# Whisper working audio (16 kHz WAV made from the clips)
+transcripts/**/*.wav
+
+# Any media file anywhere in this folder, whatever its name
+*.mov
+*.mp4
+*.m4v
+*.webm
+*.mkv
+*.avi
+*.wav
+*.aif
+*.aiff
+*.m4a
+*.mp3
+*.flac
+*.ogg
+*.prores
+*.psd
+
+# Remotion project: dependencies, cache, its own renders
+compositions/node_modules/
+compositions/out/
+compositions/build/
+compositions/.remotion/

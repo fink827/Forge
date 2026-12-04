@@ -1,7 +1,7 @@
 cadquery==2.8.0
 cadquery-ocp==7.9.3.1.1
 fastapi==0.162.0
-uvicorn[standard]>=0.30
+uvicorn[standard]>=0.55.0
 pydantic>=2.9
 anthropic==2.6.0
 numpy>=2.0

@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 # `import cadquery` loads OCP and all of VTK (including its OpenGL/UI rendering modules), which
 # link X11/GL client libraries even though FORGE never opens a window. This is the set
 # CadQuery's own container images install. gmsh (FEA, generative design) links the same X11/GL

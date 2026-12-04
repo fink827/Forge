@@ -200,6 +200,8 @@ def stage(res: str, triple: str, web: str, build_dir: str, reuse_python: bool = 
     shutil.copytree(web, os.path.join(app, "web"))
     shutil.copy2(os.path.join(ROOT, "desktop", "launcher.py"), os.path.join(app, "launcher.py"))
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(res, "LICENSE"))
+    # third-party licences, incl. gmsh (GPL-2.0+) and casadi (LGPL-3.0+) whose wheels carry no licence file
+    shutil.copy2(os.path.join(ROOT, "NOTICE.md"), os.path.join(res, "NOTICE.md"))
     # Precompile everything: the app runs with -B (never writes .pyc), because writing into a
     # signed app breaks its signature and a quarantined app may run from a read-only place.
     run([py, "-m", "compileall", "-q", app])

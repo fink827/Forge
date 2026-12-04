@@ -97,7 +97,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   most likely through a published remote-code-execution hole in the web framework it ran (Next.js 15.5.4,
   GHSA-9qr9-h5gf-34mp) and used for crypto-mining; Google suspended the cloud project, then
   reinstated it. The server and its disk were deleted, Next.js was updated to 15.5.29, and the
-  site was rebuilt on a new server [TODO Matthew: date it came back]. The server held no API key
+  site was rebuilt on a new server on 2026-12-03. The server held no API key
   and stores no accounts or personal data.
 - **Safety:** FORGE does not certify parts. The FEA is linear-static and isotropic, with fixed
   or sliding (frictionless) supports and face loads plus optional self-weight; several load cases

@@ -83,6 +83,45 @@ sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git &
 `docker compose version` must be 2.24 or newer (the overlay uses `!reset`). Log out and back in
 once (`exit`, then `ssh` again) so `docker` works without `sudo`.
 
+## 3b. Harden the host (do this before step 5)
+
+The first website VM was taken over on 2026-12-02 through a remote-code-execution hole in the
+Next.js version it ran (GHSA-9qr9-h5gf-34mp, fixed in 15.5.29) and used to mine crypto-currency.
+Keep the host small and patched:
+
+- **Firewall: inbound TCP 22, 80, 443 and UDP 443 only.** On Google Cloud that is the default
+  network's SSH rule plus the HTTP/HTTPS tick boxes of step 1; delete any other allow rule
+  (VPC network → Firewall). Only Caddy publishes ports (`docker-compose.prod.yml`); never add a
+  `ports:` entry for the backend or the frontend. (Docker bypasses `ufw` for published ports,
+  so the provider's firewall is the one that counts.)
+- **No cloud credentials on the VM.** Code running on a Google Cloud VM can ask the metadata
+  server for its service account's token. FORGE needs none: when creating the instance, Security
+  → Identity and API access → Service account: **No service account** (or, on an existing VM,
+  stop it and change that under Edit). Don't put a GitHub deploy key on it either while the
+  repository is public (step 4's `git clone https://…` needs none).
+- **SSH with keys only.** Google's Ubuntu images already refuse passwords; check with
+  `sudo sshd -T | grep -E "passwordauthentication|permitrootlogin"` (`no`, and `no` or
+  `prohibit-password`).
+- **Automatic security updates for the OS:**
+
+```bash
+sudo apt-get install -y unattended-upgrades && sudo dpkg-reconfigure -f noninteractive unattended-upgrades && systemctl is-enabled unattended-upgrades
+```
+
+- **Redeploy when an advisory lands.** OS updates don't touch what is inside the containers. The
+  repository's CI fails on a high or critical advisory in the frontend's runtime packages and on
+  any known advisory in the backend's Python packages, a daily workflow (`.github/workflows/audit.yml`)
+  checks again when nobody pushes, and Dependabot opens the update pull requests. When one of
+  them flags something: merge the fix, then rebuild with fresh base images (`--pull`, see
+  "Updating" below). If the site can't be patched the same day, stop it (`docker compose ... down`).
+- Both containers run as unprivileged users (`forge`, uid 10001, and `node`), and Caddy limits
+  request bodies to 24 MB and adds the usual security headers (`deploy/Caddyfile`). A `forge-data`
+  volume created by an older image (root-owned) needs, once:
+  `docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --user root backend chown -R 10001:10001 /data`.
+- **Signs of a compromise:** a CPU pinned at 100% with nobody using the site, unknown processes
+  in `docker top <container>` or `top`, or outbound traffic the site doesn't make. Then stop the VM,
+  don't reuse it or its disk, and deploy fresh from the repository.
+
 ## 4. Get the code
 
 **While the repository is private, the simplest way: send it from the Mac** (no GitHub key on
@@ -155,8 +194,10 @@ the UI hints change, and re-checks REVIEW decision 14's gear pair (the report's 
 ## Updating after a merge
 
 ```bash
-cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+cd ~/forge && git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml build --pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
+
+(`build --pull` also fetches the newest Python, Node and Caddy base images, with their security fixes.)
 
 (If the code was sent from the Mac, step 4's `git archive` command replaces `git pull`.)
 

@@ -1,9 +1,9 @@
 cadquery==2.8.0
 cadquery-ocp==7.9.3.1.1
-fastapi==0.162.0
+fastapi==0.165.0
 uvicorn[standard]>=0.30
 pydantic>=2.9
-anthropic==2.6.0
+anthropic==2.15.0
 numpy>=2.0
 reportlab>=4.2
 # FEA: gmsh/pyamg ship no Linux-arm64 wheels; FEA reports itself unavailable there

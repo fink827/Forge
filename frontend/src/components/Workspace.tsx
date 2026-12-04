@@ -95,7 +95,7 @@ function StepImportCard() {
                     className="ml-1.5 w-16 rounded-md bg-white/[0.04] px-1.5 py-1 font-mono text-[13px] text-slate-100 ring-1 ring-white/10" />
                 </label>
                 <button disabled={imp.busy || !!busy || !a.checks.ok} onClick={buildAdapter} data-testid="step-build"
-                  className="ml-auto rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
+                  className="ml-auto rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500">
                   Build the plate
                 </button>
               </div>
@@ -166,9 +166,6 @@ function EmptyState() {
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-4 py-8 sm:px-8 sm:py-12">
-        <div className="mb-3 flex items-center gap-2 text-[12px] text-slate-500">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />OpenCascade kernel · {userKey ? "Claude (your key)" : health?.llm.configured ? "Claude interpreter" : "offline interpreter — add your key in Settings for Claude"}
-        </div>
         <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.01em] text-slate-50 sm:text-[30px]">
           From an idea to an engineered object in seconds.
         </h1>
@@ -178,6 +175,9 @@ function EmptyState() {
           animates mechanisms and exports verified STEP, STL and DXF.
         </p>
         <div className="mt-6"><PromptBox autoFocus large /></div>
+        <div className="mt-2 flex items-center gap-2 text-[12px] text-slate-500">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />OpenCascade kernel · {userKey ? "Claude (your key)" : health?.llm.configured ? "Claude interpreter" : "offline interpreter — add your key in Settings for Claude"}
+        </div>
         <div className="mt-3 flex flex-wrap items-start gap-2">
           <button disabled={!!busy} onClick={() => runTour()} className={clsx(quiet, "disabled:opacity-40")} title="Real requests, nothing pre-recorded">
             <PlayCircle size={15} className="text-accent-soft" />Run the {health?.host?.demo_minutes ?? 2}-minute guided demo
@@ -189,7 +189,7 @@ function EmptyState() {
         <div className="mt-1.5 border-t border-white/[0.06]">
           {(more ? EXAMPLES : EXAMPLES.slice(0, 5)).map((e) => (
             <button key={e} disabled={!!busy} onClick={() => sendMessage(e)}
-              className="block w-full truncate border-b border-white/[0.06] px-1 py-1.5 text-left text-[13px] text-slate-400 transition-colors hover:bg-white/[0.03] hover:text-slate-100 disabled:opacity-40">
+              className="block w-full text-pretty border-b border-white/[0.06] px-1 py-1.5 text-left text-[13px] text-slate-400 transition-colors hover:bg-white/[0.03] hover:text-slate-100 disabled:opacity-40">
               {e}
             </button>
           ))}

@@ -89,7 +89,7 @@ export default function Toolbar() {
   ];
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-panel px-2 sm:gap-3 sm:px-3">
+    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/[0.06] bg-panel px-2 sm:gap-3 sm:px-3">
       <button aria-label="Open menu" onClick={() => setDrawer(true)}
         className="grid h-8 w-8 place-items-center rounded-md text-slate-300 hover:bg-white/5 lg:hidden"><Menu size={16} /></button>
       <div className="flex min-w-0 items-center gap-2">
@@ -97,17 +97,17 @@ export default function Toolbar() {
           <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Design name" maxLength={120}
             onBlur={() => (name.trim() ? name !== project.name && rename(name) : setName(project.name))}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-36 md:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
+            className="w-24 min-w-0 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-36 md:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
         ) : <span className="whitespace-nowrap px-2 text-[13px] text-slate-500">New design</span>}
-        {head && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">v{head.number}</span>}
+        {head && <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">v{head.number}</span>}
         {project && <span className="hidden text-[12px] text-slate-600 xl:inline">Autosaved</span>}
       </div>
 
-      <div className="ml-2 flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5 sm:ml-2">
         <button title="Undo (⌘Z)" disabled={hi <= 0 || !!busy} onClick={undo}
-          className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30"><Undo2 size={15} /></button>
+          className="grid h-8 w-7 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30 sm:w-8"><Undo2 size={15} /></button>
         <button title="Redo (⌘⇧Z)" disabled={hi < 0 || hi >= vs.length - 1 || !!busy} onClick={redo}
-          className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30"><Redo2 size={15} /></button>
+          className="grid h-8 w-7 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-slate-100 disabled:opacity-30 sm:w-8"><Redo2 size={15} /></button>
       </div>
 
       <div className="flex-1" />
@@ -158,7 +158,7 @@ export default function Toolbar() {
 
       <div className="relative" ref={menu}>
         <button disabled={!head} onClick={() => setOpen(!open)}
-          className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
+          className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500">
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}Export<ChevronDown size={13} />
         </button>
         {open && (

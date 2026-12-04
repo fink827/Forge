@@ -82,18 +82,20 @@ export function ReviewStrip() {
   const r = build?.review;
   if (!r || !r.issues) return null;
   return (
-    <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber-400/[0.07] px-2.5 py-1.5 text-[12px] text-amber-100/90 ring-1 ring-amber-400/20" data-testid="review-strip">
+    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-400/[0.07] px-2.5 py-1.5 text-[12px] text-amber-100/90 ring-1 ring-amber-400/20" data-testid="review-strip">
       <ShieldCheck size={13} className="shrink-0 text-amber-400" />
-      <span className="min-w-0 flex-1 leading-snug">
+      <span className="min-w-0 flex-1 basis-52 leading-snug">
         {r.issues} check{r.issues === 1 ? " needs" : "s need"} attention{r.auto > 0 ? `: ${r.auto} can be fixed now` : ""}
       </span>
+      <span className="ml-auto flex shrink-0 items-center gap-1">
       {r.auto > 0 && (
         <button disabled={!!busy} onClick={() => fixChecks()} data-testid="strip-fix"
-          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
+          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500">
           {fixing === "*" ? <Loader2 size={11} className="animate-spin" /> : <Wrench size={11} />}Fix and re-check
         </button>
       )}
       <button onClick={() => setRightTab("analysis")} data-testid="strip-review" className="shrink-0 rounded-md px-1.5 py-1 text-[12px] text-amber-200/80 hover:bg-white/5 hover:text-amber-100">Review</button>
+      </span>
     </div>
   );
 }
@@ -124,7 +126,7 @@ function StrengthItem({ s }: { s: NonNullable<ReturnType<typeof useStrength>> })
       <div className="mt-1.5 flex items-start gap-2 pl-5">
         {can && (
           <button disabled={!project || !!busy || sim.opt?.running} onClick={() => project && optimizeFromChat(project.id, s.load, 2)} data-testid="fix-strength"
-            className="mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40">
+            className="mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500">
             <Wrench size={11} />Size it
           </button>
         )}
@@ -172,7 +174,7 @@ export function ReviewCard() {
       </div>
       {r.auto > 0 && (
         <button disabled={!!busy} onClick={() => fixChecks()} data-testid="fix-all"
-          className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40">
+          className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500">
           {fixing === "*" ? <Loader2 size={12} className="animate-spin" /> : <Wrench size={12} />}
           {fixing === "*" ? "Fixing, rebuilding, re-checking…" : `Fix ${r.auto === 1 ? "it" : `all ${r.auto}`} and re-check`}
         </button>

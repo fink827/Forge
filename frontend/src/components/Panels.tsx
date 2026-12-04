@@ -85,11 +85,11 @@ export function FeatureTree() {
               <button data-feature={f.name} disabled={!n && !f.params.length}
                 onClick={() => (n ? setFeatureFocus(active ? null : f.name) : editParams(f.params))}
                 className={clsx("relative w-full rounded-md px-2 py-1.5 pr-12 text-left",
-                  active ? "bg-[#22d3ee]/10 ring-1 ring-[#22d3ee]/40" : "hover:bg-white/[0.04]", !f.enabled && "opacity-45")}>
+                  active ? "bg-[#22d3ee]/10 ring-1 ring-[#22d3ee]/40" : "hover:bg-white/[0.04]")}>
                 <span className={clsx("absolute -left-[17px] top-3 h-2 w-2 rounded-full ring-2 ring-panel",
                   active ? "bg-[#22d3ee]" : f.enabled ? "bg-slate-300" : "bg-slate-700")} />
                 <div className="flex flex-wrap items-center gap-x-2">
-                  <span className="whitespace-nowrap text-[13px] text-slate-200">{f.name}</span>
+                  <span className={clsx("whitespace-nowrap text-[13px]", f.enabled ? "text-slate-200" : "text-slate-500")}>{f.name}</span>
                   <span className="whitespace-nowrap rounded bg-white/5 px-1.5 py-px font-mono text-[11px] text-slate-500">{f.type}</span>
                   {!f.enabled && <span className="flex items-center gap-1 whitespace-nowrap text-[11px] text-slate-500"><CircleDashed size={10} />suppressed</span>}
                 </div>
@@ -288,7 +288,7 @@ function Drawing({ views }: { views: Views }) {
           `${x},${y} ${x + dx * fs * 0.6 - dy * fs * 0.22},${y + dy * fs * 0.6 + dx * fs * 0.22} ${x + dx * fs * 0.6 + dy * fs * 0.22},${y + dy * fs * 0.6 - dx * fs * 0.22}`;
         return (
           <div key={k} className="rounded-md bg-[#f6f7f9] p-1">
-            <div className="px-1 text-[12px] font-semibold text-slate-300">{v.label}</div>
+            <div className="px-1 text-[12px] font-semibold text-slate-700">{v.label}</div>
             <svg viewBox={`${x0 - padDim} ${-(y1 + pad)} ${w + pad + padDim} ${h + pad + padDim}`} className="aspect-square w-full">
               <g transform="scale(1,-1)" fill="none" strokeLinecap="round">
                 {v.hidden.map((pl, i) => <polyline key={"h" + i} points={pl.map((p) => p.join(",")).join(" ")} stroke="#9ca3af" strokeWidth={sw * 0.7} strokeDasharray={`${sw * 3} ${sw * 2}`} />)}
@@ -378,7 +378,7 @@ export function ManufacturePanel() {
       <div className="mb-1.5 flex items-center gap-2"><h4 className="text-[12px] font-semibold text-slate-300">Print orientation</h4><Kind k="geometric" /></div>
       <div className="rounded-lg bg-emerald-500/[0.06] p-2.5 text-[13px] text-slate-200 ring-1 ring-emerald-500/20">
         Recommended: <span className="font-semibold text-emerald-300">{best.orientation}</span>
-        <div className="text-[12px] text-slate-400">{best.overhang_area.toFixed(0)} mm² overhang &gt; 45° · {best.contact_area.toFixed(0)} mm² bed contact · {fmtLen(best.height, units, 1)} tall</div>
+        <div className="text-pretty text-[12px] text-slate-400">{best.overhang_area.toFixed(0)} mm² overhang &gt; 45° · {best.contact_area.toFixed(0)} mm² bed contact · {fmtLen(best.height, units, 1)} tall</div>
       </div>
       <table className="mt-2 w-full text-[12px]">
         <thead><tr className="text-left text-slate-500"><th className="font-normal">Up axis</th><th className="text-right font-normal">Overhang</th><th className="text-right font-normal">Contact</th><th className="text-right font-normal">Height</th></tr></thead>

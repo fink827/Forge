@@ -33,8 +33,8 @@ Surfaces, darkest to lightest:
 | `raised` | `#262422` | things that sit on top: popovers, the prompt box, tool strips over the view |
 
 Text and neutral fills use Tailwind's `slate-*` class names, remapped in `globals.css` to warm greys
-(`slate-50` `#f6f4f0` for headings down to `slate-600` `#88847d` for footnotes). `slate-500` and
-`slate-600` are both at least 4.5:1 on `panel`.
+(`slate-50` `#f6f4f0` for headings down to `slate-600` `#8e8a83` for footnotes). `slate-500` and
+`slate-600` are both at least 4.5:1 on `panel` and on `raised`.
 
 Accent: `accent` `#f0692d`, `accent-hover` `#f58049`, `accent-soft` `#f5a077` (orange text on a dark
 surface), `on-accent` `#1d1009` (text on an orange fill; a dark brown, not black).
@@ -80,7 +80,8 @@ downwards (`shadow-xl`, `shadow-2xl` in `globals.css`). No glows, no glass, no b
 
 ## Components
 
-- **Primary button:** orange fill, `on-accent` text, semibold. At most one per region.
+- **Primary button:** orange fill, `on-accent` text, semibold. At most one per region. Disabled, it
+  is a neutral fill with grey text, not a dimmed orange.
 - **Secondary button:** a 1 px light outline or a faint fill, `slate-100/200` text. The per-check
   "Fix" buttons in the design review are secondary; "Fix all" is the primary.
 - **Tabs:** text; the open tab is brighter and has a 2 px orange line under it.
@@ -98,9 +99,10 @@ downwards (`shadow-xl`, `shadow-2xl` in `globals.css`). No glows, no glass, no b
 - Do keep every `data-testid`, button name and visible sentence the browser tests and
   `docs/demo/recording-guide.md` use; check with grep before renaming.
 - Do keep the class string `whitespace-nowrap rounded bg-[#0d1117]` on the 3D dimension tags
-  (`e2e/core.spec.ts` finds them by it).
+  (`e2e/core.spec.ts` finds them by it); their colour comes from `TAG_BG` in `Viewport.tsx`.
 - Don't add a second accent, gradient text, glowing borders, a grid or noise background, or icons
   in coloured rounded squares.
+- Don't put a sparkle or a wand on engineering code (Suggest, Generate); those icons say "AI".
 - Don't use Unicode symbols as icons; use `lucide-react`. (The ✓ and ✗ in the mates table are text
   the tests count.)
 - Don't put a card inside a card, or a box around a single number.

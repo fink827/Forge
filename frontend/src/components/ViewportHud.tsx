@@ -31,7 +31,7 @@ export default function ViewportHud() {
   return (
     <>
       {/* tools */}
-      <div className="pointer-events-auto absolute left-2 top-2 flex max-h-[calc(100%-1rem)] flex-col gap-1 overflow-y-auto rounded-lg sm:left-3 sm:top-3 border border-white/[0.07] bg-raised p-1 shadow-xl">
+      <div className="pointer-events-auto absolute left-2 top-2 z-30 flex max-h-[calc(100%-1rem)] flex-col gap-1 overflow-y-auto rounded-lg sm:left-3 sm:top-3 border border-white/[0.07] bg-raised p-1 shadow-xl">
         <IconBtn title="Orbit / pan / zoom (O)" active={tool === "orbit"} onClick={() => setTool("orbit")}><Hand size={15} /></IconBtn>
         <IconBtn title="Select face (S)" active={tool === "select"} onClick={() => setTool("select")}><MousePointer2 size={15} /></IconBtn>
         <IconBtn title="Measure distance (M)" active={tool === "measure"} onClick={() => setTool("measure")}><Ruler size={15} /></IconBtn>
@@ -82,17 +82,17 @@ export default function ViewportHud() {
       )}
 
       {/* camera */}
-      <div className="pointer-events-auto absolute right-2 top-2 flex max-w-[calc(100%-4rem)] flex-wrap items-center justify-end gap-0.5 rounded-lg sm:right-3 sm:top-3 sm:gap-1 border border-white/[0.07] bg-raised p-1 shadow-xl">
+      <div className="pointer-events-auto absolute right-2 top-2 z-30 flex max-w-[calc(100%-4rem)] flex-wrap items-center justify-end gap-0.5 rounded-lg sm:right-3 sm:top-3 sm:gap-1 border border-white/[0.07] bg-raised p-1 shadow-xl">
         {presets.map((p) => (
           <button key={p.id} onClick={() => requestView(p.id)}
-            className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100">{p.label}</button>
+            className="rounded-md px-1.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100 sm:px-2.5">{p.label}</button>
         ))}
         <div className="mx-1 h-5 w-px bg-white/10" />
         <button onClick={() => setView({ camera: view.camera === "perspective" ? "orthographic" : "perspective" })}
-          className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-300 hover:bg-white/5" title="Toggle projection">
+          className="rounded-md px-1.5 py-1.5 text-[12px] font-medium text-slate-300 hover:bg-white/5 sm:px-2.5" title="Toggle projection">
           {view.camera === "perspective" ? "Perspective" : "Orthographic"}
         </button>
-        <button onClick={() => requestView("fit")} className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100" title="Reset camera">Reset</button>
+        <button onClick={() => requestView("fit")} className="rounded-md px-1.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100 sm:px-2.5" title="Reset camera">Reset</button>
       </div>
 
       {/* section slider */}
@@ -171,7 +171,7 @@ export default function ViewportHud() {
         )}
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 right-28 hidden font-mono text-[11px] text-slate-600 lg:block">
+      <div className="pointer-events-none absolute bottom-3 right-28 hidden rounded bg-ground/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 lg:block">
         {tris.toLocaleString()} tris · build {build.timing_ms.build} ms · mesh {build.timing_ms.tessellate} ms · OCC B-rep
       </div>
 

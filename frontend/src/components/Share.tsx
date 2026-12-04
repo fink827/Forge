@@ -125,7 +125,7 @@ export default function ShareView({ token: pageToken }: { token: string }) {
           {busy === "stl" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} className="hidden sm:block" />}STL
         </button>
         <button disabled={!build || !!busy} onClick={openCopy} data-testid="share-copy"
-          className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-2 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40 sm:px-3">
+          className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-accent px-2 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:bg-white/[0.07] disabled:text-slate-500 sm:px-3">
           {busy === "copy" ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}<span>Open a copy<span className="hidden sm:inline"> in FORGE</span></span>
         </button>
       </header>

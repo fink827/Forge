@@ -37,7 +37,7 @@ export default function ApiKeySettings({ compact }: { compact?: boolean }) {
         <>
           {!compact && (
             <p className="text-slate-400">
-              Paste your own <a className="text-accent-soft hover:underline" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Anthropic API key</a> to
+              Paste your own <a className="text-slate-100 underline decoration-white/30 underline-offset-2 hover:decoration-white/70" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Anthropic API key</a> to
               let Claude interpret your requests. Usage is billed to your account.
             </p>
           )}

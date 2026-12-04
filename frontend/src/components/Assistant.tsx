@@ -50,7 +50,7 @@ function ChangeChips({ changes }: { changes: Change[] }) {
         <span key={c.param} className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] text-slate-300 ring-1 ring-white/[0.07]">
           <span className="text-slate-500">{c.label}</span>
           {c.from !== null && c.from !== undefined && <span className="text-slate-500 line-through decoration-slate-600">{fmtVal(c.from)}</span>}
-          <span className="text-accent-soft">{fmtVal(c.to)}</span>{c.unit ? <span className="text-slate-500">{c.unit}</span> : null}
+          <span className="font-medium text-slate-50">{fmtVal(c.to)}</span>{c.unit ? <span className="text-slate-500">{c.unit}</span> : null}
         </span>
       ))}
     </div>

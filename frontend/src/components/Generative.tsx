@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { Activity, AlertTriangle, Box, CheckCircle2, Download, Hexagon, Loader2, Plus, ShieldCheck, Square, Wand2, X } from "lucide-react";
+import { Activity, AlertTriangle, Box, CheckCircle2, Download, Hexagon, Loader2, Plus, ShieldCheck, Shapes, Square, X } from "lucide-react";
 import { genActive, genKey, useForge } from "@/lib/store";
 import type { GenIter, GenPhase, GenPrintDir, GenResolution, LoadDir } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
@@ -130,7 +130,7 @@ export function StructuralTab() {
     <div className="flex h-full flex-col">
       <div className="mx-3 mt-2.5 flex shrink-0 gap-0.5 rounded-lg bg-white/[0.03] p-0.5 ring-1 ring-white/[0.06]">
         <button onClick={() => setGen({ open: false })} data-testid="fea-mode-analyse" className={tab(!gen.open)}><Activity size={12} />Analyse</button>
-        <button onClick={() => setGen({ open: true })} data-testid="fea-mode-generate" className={tab(gen.open)}><Wand2 size={12} />Generative design</button>
+        <button onClick={() => setGen({ open: true })} data-testid="fea-mode-generate" className={tab(gen.open)}><Shapes size={12} />Generative design</button>
       </div>
       <div className="min-h-0 flex-1">{gen.open ? <GenerativePanel /> : <SimulatePanel />}</div>
     </div>
@@ -293,8 +293,8 @@ export default function GenerativePanel() {
         </button>
       ) : (
         <button disabled={!ready} onClick={runGenerative} data-testid="gen-run"
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40">
-          <Wand2 size={14} />Generate
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-slate-500">
+          <Shapes size={14} />Generate
         </button>
       )}
       {!ready && !running && <div className="mt-1.5 text-center text-[11px] text-slate-500">Pick at least one fixed face and a loaded face with a force, or press Suggest.</div>}

@@ -26,7 +26,7 @@
   --color-slate-300: #c8c4bd;
   --color-slate-400: #aca8a0;
   --color-slate-500: #979389;
-  --color-slate-600: #88847d;
+  --color-slate-600: #8e8a83;
   --color-slate-700: #55524d;
   --color-slate-800: #33312e;
   --color-slate-900: #211f1d;
@@ -42,6 +42,7 @@ html, body { background: var(--color-ground); height: 100%; }
 * { scrollbar-width: thin; scrollbar-color: #3a3835 transparent; }
 ::selection { background: rgb(240 105 45 / 0.32); }
 input, textarea { caret-color: var(--color-accent); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent); }
 h1, h2, h3, h4 { text-wrap: balance; }
 p { text-wrap: pretty; }
 

@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { useState } from "react";
-import { Anchor, ArrowDownToLine, AudioWaveform, Feather, Grid3x3, Loader2, MousePointerClick, MoveHorizontal, Play, Plus, Sparkles, X } from "lucide-react";
+import { Anchor, ArrowDownToLine, AudioWaveform, Feather, Grid3x3, Lightbulb, Loader2, MousePointerClick, MoveHorizontal, Play, Plus, X } from "lucide-react";
 import { feaView, genActive, simCases, useForge } from "@/lib/store";
 import type { LoadDir, OptimizeEval } from "@/lib/types";
 import { turbo } from "@/lib/colormap";
@@ -157,7 +157,7 @@ export function SupportsAndLoad({ loads = true, sliding = true }: { loads?: bool
     <>
       <div className="mb-1.5 flex items-center justify-between">
         <h4 className="text-[12px] font-semibold text-slate-300">1 · {loads ? "Supports and load" : "Supports"}</h4>
-        <button onClick={autoSim} className="flex items-center gap-1 text-[12px] text-accent-soft hover:text-slate-50"><Sparkles size={12} />Suggest</button>
+        <button onClick={autoSim} className="flex items-center gap-1 text-[12px] text-accent-soft hover:text-slate-50"><Lightbulb size={12} />Suggest</button>
       </div>
       <div className="flex gap-1.5">
         <PickBtn mode="fixture" icon={Anchor} label="Fixed faces" count={sim.fixtures.length} tone="text-emerald-400" />
@@ -226,7 +226,7 @@ function ModalSection() {
         ))}
       </div>
       <button disabled={mo.running} onClick={runModal} data-testid="modal-run"
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40">
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-slate-500">
         {mo.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving… <Elapsed /></> : <><AudioWaveform size={14} />Find natural frequencies</>}
       </button>
       {mo.error && <div className="mt-2 rounded-md bg-red-500/10 p-2 text-[12px] text-red-200 ring-1 ring-red-500/20" data-testid="modal-error">{mo.error}</div>}
@@ -383,7 +383,7 @@ export default function SimulatePanel() {
       </div>
 
       <button disabled={!ready || sim.running} onClick={runSim}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40">
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-white/[0.07] disabled:text-slate-500">
         {sim.running ? <><Loader2 size={14} className="animate-spin" />Meshing and solving… <Elapsed /></>
           : <><Play size={14} />Run analysis{cases.length ? ` (${cases.length} load cases)` : ""}</>}
       </button>

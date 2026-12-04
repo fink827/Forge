@@ -20,6 +20,10 @@ interface Geo {
   ranges: [number, number][]; features: (string | undefined)[];
 }
 
+// The tags that follow the model keep their old class string (a browser test finds them by it);
+// the surface colour comes from the theme.
+const TAG_BG = { backgroundColor: "rgb(38 36 34 / 0.92)" } as const;
+
 function useGeometries(components: BuildComponent[] | undefined): Geo[] {
   return useMemo(() => {
     if (!components) return [];
@@ -211,7 +215,7 @@ function GenerativeMesh() {
               <meshBasicMaterial color="#ffffff" depthTest={false} toneMapped={false} />
             </mesh>
             <Html center zIndexRange={[20, 0]} position={[0, 0, size * 0.045]}>
-              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/90 px-1.5 py-0.5 font-mono text-[10px] text-slate-100 ring-1 ring-white/20" data-testid="gen-hotspot">
+              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/90 px-1.5 py-0.5 font-mono text-[10px] text-slate-100 ring-1 ring-white/20" style={TAG_BG} data-testid="gen-hotspot">
                 highest surface stress {hot.von_mises_mpa.toPrecision(3)} MPa
               </div>
             </Html>
@@ -546,7 +550,7 @@ function Dimensions() {
           <group key={i}>
             <Line points={[a, b]} color="#64748b" lineWidth={1} />
             <Html position={mid} center zIndexRange={[10, 0]} calculatePosition={keepTagInside}>
-              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/85 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 ring-1 ring-white/10">
+              <div className="pointer-events-none whitespace-nowrap rounded bg-[#0d1117]/85 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 ring-1 ring-white/10" style={TAG_BG}>
                 {["X", "Y", "Z"][i]} {s.label}
               </div>
             </Html>

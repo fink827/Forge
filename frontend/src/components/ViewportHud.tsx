@@ -11,7 +11,7 @@ function IconBtn({ active, onClick, title, children }: { active?: boolean; onCli
   return (
     <button onClick={onClick} title={title} aria-label={title}
       className={clsx("grid h-8 w-8 place-items-center rounded-md transition-colors",
-        active ? "bg-[#ff6b2c]/15 text-[#ff8a50] ring-1 ring-[#ff6b2c]/40" : "text-slate-400 hover:bg-white/5 hover:text-slate-100")}>
+        active ? "bg-white/[0.12] text-slate-50" : "text-slate-500 hover:bg-white/5 hover:text-slate-100")}>
       {children}
     </button>
   );
@@ -31,7 +31,7 @@ export default function ViewportHud() {
   return (
     <>
       {/* tools */}
-      <div className="pointer-events-auto absolute left-2 top-2 flex max-h-[calc(100%-1rem)] flex-col gap-1 overflow-y-auto rounded-lg sm:left-3 sm:top-3 border border-white/[0.07] bg-[#0f1216]/90 p-1 shadow-xl backdrop-blur">
+      <div className="pointer-events-auto absolute left-2 top-2 flex max-h-[calc(100%-1rem)] flex-col gap-1 overflow-y-auto rounded-lg sm:left-3 sm:top-3 border border-white/[0.07] bg-raised p-1 shadow-xl">
         <IconBtn title="Orbit / pan / zoom (O)" active={tool === "orbit"} onClick={() => setTool("orbit")}><Hand size={15} /></IconBtn>
         <IconBtn title="Select face (S)" active={tool === "select"} onClick={() => setTool("select")}><MousePointer2 size={15} /></IconBtn>
         <IconBtn title="Measure distance (M)" active={tool === "measure"} onClick={() => setTool("measure")}><Ruler size={15} /></IconBtn>
@@ -48,7 +48,7 @@ export default function ViewportHud() {
 
       {/* imported reference part */}
       {imp.reference && imp.reference.projectId === project?.id && (
-        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2.5 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur" data-testid="reference-toggle">
+        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-raised px-2.5 py-1 text-[12px] text-slate-300 shadow-xl" data-testid="reference-toggle">
           <label className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={imp.showReference} onChange={(e) => setImport({ showReference: e.target.checked })} />
             Show the imported part ({imp.reference.name})
@@ -58,23 +58,23 @@ export default function ViewportHud() {
 
       {/* exploded view */}
       {build.explode && build.explode.length > 0 && (
-        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2.5 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur">
-          <Boxes size={13} className={view.explode > 0 ? "text-[#ff8a50]" : "text-slate-400"} />
+        <div className="pointer-events-auto absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-raised px-2.5 py-1 text-[12px] text-slate-300 shadow-xl">
+          <Boxes size={13} className={view.explode > 0 ? "text-accent-soft" : "text-slate-400"} />
           <span className="font-medium">Explode</span>
           <input type="range" min={0} max={1} step={0.05} value={view.explode} onChange={(e) => setView({ explode: Number(e.target.value) })}
-                 className="w-28 accent-[#ff6b2c]" aria-label="Exploded view" data-testid="explode-slider" />
+                 className="w-28 accent-accent" aria-label="Exploded view" data-testid="explode-slider" />
         </div>
       )}
 
       {/* motion preview */}
       {build.kinematics && build.kinematics.length > 0 && (
-        <div className="pointer-events-auto absolute bottom-8 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-2 py-1 text-[11px] text-slate-300 shadow-xl backdrop-blur">
+        <div className="pointer-events-auto absolute bottom-8 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg border border-white/[0.07] bg-raised px-2 py-1 text-[12px] text-slate-300 shadow-xl">
           <button onClick={() => setView({ motion: !view.motion })} aria-label={view.motion ? "Pause motion" : "Play motion"}
-            className={clsx("flex items-center gap-1 rounded-md px-2 py-1 font-medium", view.motion ? "bg-[#ff6b2c]/15 text-[#ff8a50]" : "hover:bg-white/5")}>
+            className={clsx("flex items-center gap-1 rounded-md px-2 py-1 font-medium", view.motion ? "bg-accent/15 text-accent-soft" : "hover:bg-white/5")}>
             {view.motion ? <Pause size={13} /> : <Play size={13} />}{view.motion ? "Pause" : "Play motion"}
           </button>
           <input type="range" min={5} max={120} step={5} value={view.rpm} onChange={(e) => setView({ rpm: Number(e.target.value) })}
-                 className="w-20 accent-[#ff6b2c]" aria-label="Input speed (rpm)" />
+                 className="w-20 accent-accent" aria-label="Input speed (rpm)" />
           <span className="hidden truncate font-mono text-slate-400 sm:inline" data-testid="motion-rpm">
             {build.kinematics.map((k) => `${k.component} ${Number((view.rpm * Math.abs(k.ratio)).toFixed(1))} rpm${k.ratio < 0 ? " ↺" : ""}`).join(" · ")}
           </span>
@@ -82,26 +82,26 @@ export default function ViewportHud() {
       )}
 
       {/* camera */}
-      <div className="pointer-events-auto absolute right-2 top-2 flex max-w-[calc(100%-4rem)] flex-wrap items-center justify-end gap-0.5 rounded-lg sm:right-3 sm:top-3 sm:gap-1 border border-white/[0.07] bg-[#0f1216]/90 p-1 shadow-xl backdrop-blur">
+      <div className="pointer-events-auto absolute right-2 top-2 flex max-w-[calc(100%-4rem)] flex-wrap items-center justify-end gap-0.5 rounded-lg sm:right-3 sm:top-3 sm:gap-1 border border-white/[0.07] bg-raised p-1 shadow-xl">
         {presets.map((p) => (
           <button key={p.id} onClick={() => requestView(p.id)}
-            className="rounded-md px-2.5 py-1.5 text-[11px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100">{p.label}</button>
+            className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100">{p.label}</button>
         ))}
         <div className="mx-1 h-5 w-px bg-white/10" />
         <button onClick={() => setView({ camera: view.camera === "perspective" ? "orthographic" : "perspective" })}
-          className="rounded-md px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-white/5" title="Toggle projection">
+          className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-300 hover:bg-white/5" title="Toggle projection">
           {view.camera === "perspective" ? "Perspective" : "Orthographic"}
         </button>
-        <button onClick={() => requestView("fit")} className="rounded-md px-2.5 py-1.5 text-[11px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100" title="Reset camera">Reset</button>
+        <button onClick={() => requestView("fit")} className="rounded-md px-2.5 py-1.5 text-[12px] font-medium text-slate-400 hover:bg-white/5 hover:text-slate-100" title="Reset camera">Reset</button>
       </div>
 
       {/* section slider */}
       {view.section && (
-        <div className="pointer-events-auto absolute left-16 top-3 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#0f1216]/90 px-3 py-2 shadow-xl backdrop-blur">
-          <span className="text-[11px] text-slate-400">Section Z</span>
+        <div className="pointer-events-auto absolute left-16 top-3 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-raised px-3 py-2 shadow-xl">
+          <span className="text-[12px] text-slate-400">Section Z</span>
           <input type="range" min={0.02} max={0.98} step={0.01} value={view.sectionPos}
-            onChange={(e) => setView({ sectionPos: Number(e.target.value) })} className="w-36 accent-[#ff6b2c]" />
-          <span className="w-16 font-mono text-[11px] text-slate-300">
+            onChange={(e) => setView({ sectionPos: Number(e.target.value) })} className="w-36 accent-accent" />
+          <span className="w-16 font-mono text-[12px] text-slate-300">
             {fmtLen(build.analysis.totals.bbox.min[2] + (build.analysis.totals.bbox.max[2] - build.analysis.totals.bbox.min[2]) * view.sectionPos, units, 1)}
           </span>
         </div>
@@ -109,16 +109,16 @@ export default function ViewportHud() {
 
       {/* components */}
       {build.components.length > 1 && (
-        <div className="pointer-events-auto absolute right-2 top-[5.5rem] w-40 rounded-lg sm:right-3 sm:top-14 sm:w-44 border border-white/[0.07] bg-[#0f1216]/90 p-1.5 shadow-xl backdrop-blur"
+        <div className="pointer-events-auto absolute right-2 top-[5.5rem] w-40 rounded-lg sm:right-3 sm:top-14 sm:w-44 border border-white/[0.07] bg-raised p-1.5 shadow-xl"
              data-testid="components-panel">
           <button onClick={() => setCompsOpen(!compsOpen)} aria-expanded={compsOpen} data-testid="components-toggle"
-            className={clsx("flex w-full items-center gap-1.5 px-1.5 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300", compsOpen ? "pb-1" : "pb-0.5")}>
-            <Boxes size={11} />Components<span className="font-mono normal-case tracking-normal text-slate-600">{build.components.length}</span>
+            className={clsx("flex w-full items-center gap-1.5 px-1.5 pt-0.5 text-[12px] font-semibold text-slate-300 hover:text-slate-300", compsOpen ? "pb-1" : "pb-0.5")}>
+            <Boxes size={11} />Components<span className="font-mono text-slate-600">{build.components.length}</span>
             <ChevronDown size={12} className={clsx("ml-auto transition-transform", !compsOpen && "-rotate-90")} />
           </button>
           {compsOpen && build.components.map((c) => (
             <button key={c.name} onClick={() => toggleHidden(c.name)}
-              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[12px] text-slate-300 hover:bg-white/5">
+              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] text-slate-300 hover:bg-white/5">
               <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-white/20" style={{ background: c.color }} />
               <span className={clsx("flex-1", hidden[c.name] && "text-slate-600 line-through")}>{c.name}</span>
               {hidden[c.name] ? <EyeOff size={12} className="text-slate-600" /> : <Eye size={12} className="text-slate-500" />}
@@ -130,13 +130,13 @@ export default function ViewportHud() {
       {/* hints & selection */}
       <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col gap-2">
         {tool === "measure" && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-md bg-[#facc15]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] ring-1 ring-[#facc15]/30">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-md bg-[#facc15]/10 px-2.5 py-1.5 text-[12px] text-[#fde68a] ring-1 ring-[#facc15]/30">
             {measure.length < 2 ? `Click two points on the model (${measure.length}/2)` : "Click again to start a new measurement"}
             {measure.length > 0 && <button className="underline" onClick={clearMeasure}>clear</button>}
           </div>
         )}
         {featureFocus && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-md bg-[#22d3ee]/10 px-2.5 py-1.5 text-[11px] text-cyan-100 ring-1 ring-[#22d3ee]/35">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-md bg-[#22d3ee]/10 px-2.5 py-1.5 text-[12px] text-cyan-100 ring-1 ring-[#22d3ee]/35">
             <span className="h-2 w-2 rounded-sm bg-[#22d3ee]" />
             Feature: <span className="font-semibold">{featureFocus}</span>
             <span className="font-mono text-cyan-300/70">
@@ -146,15 +146,15 @@ export default function ViewportHud() {
           </div>
         )}
         {tool === "select" && !face && (
-          <div className="rounded-md bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-400 ring-1 ring-white/10">Click a face to inspect it</div>
+          <div className="rounded-md bg-white/5 px-2.5 py-1.5 text-[12px] text-slate-400 ring-1 ring-white/10">Click a face to inspect it</div>
         )}
         {face && (
-          <div className="pointer-events-auto w-64 rounded-lg border border-[#3b82f6]/30 bg-[#0f1216]/95 p-3 text-[12px] shadow-xl backdrop-blur">
+          <div className="pointer-events-auto w-64 rounded-lg border border-[#3b82f6]/30 bg-raised p-3 text-[13px] shadow-xl">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="font-semibold text-slate-100">Face #{face.id}</span>
-              <span className="rounded bg-[#3b82f6]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#93c5fd]">{face.type}</span>
+              <span className="rounded bg-[#3b82f6]/15 px-1.5 py-0.5 font-mono text-[11px] text-[#93c5fd]">{face.type}</span>
             </div>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[11px]">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[12px]">
               <dt className="text-slate-500">Area</dt><dd className="text-right text-slate-200">{fmtArea(face.area, units)}</dd>
               {face.radius != null && (<><dt className="text-slate-500">Diameter</dt><dd className="text-right text-slate-200">Ø {fmtLen(face.radius * 2, units, 3)}</dd></>)}
               {face.axis && (<><dt className="text-slate-500">Axis</dt><dd className="text-right text-slate-200">{face.axis.map((v) => v.toFixed(2)).join(", ")}</dd></>)}
@@ -163,7 +163,7 @@ export default function ViewportHud() {
             </dl>
             {face.feature && (
               <button onClick={() => { setFeatureFocus(face.feature!); setRightTab("features"); }}
-                className="mt-2 w-full truncate rounded-md bg-[#22d3ee]/10 px-2 py-1 text-left text-[11px] text-cyan-200 ring-1 ring-[#22d3ee]/30 hover:bg-[#22d3ee]/20">
+                className="mt-2 w-full truncate rounded-md bg-[#22d3ee]/10 px-2 py-1 text-left text-[12px] text-cyan-200 ring-1 ring-[#22d3ee]/30 hover:bg-[#22d3ee]/20">
                 Created by feature: <span className="font-semibold">{face.feature}</span>
               </button>
             )}
@@ -171,13 +171,13 @@ export default function ViewportHud() {
         )}
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 right-28 hidden font-mono text-[10px] text-slate-600 lg:block">
+      <div className="pointer-events-none absolute bottom-3 right-28 hidden font-mono text-[11px] text-slate-600 lg:block">
         {tris.toLocaleString()} tris · build {build.timing_ms.build} ms · mesh {build.timing_ms.tessellate} ms · OCC B-rep
       </div>
 
       {busy && (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-transparent">
-          <div className="h-full w-1/3 animate-[forgebar_1.1s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-[#ff6b2c] to-transparent" />
+          <div className="h-full w-1/3 animate-[forgebar_1.1s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-accent to-transparent" />
         </div>
       )}
     </>

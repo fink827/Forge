@@ -19,7 +19,7 @@ function verifyNote(o: FixOption) {
 export function FixOptions({ item }: { item: ReviewItem }) {
   const { fixChecks, busy, fixing } = useForge();
   if (!item.options.length) {
-    return <div className="mt-1 pl-5 text-[11px] leading-snug text-slate-500" data-testid={`nofix-${item.id}`}>{!item.follows && <span className="text-slate-400">No automatic fix. </span>}{item.reason}</div>;
+    return <div className="mt-1 pl-5 text-[12px] leading-snug text-slate-500" data-testid={`nofix-${item.id}`}>{!item.follows && <span className="text-slate-400">No automatic fix. </span>}{item.reason}</div>;
   }
   return (
     <div className="mt-1.5 space-y-1.5 pl-5" data-testid={`fix-${item.id}`}>
@@ -29,16 +29,16 @@ export function FixOptions({ item }: { item: ReviewItem }) {
           <div key={k} className="flex items-start gap-2">
             <button disabled={!!busy} onClick={() => fixChecks(item.id, k, o.text)} data-testid={`fix-${item.id}-${k}`}
               title={o.ask ? "Changes how the part fits others or what it does, so “Fix all” leaves it to you" : "Apply, rebuild and re-check"}
-              className={clsx("mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition disabled:opacity-40",
-                k === 0 && !o.ask ? "bg-[#ff6b2c] text-black hover:bg-[#ff7d45]" : "bg-white/[0.06] text-slate-200 ring-1 ring-white/10 hover:bg-white/[0.1]")}>
+              className={clsx("mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] font-semibold transition disabled:opacity-40",
+                "bg-white/[0.08] text-slate-100 ring-1 ring-white/10 hover:bg-white/[0.14]")}>
               {fixing === item.id ? <Loader2 size={11} className="animate-spin" /> : <Wrench size={11} />}{o.ask ? "Apply" : "Fix"}
             </button>
-            <div className="min-w-0 text-[11.5px] leading-snug">
-              <span className="font-mono text-[11px] text-slate-200">{o.text}</span>
-              {o.ask && <span className="ml-1.5 rounded bg-white/5 px-1 py-px text-[9.5px] font-semibold uppercase tracking-wide text-slate-400" title="It changes how the part fits others or what it does">your call</span>}
-              {(o.why || note) && <div className="text-[10.5px] text-slate-500">{o.why ? o.why.charAt(0).toUpperCase() + o.why.slice(1) + "." : ""} {note}</div>}
+            <div className="min-w-0 text-[12px] leading-snug">
+              <span className="font-mono text-[12px] text-slate-200">{o.text}</span>
+              {o.ask && <span className="ml-1.5 rounded bg-white/5 px-1 py-px text-[11px] font-medium text-slate-400" title="It changes how the part fits others or what it does">your call</span>}
+              {(o.why || note) && <div className="text-[11px] text-slate-500">{o.why ? o.why.charAt(0).toUpperCase() + o.why.slice(1) + "." : ""} {note}</div>}
               {o.side_effects.length > 0 && (
-                <div className="text-[10.5px] text-amber-300/80">Makes worse: {o.side_effects.map((x) => `${x.title} (${x.from} → ${x.to})`).join(", ")}</div>
+                <div className="text-[11px] text-amber-300/80">Makes worse: {o.side_effects.map((x) => `${x.title} (${x.from} → ${x.to})`).join(", ")}</div>
               )}
             </div>
           </div>
@@ -53,23 +53,23 @@ export function FixTable({ outcome, compact }: { outcome: FixOutcome; compact?: 
   return (
     <div className={clsx("space-y-1", compact ? "mt-2" : "mt-2.5")} data-testid="fix-table">
       {outcome.table.map((r) => (
-        <div key={r.id} className="flex items-start gap-1.5 text-[11px] leading-snug">
+        <div key={r.id} className="flex items-start gap-1.5 text-[12px] leading-snug">
           {r.outcome === "fixed" ? <CheckCircle2 size={12} className="mt-px shrink-0 text-emerald-400" /> : <XCircle size={12} className={clsx("mt-px shrink-0", r.outcome === "worse" ? "text-red-400" : "text-slate-500")} />}
           <div className="min-w-0">
             <span className="text-slate-300">{r.title}</span>{" "}
-            <span className="whitespace-nowrap font-mono text-[10.5px]">
+            <span className="whitespace-nowrap font-mono text-[11px]">
               <span className={TONE[r.before?.status ?? "pass"]}>{r.before?.status ?? "—"}</span>
               <ArrowRight size={9} className="mx-0.5 inline text-slate-600" />
               <span className={TONE[r.after?.status ?? "pass"]}>{r.after?.status ?? "—"}</span>
             </span>
-            {!compact && r.after && r.before && r.after.detail !== r.before.detail && <div className="truncate text-[10.5px] text-slate-500" title={r.after.detail}>{r.after.detail}</div>}
+            {!compact && r.after && r.before && r.after.detail !== r.before.detail && <div className="truncate text-[11px] text-slate-500" title={r.after.detail}>{r.after.detail}</div>}
           </div>
         </div>
       ))}
       {outcome.rejected.map((r, i) => (
-        <div key={`r${i}`} className="flex items-start gap-1.5 text-[11px] leading-snug text-slate-400" data-testid="fix-rejected">
+        <div key={`r${i}`} className="flex items-start gap-1.5 text-[12px] leading-snug text-slate-400" data-testid="fix-rejected">
           <XCircle size={12} className="mt-px shrink-0 text-amber-400" />
-          <div>Tried <span className="font-mono text-[10.5px] text-slate-300">{r.text}</span>, not kept: {r.detail}</div>
+          <div>Tried <span className="font-mono text-[11px] text-slate-300">{r.text}</span>, not kept: {r.detail}</div>
         </div>
       ))}
     </div>
@@ -82,18 +82,18 @@ export function ReviewStrip() {
   const r = build?.review;
   if (!r || !r.issues) return null;
   return (
-    <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber-400/[0.07] px-2.5 py-1.5 text-[11.5px] text-amber-100/90 ring-1 ring-amber-400/20" data-testid="review-strip">
+    <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber-400/[0.07] px-2.5 py-1.5 text-[12px] text-amber-100/90 ring-1 ring-amber-400/20" data-testid="review-strip">
       <ShieldCheck size={13} className="shrink-0 text-amber-400" />
       <span className="min-w-0 flex-1 leading-snug">
         {r.issues} check{r.issues === 1 ? " needs" : "s need"} attention{r.auto > 0 ? `: ${r.auto} can be fixed now` : ""}
       </span>
       {r.auto > 0 && (
         <button disabled={!!busy} onClick={() => fixChecks()} data-testid="strip-fix"
-          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-[#ff6b2c] px-2 text-[11px] font-semibold text-black hover:bg-[#ff7d45] disabled:opacity-40">
+          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
           {fixing === "*" ? <Loader2 size={11} className="animate-spin" /> : <Wrench size={11} />}Fix and re-check
         </button>
       )}
-      <button onClick={() => setRightTab("analysis")} data-testid="strip-review" className="shrink-0 rounded-md px-1.5 py-1 text-[11px] text-amber-200/80 hover:bg-white/5 hover:text-amber-100">Review</button>
+      <button onClick={() => setRightTab("analysis")} data-testid="strip-review" className="shrink-0 rounded-md px-1.5 py-1 text-[12px] text-amber-200/80 hover:bg-white/5 hover:text-amber-100">Review</button>
     </div>
   );
 }
@@ -117,18 +117,18 @@ function StrengthItem({ s }: { s: NonNullable<ReturnType<typeof useStrength>> })
   const can = !!s.dim && !s.cases;
   return (
     <div data-testid="review-strength">
-      <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-200">
+      <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-200">
         {s.sf < 1.2 ? <XCircle size={12} className="shrink-0 text-red-400" /> : <AlertTriangle size={12} className="shrink-0 text-amber-400" />}
         Strength under {s.load.toFixed(0)} N: safety factor {s.sf.toFixed(2)}
       </div>
       <div className="mt-1.5 flex items-start gap-2 pl-5">
         {can && (
           <button disabled={!project || !!busy || sim.opt?.running} onClick={() => project && optimizeFromChat(project.id, s.load, 2)} data-testid="fix-strength"
-            className="mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-[#ff6b2c] px-2 text-[11px] font-semibold text-black transition hover:bg-[#ff7d45] disabled:opacity-40">
+            className="mt-px inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40">
             <Wrench size={11} />Size it
           </button>
         )}
-        <div className="min-w-0 text-[10.5px] leading-snug text-slate-500">
+        <div className="min-w-0 text-[11px] leading-snug text-slate-500">
           From your finite-element run on this design (99th-percentile stress); under 2 is a thin margin{s.sf < 1.2 ? ", under 1.2 is likely to fail" : ""}.{" "}
           {can ? `Sizing finds the lightest ${s.dim} with a safety factor of 2 or more by repeated FEA, confirms it on the fine mesh and saves it as a new version.`
             : s.cases ? "Sizing works on one load at a time: size it for the governing case in the FEA tab."
@@ -162,17 +162,17 @@ export function ReviewCard() {
     <div className="mb-3 rounded-lg bg-white/[0.03] p-2.5 ring-1 ring-white/[0.08]" data-testid="review-card">
       <div className="flex items-center gap-2">
         <ShieldCheck size={13} className={r.issues || strength ? "text-amber-400" : "text-emerald-400"} />
-        <span className="text-[12px] font-semibold text-slate-100">Design review</span>
-        <span className="ml-auto rounded bg-violet-500/10 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-violet-300 ring-1 ring-violet-500/25"
+        <span className="text-[13px] font-semibold text-slate-100">Design review</span>
+        <span className="ml-auto rounded bg-violet-500/10 px-1.5 py-px text-[11px] font-medium text-violet-300 ring-1 ring-violet-500/25"
           title="Deterministic engineering rules and a search over one dimension; every fix is confirmed by rebuilding the part">Rules, verified</span>
       </div>
-      <div className="mt-1.5 text-[11.5px] leading-snug text-slate-300" data-testid="review-summary">
+      <div className="mt-1.5 text-[12px] leading-snug text-slate-300" data-testid="review-summary">
         {r.issues === 0 ? (strength ? "No check has a warning or failure; the load you analysed is below." : "No warnings or failures are left.")
           : `${r.issues} check${r.issues === 1 ? " needs" : "s need"} attention: ${parts.join(", ")}.`}
       </div>
       {r.auto > 0 && (
         <button disabled={!!busy} onClick={() => fixChecks()} data-testid="fix-all"
-          className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-[#ff6b2c] px-2.5 text-[11.5px] font-semibold text-black transition hover:bg-[#ff7d45] disabled:opacity-40">
+          className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[12px] font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40">
           {fixing === "*" ? <Loader2 size={12} className="animate-spin" /> : <Wrench size={12} />}
           {fixing === "*" ? "Fixing, rebuilding, re-checking…" : `Fix ${r.auto === 1 ? "it" : `all ${r.auto}`} and re-check`}
         </button>
@@ -182,7 +182,7 @@ export function ReviewCard() {
           {strength && <StrengthItem s={strength} />}
           {r.items.map((i) => (
             <div key={i.id} data-testid={`review-item-${i.id}`}>
-              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-200">
+              <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-200">
                 {i.status === "fail" ? <XCircle size={12} className="shrink-0 text-red-400" /> : <AlertTriangle size={12} className="shrink-0 text-amber-400" />}
                 {i.title}
               </div>
@@ -192,18 +192,18 @@ export function ReviewCard() {
         </div>
       )}
       {r.issues > 0 && (
-        <p className="mt-2.5 text-[10.5px] leading-snug text-slate-500">
+        <p className="mt-2.5 text-[11px] leading-snug text-slate-500">
           Each fix is the smallest change to one dimension that passes its check. The part is rebuilt and every check run again;
           a fix is kept only if its check passes and no other check gets worse. Fixes that change how the part fits others are left to you.
         </p>
       )}
       {last && (
         <div className="mt-2.5 border-t border-white/[0.06] pt-2" data-testid="review-last">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-            Last fix{last.version ? <span className="ml-1 font-mono normal-case text-slate-400">→ v{last.version}</span> : <span className="ml-1 normal-case text-slate-400">: nothing was changed</span>}
+          <div className="text-[12px] font-semibold text-slate-300">
+            Last fix{last.version ? <span className="ml-1 font-mono text-slate-400">→ v{last.version}</span> : <span className="ml-1 text-slate-400">: nothing was changed</span>}
           </div>
           {last.outcome.steps.length > 0 && (
-            <div className="mt-1 font-mono text-[10.5px] text-[#ff9a66]">{last.outcome.steps.map((s) => s.text).join(" · ")}</div>
+            <div className="mt-1 font-mono text-[11px] text-accent-soft">{last.outcome.steps.map((s) => s.text).join(" · ")}</div>
           )}
           <FixTable outcome={last.outcome} />
         </div>

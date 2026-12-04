@@ -48,20 +48,20 @@ export default function ComparePanel() {
   const A = compare.build?.analysis.totals, B = build?.analysis.totals;
 
   return (
-    <div className="pointer-events-auto absolute bottom-10 left-1/2 z-20 w-[min(520px,92%)] -translate-x-1/2 rounded-xl border border-sky-400/25 bg-[#0f1216]/95 p-3 shadow-2xl backdrop-blur">
-      <div className="mb-2 flex items-center gap-2 text-[12px]">
+    <div className="pointer-events-auto absolute bottom-10 left-1/2 z-20 w-[min(520px,92%)] -translate-x-1/2 rounded-lg border border-sky-400/25 bg-raised p-3 shadow-2xl">
+      <div className="mb-2 flex items-center gap-2 text-[13px]">
         <GitCompare size={14} className="text-sky-300" />
         <span className="font-semibold text-slate-100">
-          <span className="text-sky-300">v{compare.number}</span> (ghost) vs <span className="text-[#ff9a66]">v{head?.number}</span> (current)
+          <span className="text-sky-300">v{compare.number}</span> (ghost) vs <span className="text-accent-soft">v{head?.number}</span> (current)
         </span>
-        <button onClick={() => setHead(compare.versionId)} className="ml-auto rounded px-2 py-0.5 text-[11px] text-sky-300 hover:bg-sky-400/10">Open v{compare.number}</button>
+        <button onClick={() => setHead(compare.versionId)} className="ml-auto rounded px-2 py-0.5 text-[12px] text-sky-300 hover:bg-sky-400/10">Open v{compare.number}</button>
         <button onClick={endCompare} className="text-slate-500 hover:text-slate-200" title="Close comparison"><X size={14} /></button>
       </div>
       {compare.loading || !A || !B ? (
-        <div className="flex items-center gap-2 text-[11.5px] text-slate-400"><Loader2 size={12} className="animate-spin" />Rebuilding v{compare.number} for comparison…</div>
+        <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Rebuilding v{compare.number} for comparison…</div>
       ) : (
         <>
-          <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11.5px]">
+          <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
             <span className="text-slate-500">Volume</span><Delta a={A.volume_mm3} b={B.volume_mm3} fmt={(n) => fmtVol(n, units)} />
             <span className="text-slate-500">Mass</span><Delta a={A.mass_g} b={B.mass_g} fmt={(n) => `${n.toFixed(2)} g`} />
             {(["X", "Y", "Z"] as const).map((ax, i) => (!same(A.bbox_size[i], B.bbox_size[i]) || i === 2) && (
@@ -69,15 +69,15 @@ export default function ComparePanel() {
             ))}
           </div>
           <div className="mt-2 max-h-32 overflow-y-auto border-t border-white/[0.06] pt-2">
-            {rows.length === 0 ? <div className="text-[11.5px] text-slate-500">Parameters are identical.</div> : (
-              <table className="w-full text-[11.5px]">
+            {rows.length === 0 ? <div className="text-[12px] text-slate-500">Parameters are identical.</div> : (
+              <table className="w-full text-[12px]">
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.label}>
                       <td className="py-0.5 text-slate-400">{r.label}</td>
                       <td className="text-right font-mono text-sky-300">{fv(r.from)}</td>
                       <td className="px-1.5 text-center text-slate-600">→</td>
-                      <td className="font-mono text-[#ff9a66]">{fv(r.to)} <span className="text-slate-500">{r.unit}</span></td>
+                      <td className="font-mono text-accent-soft">{fv(r.to)} <span className="text-slate-500">{r.unit}</span></td>
                     </tr>
                   ))}
                 </tbody>

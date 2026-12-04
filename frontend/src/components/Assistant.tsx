@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, ArrowUp, Bot, Cpu, Info, Loader2, Mic, Sparkles, Square, User } from "lucide-react";
+import { AlertTriangle, ArrowUp, Cpu, Info, Loader2, Mic, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { useForge } from "@/lib/store";
@@ -47,10 +47,10 @@ function ChangeChips({ changes }: { changes: Change[] }) {
   return (
     <div className="mt-2 flex flex-wrap gap-1">
       {changes.map((c) => (
-        <span key={c.param} className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300 ring-1 ring-white/[0.07]">
+        <span key={c.param} className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] text-slate-300 ring-1 ring-white/[0.07]">
           <span className="text-slate-500">{c.label}</span>
           {c.from !== null && c.from !== undefined && <span className="text-slate-500 line-through decoration-slate-600">{fmtVal(c.from)}</span>}
-          <span className="text-[#ff9a66]">{fmtVal(c.to)}</span>{c.unit ? <span className="text-slate-500">{c.unit}</span> : null}
+          <span className="text-accent-soft">{fmtVal(c.to)}</span>{c.unit ? <span className="text-slate-500">{c.unit}</span> : null}
         </span>
       ))}
     </div>
@@ -62,7 +62,7 @@ function Bubble({ m }: { m: Message }) {
   const v = m.version_id ? versions.find((x) => x.id === m.version_id) : null;
   if (m.role === "system") {
     return (
-      <div className="flex items-start gap-2 px-1 text-[11.5px] text-slate-500">
+      <div className="flex items-start gap-2 px-1 text-[12px] text-slate-500">
         <Info size={12} className="mt-0.5 shrink-0" /><div>{m.content}{v && <span className="ml-1 font-mono text-slate-600">→ v{v.number}</span>}
         {m.meta?.changes && <ChangeChips changes={m.meta.changes} />}</div>
       </div>
@@ -71,37 +71,33 @@ function Bubble({ m }: { m: Message }) {
   const user = m.role === "user";
   const meta = m.meta;
   return (
-    <div className={clsx("flex gap-2.5", user && "flex-row-reverse")}>
-      <div className={clsx("grid h-6 w-6 shrink-0 place-items-center rounded-md", user ? "bg-white/10 text-slate-300" : "bg-[#ff6b2c]/15 text-[#ff8a50]")}>
-        {user ? <User size={13} /> : <Bot size={13} />}
-      </div>
-      <div className={clsx("max-w-[85%] rounded-xl px-3 py-2 text-[12.5px] leading-relaxed",
-        user ? "bg-white/[0.07] text-slate-100" : "bg-[#151a20] text-slate-200 ring-1 ring-white/[0.06]", m.pending && "opacity-70")}>
+    <div className={clsx("flex", user && "justify-end")}>
+      <div className={clsx("text-[13px] leading-relaxed", user ? "max-w-[88%] rounded-lg bg-white/[0.07] px-3 py-2 text-slate-100" : "w-full px-1 text-slate-200", m.pending && "opacity-70")}>
         <div className="whitespace-pre-wrap">{m.content}</div>
         {meta?.changes && <ChangeChips changes={meta.changes} />}
         {meta?.review && <FixTable outcome={meta.review} compact />}
         {!!meta?.assumptions?.length && (
-          <ul className="mt-2 space-y-0.5 text-[11px] text-slate-400">
+          <ul className="mt-2 space-y-0.5 text-[12px] text-slate-400">
             {meta.assumptions.map((a, i) => <li key={i} className="flex gap-1.5"><span className="text-slate-600">•</span>{a}</li>)}
           </ul>
         )}
         {!!meta?.errors?.length && (
-          <ul className="mt-2 space-y-1 rounded-lg bg-red-500/[0.08] p-2 text-[11px] text-red-300 ring-1 ring-red-500/20">
+          <ul className="mt-2 space-y-1 rounded-lg bg-red-500/[0.08] p-2 text-[12px] text-red-300 ring-1 ring-red-500/20">
             {meta.errors.map((a, i) => <li key={i} className="flex gap-1.5"><AlertTriangle size={11} className="mt-0.5 shrink-0" />{a}</li>)}
           </ul>
         )}
         {!!meta?.warnings?.length && (
-          <ul className="mt-2 space-y-0.5 text-[11px] text-amber-300/90">
-            {meta.warnings.map((a, i) => <li key={i}>⚠ {a}</li>)}
+          <ul className="mt-2 space-y-0.5 text-[12px] text-amber-300/90">
+            {meta.warnings.map((a, i) => <li key={i} className="flex gap-1.5"><AlertTriangle size={11} className="mt-0.5 shrink-0" />{a}</li>)}
           </ul>
         )}
         {!user && meta && (
-          <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500">
+          <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5">
               {meta.engine === "llm" ? <Sparkles size={9} /> : <Cpu size={9} />}
               {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine === "import" ? "STEP import · OpenCascade" : meta.engine === "measure" ? "Measured · OpenCascade B-rep" : meta.engine === "review" ? "Design review · rules, verified by rebuild" : meta.engine}
             </span>
-            {meta.action && <span className="uppercase tracking-wide">{meta.action}</span>}
+            {meta.action && <span className="capitalize">{meta.action}</span>}
             {(meta.attempts || 1) > 1 && <span>{meta.attempts} attempts (validated repair)</span>}
             {v && <span className="ml-auto font-mono">→ v{v.number}</span>}
           </div>
@@ -169,26 +165,26 @@ export function PromptBox({ autoFocus, large }: { autoFocus?: boolean; large?: b
     await sendMessage(t);
   };
   return (
-    <div className={clsx("relative rounded-xl bg-[#12161b] ring-1 ring-white/10 transition focus-within:ring-[#ff6b2c]/50", large && "shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]")}>
+    <div className={clsx("relative rounded-lg bg-raised ring-1 ring-white/10 transition focus-within:ring-accent/70")}>
       <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} rows={large ? 3 : 2}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
         placeholder={build ? "Describe a change… e.g. “make it 20% wider and add traction grooves”" : "Describe a part with dimensions, e.g. “a 65 mm wheel, 15 mm wide, 4 mm D-shaft…”"}
-        className={clsx("block w-full resize-none bg-transparent px-3.5 pt-3 pb-10 text-slate-100 outline-none placeholder:text-slate-600", large ? "text-[14px]" : "text-[12.5px]")} />
+        className={clsx("block w-full resize-none bg-transparent px-3.5 pt-3 pb-10 text-slate-100 outline-none placeholder:text-slate-600", large ? "text-[14px]" : "text-[13px]")} />
       <div className="absolute inset-x-2 bottom-2 flex items-center">
-        <span className="px-1.5 text-[10.5px] text-slate-600" data-testid="prompt-hint">
+        <span className="px-1.5 text-[11px] text-slate-600" data-testid="prompt-hint">
           {voice.listening ? "Listening… speak your request, then check it and press Enter" : voice.error ?? "Enter to send · Shift+Enter for newline"}
         </span>
         {voice.supported && (
           <button onClick={voice.toggle} disabled={!!busy} data-testid="voice-button" aria-pressed={voice.listening}
             aria-label={voice.listening ? "Stop listening" : "Speak your request"}
             title="Speak your request. Your browser turns the speech into text (in Chrome the audio goes to Google's speech service); FORGE receives only the text, and nothing is sent until you press Enter."
-            className={clsx("ml-auto mr-1 grid h-7 w-7 place-items-center rounded-lg transition disabled:opacity-40",
+            className={clsx("ml-auto mr-1 grid h-7 w-7 place-items-center rounded-md transition disabled:opacity-40",
               voice.listening ? "bg-red-500/20 text-red-300 ring-1 ring-red-500/40" : "text-slate-400 hover:bg-white/5 hover:text-slate-100")}>
             {voice.listening ? <Square size={12} /> : <Mic size={14} />}
           </button>
         )}
         <button onClick={submit} disabled={!text.trim() || !!busy} aria-label="Send"
-          className={clsx(!voice.supported && "ml-auto", "grid h-7 w-7 place-items-center rounded-lg bg-[#ff6b2c] text-black transition hover:bg-[#ff7d45] disabled:bg-white/10 disabled:text-slate-500")}>
+          className={clsx(!voice.supported && "ml-auto", "grid h-7 w-7 place-items-center rounded-md bg-accent text-on-accent transition hover:bg-accent-hover disabled:bg-white/10 disabled:text-slate-500")}>
           {busy?.kind === "chat" ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
         </button>
       </div>
@@ -206,16 +202,16 @@ export default function Assistant() {
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
         {msgs.length === 0 && (
-          <div className="rounded-xl border border-dashed border-white/10 p-4 text-[12px] text-slate-400">
+          <div className="px-1 py-1 text-[13px] leading-relaxed text-slate-400">
             <div className="mb-1 font-medium text-slate-200">Engineering assistant</div>
             Describe a part or a change in plain language. I translate it into a validated parametric spec — the
             geometry itself is always built by the OpenCascade kernel, never invented.
-            <div className="mt-2 text-[11px] text-slate-500">
+            <div className="mt-2 text-[12px] text-slate-500">
               Interpreter: {userKey ? `Claude (${health?.llm.model}, your key)` : health?.llm.configured ? `Claude (${health.llm.model})` : "offline rule-based parser"}
             </div>
             {!userKey && !health?.llm.configured && health?.llm.byok && (
               <div className="mt-3 border-t border-white/[0.06] pt-3">
-                <div className="mb-1.5 text-[11.5px] text-slate-300">Use Claude with your own Anthropic key (optional)</div>
+                <div className="mb-1.5 text-[12px] text-slate-300">Use Claude with your own Anthropic key (optional)</div>
                 <ApiKeySettings compact />
               </div>
             )}
@@ -223,7 +219,7 @@ export default function Assistant() {
         )}
         {msgs.map((m) => <Bubble key={m.id} m={m} />)}
         {busy?.kind === "chat" && (
-          <div className="flex items-center gap-2 pl-8 text-[11.5px] text-slate-500"><Loader2 size={12} className="animate-spin text-[#ff6b2c]" />{busy.label}… <Elapsed /></div>
+          <div className="flex items-center gap-2 px-1 text-[12px] text-slate-500"><Loader2 size={12} className="animate-spin text-accent" />{busy.label}… <Elapsed /></div>
         )}
         <div ref={end} />
       </div>
@@ -233,7 +229,7 @@ export default function Assistant() {
           <div className="mb-2 flex flex-wrap gap-1">
             {sugg.slice(0, 6).map((s) => (
               <button key={s} disabled={!!busy} onClick={() => sendMessage(s)}
-                className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-400 ring-1 ring-white/[0.07] hover:bg-white/[0.08] hover:text-slate-200 disabled:opacity-40">{s}</button>
+                className="rounded-md px-2 py-1 text-[12px] text-slate-300 ring-1 ring-white/10 transition-colors hover:bg-white/[0.06] hover:text-slate-50 disabled:opacity-40">{s}</button>
             ))}
           </div>
         )}

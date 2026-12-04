@@ -1,23 +1,56 @@
 @import "tailwindcss";
 
+/* FORGE's look, in one place (see docs/DESIGN.md).
+   Warm graphite surfaces, one accent that is spent only on the next action and the current
+   selection, one sans for the interface and one mono for figures. */
 @theme {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Surfaces, darkest to lightest: the 3D view, the panels around it, things that sit on top. */
+  --color-ground: #161513;
+  --color-panel: #1c1b19;
+  --color-raised: #262422;
+
+  /* The accent. `on-accent` is the text colour on an accent fill. */
+  --color-accent: #f0692d;
+  --color-accent-hover: #f58049;
+  --color-accent-soft: #f5a077;
+  --color-on-accent: #1d1009;
+
+  /* Text and neutral fills. The components use Tailwind's slate names; the values are FORGE's
+     warm greys, each light enough to read on the panels (500 and 600 are 4.5:1 or better). */
+  --color-slate-50: #f6f4f0;
+  --color-slate-100: #edeae5;
+  --color-slate-200: #dedad4;
+  --color-slate-300: #c8c4bd;
+  --color-slate-400: #aca8a0;
+  --color-slate-500: #979389;
+  --color-slate-600: #88847d;
+  --color-slate-700: #55524d;
+  --color-slate-800: #33312e;
+  --color-slate-900: #211f1d;
+
+  /* Only things that float over the page cast a shadow, and it falls downwards. */
+  --shadow-lg: 0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --shadow-xl: 0 10px 28px -10px rgb(0 0 0 / 0.55);
+  --shadow-2xl: 0 18px 44px -14px rgb(0 0 0 / 0.6);
 }
 
 :root { color-scheme: dark; }
-html, body { background: #0b0d10; height: 100%; }
-* { scrollbar-width: thin; scrollbar-color: #2a313b transparent; }
-::selection { background: rgba(255, 107, 44, 0.35); }
+html, body { background: var(--color-ground); height: 100%; }
+* { scrollbar-width: thin; scrollbar-color: #3a3835 transparent; }
+::selection { background: rgb(240 105 45 / 0.32); }
+input, textarea { caret-color: var(--color-accent); }
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
 
-.forge-grid {
-  background-image:
-    linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 50% 40%, black 30%, transparent 75%);
+/* Keyboard focus is always visible; a pointer click does not draw it. */
+:where(button, a, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-accent-soft);
+  outline-offset: 2px;
 }
 
 @keyframes forgebar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 
-select option { background: #12161b; }
+select option { background: var(--color-raised); }

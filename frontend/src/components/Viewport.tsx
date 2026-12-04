@@ -484,7 +484,7 @@ function Measure() {
         <>
           <Line points={pts} color="#facc15" lineWidth={2} depthTest={false} renderOrder={5} />
           <Html position={mid!} center zIndexRange={[20, 0]}>
-            <div className="pointer-events-none whitespace-nowrap rounded-md bg-[#facc15] px-2 py-1 font-mono text-[11px] font-semibold text-black shadow-lg">
+            <div className="pointer-events-none whitespace-nowrap rounded-md bg-[#facc15] px-2 py-1 font-mono text-[12px] font-semibold text-on-accent shadow-lg">
               {fmtLen(d, units, 3)}
               <span className="ml-2 font-normal opacity-70">
                 Δ {Math.abs(delta!.x).toFixed(2)} / {Math.abs(delta!.y).toFixed(2)} / {Math.abs(delta!.z).toFixed(2)}
@@ -654,12 +654,12 @@ function Scene() {
       {view.grid && bb && (
         <Grid position={[0, 0, bb.min[2] - 0.01]} rotation={[Math.PI / 2, 0, 0]} args={[10, 10]}
               cellSize={cell} sectionSize={cell * 10} cellThickness={0.6} sectionThickness={1.1}
-              cellColor="#262c35" sectionColor="#3a4250" fadeDistance={span * 8} fadeStrength={1.5}
+              cellColor="#2a2926" sectionColor="#3f3d39" fadeDistance={span * 8} fadeStrength={1.5}
               infiniteGrid followCamera={false} />
       )}
       {view.axes && (
         <GizmoHelper alignment="bottom-right" margin={[72, 72]}>
-          <GizmoViewport axisColors={["#ef4444", "#22c55e", "#3b82f6"]} labelColor="#0b0d10" />
+          <GizmoViewport axisColors={["#ef4444", "#22c55e", "#3b82f6"]} labelColor="#161513" />
         </GizmoHelper>
       )}
     </>
@@ -673,7 +673,7 @@ export default function Viewport() {
     <Canvas
       shadows dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }}
       className={tool === "orbit" && !picking ? "cursor-grab active:cursor-grabbing" : "cursor-crosshair"}
-      onCreated={({ gl }) => { gl.setClearColor("#0b0d10"); gl.toneMapping = THREE.ACESFilmicToneMapping; }}
+      onCreated={({ gl }) => { gl.setClearColor("#161513"); gl.toneMapping = THREE.ACESFilmicToneMapping; }}
     >
       <Scene />
     </Canvas>

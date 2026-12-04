@@ -89,7 +89,7 @@ export default function Toolbar() {
   ];
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-[#0d1014] px-2 sm:gap-3 sm:px-3">
+    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-white/[0.06] bg-panel px-2 sm:gap-3 sm:px-3">
       <button aria-label="Open menu" onClick={() => setDrawer(true)}
         className="grid h-8 w-8 place-items-center rounded-md text-slate-300 hover:bg-white/5 lg:hidden"><Menu size={16} /></button>
       <div className="flex min-w-0 items-center gap-2">
@@ -97,10 +97,10 @@ export default function Toolbar() {
           <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Design name" maxLength={120}
             onBlur={() => (name.trim() ? name !== project.name && rename(name) : setName(project.name))}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
-        ) : <span className="px-2 text-[13px] text-slate-500">New design</span>}
-        {head && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">v{head.number}</span>}
-        {project && <span className="hidden text-[11px] text-slate-600 xl:inline">Autosaved</span>}
+            className="w-28 truncate rounded-md bg-transparent px-2 py-1 text-[13px] font-medium sm:w-36 md:w-64 text-slate-100 outline-none hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-white/10" />
+        ) : <span className="whitespace-nowrap px-2 text-[13px] text-slate-500">New design</span>}
+        {head && <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">v{head.number}</span>}
+        {project && <span className="hidden text-[12px] text-slate-600 xl:inline">Autosaved</span>}
       </div>
 
       <div className="ml-2 flex items-center gap-0.5">
@@ -112,44 +112,44 @@ export default function Toolbar() {
 
       <div className="flex-1" />
 
-      {busy && <div className="flex items-center gap-2 text-[11px] text-slate-400"><Loader2 size={13} className="animate-spin text-[#ff6b2c]" /><span className="hidden md:inline">{busy.label}</span></div>}
+      {busy && <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin text-accent" /><span className="hidden md:inline">{busy.label}</span></div>}
 
       <div className="hidden items-center rounded-md bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06] sm:flex" title="Display units (specs are stored in mm)">
         <Ruler size={12} className="mx-1.5 text-slate-500" />
         {(["mm", "in"] as const).map((u) => (
           <button key={u} onClick={() => setUnits(u)}
-            className={clsx("rounded px-2 py-1 text-[11px] font-medium", units === u ? "bg-white/10 text-slate-100" : "text-slate-500 hover:text-slate-300")}>{u}</button>
+            className={clsx("rounded px-2 py-1 text-[12px] font-medium", units === u ? "bg-white/10 text-slate-100" : "text-slate-500 hover:text-slate-300")}>{u}</button>
         ))}
       </div>
 
       <button disabled={!build} onClick={async () => { await saveComponent(); setSaved(true); setTimeout(() => setSaved(false), 1800); }}
-        className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
-        <Bookmark size={13} className={saved ? "fill-[#ff6b2c] text-[#ff6b2c]" : ""} /><span className="hidden md:inline">{saved ? "Saved" : "Save component"}</span>
+        className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
+        <Bookmark size={13} className={saved ? "fill-accent text-accent" : ""} /><span className="hidden md:inline">{saved ? "Saved" : "Save component"}</span>
       </button>
 
       <div className="relative" ref={shareBox}>
         <button disabled={!head || !!busy} onClick={doShare} data-testid="share-button" title="Make a read-only link to this version"
-          className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
+          className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-slate-300 ring-1 ring-white/10 hover:bg-white/5 disabled:opacity-40">
           <Link2 size={13} /><span className="hidden md:inline">Share</span>
         </button>
         {share.open && (
-          <div className="fixed inset-x-2 top-14 z-50 rounded-xl border border-white/10 bg-[#12161b] p-3 text-[12px] shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[22rem]" data-testid="share-popover">
+          <div className="fixed inset-x-2 top-14 z-50 rounded-lg border border-white/10 bg-raised p-3 text-[13px] shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[22rem]" data-testid="share-popover">
             {share.error ? <div className="text-red-300">{share.error}</div> : (
               <>
                 <div className="font-medium text-slate-100">Read-only link to version {share.version}</div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <input readOnly value={share.url ?? ""} data-testid="share-link" onFocus={(e) => e.target.select()}
-                    className="min-w-0 flex-1 rounded-md bg-white/[0.04] px-2 py-1.5 font-mono text-[11px] text-slate-200 ring-1 ring-white/10 focus:outline-none" />
+                    className="min-w-0 flex-1 rounded-md bg-white/[0.04] px-2 py-1.5 font-mono text-[12px] text-slate-200 ring-1 ring-white/10 focus:outline-none" />
                   <button title="Copy the link" onClick={async () => { try { await navigator.clipboard.writeText(share.url ?? ""); setShare((s) => ({ ...s, copied: true })); } catch { /* ignore */ } }}
                     className="grid h-7 w-7 place-items-center rounded-md text-slate-300 ring-1 ring-white/10 hover:bg-white/5">
                     {share.copied ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
                   </button>
                 </div>
-                <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+                <p className="mt-1.5 text-[12px] leading-snug text-slate-500">
                   Anyone with the link can view this version, measure it and download it. They can&apos;t change it, and they see nothing
                   else of your workspace. Later edits don&apos;t show through the link: share again for a newer version.
                 </p>
-                <button onClick={stopSharing} data-testid="share-stop" className="mt-2 text-[11.5px] text-red-300/90 hover:text-red-200">Stop sharing this design</button>
+                <button onClick={stopSharing} data-testid="share-stop" className="mt-2 text-[12px] text-red-300/90 hover:text-red-200">Stop sharing this design</button>
               </>
             )}
           </div>
@@ -158,21 +158,21 @@ export default function Toolbar() {
 
       <div className="relative" ref={menu}>
         <button disabled={!head} onClick={() => setOpen(!open)}
-          className="flex h-8 items-center gap-1.5 rounded-md bg-[#ff6b2c] px-3 text-[12px] font-semibold text-black shadow-[0_0_0_1px_rgba(255,107,44,0.4),0_6px_20px_-6px_rgba(255,107,44,0.6)] hover:bg-[#ff7d45] disabled:opacity-40">
+          className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[13px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}Export<ChevronDown size={13} />
         </button>
         {open && (
-          <div className="absolute right-0 top-10 z-50 w-[min(18rem,calc(100vw-1rem))] rounded-xl border border-white/10 bg-[#12161b] p-1.5 shadow-2xl">
+          <div className="absolute right-0 top-10 z-50 w-[min(18rem,calc(100vw-1rem))] rounded-lg border border-white/10 bg-raised p-1.5 shadow-2xl">
             {items.map((it) => (
               <button key={it.fmt} onClick={() => doExport(it.fmt)} disabled={!!exporting}
                 className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-white/5 disabled:opacity-50">
                 <it.icon size={15} className="text-slate-400" />
-                <div className="flex-1"><div className="text-[12px] font-medium text-slate-100">{it.label}</div><div className="text-[11px] text-slate-500">{it.sub}</div></div>
+                <div className="flex-1"><div className="text-[13px] font-medium text-slate-100">{it.label}</div><div className="text-[12px] text-slate-500">{it.sub}</div></div>
                 {exporting === it.fmt && <Loader2 size={13} className="animate-spin text-slate-400" />}
               </button>
             ))}
             {build && build.components.length > 1 && (
-              <div className="mt-1 border-t border-white/5 px-2.5 pt-2 text-[11px] text-slate-500">
+              <div className="mt-1 border-t border-white/5 px-2.5 pt-2 text-[12px] text-slate-500">
                 Per-component STL:
                 <div className="mt-1 flex flex-wrap gap-1">
                   {build.components.map((c) => (
@@ -182,11 +182,11 @@ export default function Toolbar() {
               </div>
             )}
             {(verified || exportErr) && (
-              <div className={clsx("mt-1.5 rounded-lg px-2.5 py-2 text-[11px]", exportErr ? "bg-red-500/10 text-red-300" : verified?.ok ? "bg-emerald-500/10 text-emerald-300" : "bg-amber-500/10 text-amber-300")}>
+              <div className={clsx("mt-1.5 rounded-lg px-2.5 py-2 text-[12px]", exportErr ? "bg-red-500/10 text-red-300" : verified?.ok ? "bg-emerald-500/10 text-emerald-300" : "bg-amber-500/10 text-amber-300")}>
                 {exportErr ? exportErr : verified && (
                   <>
-                    <div className="font-semibold">{verified.ok ? "✓ Verified" : "Verification failed"} — {verified.format.toUpperCase()} · {(verified.bytes / 1024).toFixed(0)} KB</div>
-                    <div className="mt-0.5 font-mono text-[10px] opacity-80">
+                    <div className="flex items-center gap-1 font-semibold">{verified.ok && <Check size={12} className="shrink-0" />}{verified.ok ? "Verified" : "Verification failed"} — {verified.format.toUpperCase()} · {(verified.bytes / 1024).toFixed(0)} KB</div>
+                    <div className="mt-0.5 font-mono text-[11px] opacity-80">
                       {verified.format === "step" && `re-imported ${verified.reimported_solids} solid(s), volume Δ ${verified.volume_error_pct?.toExponential(1)} %`}
                       {verified.format === "stl" && `${verified.triangles?.toLocaleString()} tris, ${verified.watertight ? "watertight" : "OPEN"}, volume Δ ${verified.volume_error_pct?.toFixed(3)} %`}
                       {verified.format === "3mf" && `${verified.triangles?.toLocaleString()} tris`}

@@ -33,7 +33,7 @@ export default function Thumb({ cacheKey, projectId, versionId, spec, template, 
     return () => { live = false; };
   }, [cacheKey, projectId, versionId, spec]);
   return (
-    <div className={clsx("flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#0b0e12] ring-1 ring-white/[0.07]", className)}>
+    <div className={clsx("flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-ground ring-1 ring-white/[0.07]", className)}>
       {src
         // eslint-disable-next-line @next/next/no-img-element -- inline data: SVG, nothing to optimise
         ? <img src={src} alt="" data-thumb className="h-full w-full p-0.5" draggable={false} />

@@ -26,6 +26,26 @@ after each parser change on 2026-11-30 and 2026-12-01 (same designs, same replie
    you record (Options → Microphone), or record silently and add your voice afterwards; Claude
    can put an audio file under the video.
 
+## Your face in the video (free, built into macOS)
+
+A small camera picture of you in a corner, over the live app:
+
+1. Open **QuickTime Player** → **File → New Movie Recording**. A window with your camera appears.
+   Don't press its record button: it is only the picture.
+2. In QuickTime: **View → Float on Top**, then drag the window's corner to make it small (about
+   320 × 180) and put it in a corner of the screen that doesn't cover the app's panels (bottom
+   left, over the sidebar, works well).
+3. Record with **⌘⇧5 → Record Selected Portion**, drawing the box around the browser window *and*
+   the camera window (or **Record Entire Screen**). **Options → Microphone → MacBook microphone**
+   so your voice goes in at the same time.
+4. To start on your face: begin the recording with the camera window large, say who you are and
+   what FORGE is, then shrink it into the corner and start shot 1.
+
+The demo runs on your own Mac, so it doesn't depend on the website: use the dev servers above, or
+the desktop app (`~/forge-desktop-build/FORGE.app`, opens at http://127.0.0.1:47800). If the
+website is back, you can film there too, but generative design is 3–5 times slower on it (Draft
+about 2½ minutes, no High), so film shot 4 on the Mac.
+
 ## Rules that keep it honest (hackathon rule on accurate representation)
 
 - Say once, near the start, that the requests are read by **FORGE's offline interpreter** (no AI

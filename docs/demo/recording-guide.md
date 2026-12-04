@@ -49,7 +49,11 @@ about 2½ minutes, no High), so film shot 4 on the Mac.
 ## Rules that keep it honest (hackathon rule on accurate representation)
 
 - Say once, near the start, that the requests are read by **FORGE's offline interpreter** (no AI
-  key). Only say Claude did something if you recorded with your own key in Settings.
+  key). Only say Claude did something where Claude really did it: shot 7b below (the MCP run),
+  or a recording made with your own key in Settings.
+- Shot 7b shows the AI. If you show the 2026-12-03 run from its file, **say it is a recording**
+  ("this is a recorded run from December 3rd") and put "Recorded run" on screen. If you run it
+  again live in Claude Code, that is a new real run: keep it unedited apart from labelled speed-ups.
 - The CAD, measurements, FEA, generative design and the design review's fixes are **engineering
   code, not AI**. Don't call them AI: say "FORGE fixes it", not "the AI fixes it".
 - If you cut or speed up a wait, **say so** ("this part is sped up") or put a label on screen.
@@ -71,9 +75,12 @@ Enter.
 | 5 | **New Design**, type: **Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.** Open **Analysis** (the mates table), drag the **Exploded view** slider out and back. Then **Params** → set **Motor screw length** to **12**, Enter → **Analysis** (the Design review card is now at the top: scroll down a little to the red "4 overlaps between parts") → **X-ray**. Click **X-ray** again before the next shot (it stays on). | 5–15 s each | "Assemblies too: it picks the screws and measures every mate. If I make the screws 12 mm they hit the motor, and it finds the clash and shows it in red." |
 | 6 | **New Design**, type: **Sheet metal u-channel from 2 mm aluminium, 30, 50 and 30 mm flanges, 60 mm wide.** Turn it, then **Make** tab → scroll to the flat pattern. | 2–5 s | "Sheet metal: it works out the flat pattern with the bend allowances, ready as a DXF for a laser cutter." |
 | 7 | **New Design** → **Import a STEP part and design a plate that bolts to it** → choose `forge/docs/demo/nema17-motor.step`. Show the found holes, then **Build the plate**, and turn the view. | 5–20 s | "And I can bring a part in. It finds the motor's bolt pattern and shaft, and designs a plate that bolts straight onto it." |
+| 7b | **The AI part (recommended; about 25 s).** Either (a) open `docs/evidence/mcp/agent-run-shelf-bracket.md` (on GitHub once the repository is public, or in your editor) and scroll from the request through the tool calls to Claude's answer; or (b) run it live: in a terminal with the backend running, `claude mcp add --transport http forge http://127.0.0.1:8000/api/mcp`, then ask Claude the same request (README → "Use FORGE from Claude"). It uses your Claude subscription, no API key. | (a) none; (b) about 45 s, speed it up and say so | "FORGE is also a tool for an AI agent. Here Claude, connected over MCP, designs a shelf bracket with FORGE's own tools, checks it with the FEA and hands back a link. Every number it gives comes from FORGE's tools. [For (a): This is a recorded run from December 3rd.]" |
 | 8 | End on the app, or a title card. | | "Real CAD, real analysis, nothing faked. The engineering is done by the CAD kernel and the solvers. That's FORGE." |
 
-**To get under 3 minutes**, drop in this order: shot 6, shot 7, the X-ray part of shot 5.
+**To get under 3 minutes**, drop in this order: shot 6, shot 7, the X-ray part of shot 5. Keep
+shot 7b: without it the video shows no AI at all, and AI integration is a judged criterion. The
+rules recommend about 2 to 4 minutes; stay under 4.
 
 ## After recording
 

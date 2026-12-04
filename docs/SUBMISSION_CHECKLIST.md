@@ -8,6 +8,14 @@ is in [`DEVPOST.md`](DEVPOST.md); every place that still needs Matthew is marked
 
 Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 
+## Urgent (found 2026-12-03 on the live Devpost pages; details in `HACKATHON_RULES.md`)
+
+| | Item | What to do |
+|---|---|---|
+| 🔲 | **Eligibility says "Students only"** (and "above legal age of majority"; companies excluded). A violation of the published eligibility is a disqualification ground (rule 11.5). The overview also welcomes "independent builders", and the forum question about it has no answer. | Confirm you are an enrolled student. If not, email slayyhacks@gmail.com before submitting and ask whether independent builders are eligible. |
+| 🔲 | **Deadline: the pages disagree.** Rules: Dec 7, 2026 "at the deadline displayed on the official Devpost submission page". Devpost's widget and schedule: **Dec 25, 2026, 5:00 PM EST**. A manager wrote "DEC 7" in the forum a month ago. | Keep the plan: submit on Dec 6, before any Dec 7 cut-off. You can still edit until Devpost closes submissions. |
+| 🔲 | **Devpost's own judging box uses other criteria** (30/30/20/20: Innovation & Creativity, Technical Execution & Complexity, Design & UX, Presentation & Impact, including "Is the project fully deployable and practical for end-users?"). | Nothing to change; the write-up covers both sets. A working website link matters for "deployable". |
+
 ## Required submission items
 
 | # | Requirement | Status | Where / what's left |
@@ -15,11 +23,12 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 | 1 | Project name and overview | ✅ | `DEVPOST.md` §1 (now mentions the desktop app and generative design). |
 | 2 | Problem, who it's for, how it helps | ✅ | `DEVPOST.md` §2 |
 | 3 | AI implementation (models, APIs, how they contribute) | ✅ | `DEVPOST.md` §3. Says plainly that the Claude path is built and unit-tested against a stand-in but **has never run with a real key** (there is no key; none will be added). Judges can paste their own key. What keyless judges get instead is measured: the offline parser reads 48/59, 48/61 and 53/62 requests completely right on three held-out sets of everyday requests (`docs/evidence/parser/`, 2026-11-28). |
-| 4 | Working demo link + access instructions | ⚠️ | **Website: live** at https://34-9-229-137.sslip.io (2026-12-01; Google Cloud e2-standard-2 on the trial credit; deployed `3502a89`; the link is in `DEVPOST.md` §5 and the README's "Try it"). After a later merge, redeploy with `DEPLOY_VM.md` step 4. **Download:** the macOS (Apple Silicon) app is built and smoke-tested (about 520–540 MB, rebuilt on `2a5cba3`, `desktop/README.md`); publishing it (a GitHub Release) is Matthew's call. Windows/Linux: run Actions → "Desktop app" once (free after the repo is public). |
-| 5 | Screenshots | ✅ | `docs/screenshots/` (33 images: 32 and 33 show the design review), upload order in `DEVPOST.md`. 18–20 retaken on 2026-12-01 (night) after the thin-wall fix: 20's checks line now reads "no wall under 0.8 mm (every triangle measured) · 24 thin spots given their voxels' thickness", and its result moved slightly (39.9 % lighter, safety factor 21.4). **All 33 retaken on 2026-11-30 (night), on the design-review integration**: images of a design with a warning now show the review strip or card and a count on the Analysis tab (02–05, 08, 11, 15, 16 at step 3/8, 25, 28); the dimension tags stay inside the view (a Z tag that was cut off now shows); 06, 21, 22 and 26 had been taken before newer UI (the toolbar's Share button, the assembly overlap line, the "Sliding faces" row); every other image differs by under 0.4 % of pixels. Each changed image was compared with its old version by eye. History of earlier retakes: 13 and 14 retaken on 2026-11-28 (the chat's load check now answers from the fine mesh); 18–20 retaken on 2026-11-29 (STL/3MF/STEP buttons, the design kept inside the part); 02–05, 07 and 18–20 retaken on 2026-11-30 (the wheel's reply reads "tire groove.", the generative checks line says "no self-intersections"); 02–05, 07 and 10 retaken again on 2026-11-30 (afternoon): Design History shows Compare/Restore, the compare panel reads "(−<0.1 %)" for the wheel's 0.02 mm size change, and the M8 × 30 bolt is meshed in strips (124,720 triangles; its sampled wall and overhang numbers changed with the mesh); every other screenshot's request parses exactly as before (checked against the old parser), so the rest stand. |
+| 4 | Working demo link + access instructions | ⚠️ | **Website: down since 2026-12-02** (the first VM was broken into through Next.js 15.5.4 and deleted; fixed in 15.5.29, `b3756ac`). Redeploy on a fresh VM with `DEPLOY_VM.md` (reuse the static IP so https://34-9-229-137.sslip.io stays the link), then open it logged out and run a request before submitting; fill in the date in `DEVPOST.md` §4 "Security incident". Before: was live from 2026-12-01 (Google Cloud e2-standard-2 on the trial credit; deployed `3502a89`; the link is in `DEVPOST.md` §5 and the README's "Try it"). After a later merge, redeploy with `DEPLOY_VM.md` step 4. **Download:** the macOS (Apple Silicon) app is built and smoke-tested (about 520–540 MB, rebuilt on `2a5cba3`, `desktop/README.md`); publishing it (a GitHub Release) is Matthew's call. Windows/Linux: run Actions → "Desktop app" once (free after the repo is public). |
+| 5 | Screenshots | ⚠️ | `docs/screenshots/` (33 images: 32 and 33 show the design review), upload order in `DEVPOST.md` (reordered 2026-12-03: the strongest five first). **Since the last retake, the AR commit (`629db9a`, 2026-12-03) changed the share page and the toolbar**, so `31-share-page.png` may not show the "View in AR" hint: retake it (and any other image that changed) with `npm run screenshots`. No image shows MCP or AR yet: a screenshot of the recorded MCP run (or Claude Code during a live run) would show the AI. 18–20 retaken on 2026-12-01 (night) after the thin-wall fix: 20's checks line now reads "no wall under 0.8 mm (every triangle measured) · 24 thin spots given their voxels' thickness", and its result moved slightly (39.9 % lighter, safety factor 21.4). **All 33 retaken on 2026-11-30 (night), on the design-review integration**: images of a design with a warning now show the review strip or card and a count on the Analysis tab (02–05, 08, 11, 15, 16 at step 3/8, 25, 28); the dimension tags stay inside the view (a Z tag that was cut off now shows); 06, 21, 22 and 26 had been taken before newer UI (the toolbar's Share button, the assembly overlap line, the "Sliding faces" row); every other image differs by under 0.4 % of pixels. Each changed image was compared with its old version by eye. History of earlier retakes: 13 and 14 retaken on 2026-11-28 (the chat's load check now answers from the fine mesh); 18–20 retaken on 2026-11-29 (STL/3MF/STEP buttons, the design kept inside the part); 02–05, 07 and 18–20 retaken on 2026-11-30 (the wheel's reply reads "tire groove.", the generative checks line says "no self-intersections"); 02–05, 07 and 10 retaken again on 2026-11-30 (afternoon): Design History shows Compare/Restore, the compare panel reads "(−<0.1 %)" for the wheel's 0.02 mm size change, and the M8 × 30 bolt is meshed in strips (124,720 triangles; its sampled wall and overhang numbers changed with the mesh); every other screenshot's request parses exactly as before (checked against the old parser), so the rest stand. |
 | 6 | Source code link + setup docs | 🔲 | README has a "Try it" section at the top (website, download, Docker, from source); MIT `LICENSE`. Left for Matthew: GitHub → `fink827/Forge` → Settings → Change visibility → Public, then the link into `DEVPOST.md` §7 and "Try it". |
-| 7 | Demo video, ~2–4 min | 🔲 | Matthew records it with [`demo/recording-guide.md`](demo/recording-guide.md) (all 7 shots walked in the app on 2026-11-27 and working). The old `docs/demo/forge-demo.mp4` (2026-11-07) shows none of the newer features; don't submit it. Send Claude the cut to check against the guide's honesty rules, then upload to YouTube (Unlisted). |
-| — | Accurate team information | 🔲 | `DEVPOST.md` → Team: your name. Suggested wording there says FORGE was built with Claude Code as a development tool. |
+| 7 | Demo video, ~2–4 min | 🔲 | Matthew records it with [`demo/recording-guide.md`](demo/recording-guide.md) (all 7 shots walked in the app on 2026-11-27 and working; shot 7b, the recorded MCP run, added 2026-12-03 so the video shows the AI). The rules give no host or visibility; YouTube Unlisted works with Devpost's video field. The old `docs/demo/forge-demo.mp4` (2026-11-07) shows none of the newer features; don't submit it. Send Claude the cut to check against the guide's honesty rules, then upload to YouTube (Unlisted). |
+| — | Accurate team information | 🔲 | `DEVPOST.md` → Team: your name, and on Devpost the project's team list (you only). 226 of 227 commits on `main` carry `Co-Authored-By: Claude`: the Team text must say plainly how much Claude Code wrote (rule 11.3: "misrepresentation of project functionality or contributions"). A starting point is there; put it in your own words. |
+| — | Third-party licences | ⚠️ | `NOTICE.md` (added 2026-12-03) lists every library, its licence and its source; gmsh 4.15.2's exact source is linked. **The built Mac app does not contain gmsh's or casadi's licence text** (their wheels ship none; checked in `~/forge-desktop-build/FORGE.app`), and the build copies only `LICENSE`. Until the build also copies `NOTICE.md` (a one-line change in `desktop/build.py`, for a code session), put `NOTICE.md`'s gmsh paragraph in the GitHub Release notes next to the download. |
 
 ## Optional, before posting
 
@@ -41,10 +50,11 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
   BYOK) is the case to make.
 - **Disclose limits and dependencies (rule 7).** `DEVPOST.md` §4: FEA scope, generative-design
   limits (its STEP download is a faceted solid, not smooth NURBS), the newer features' limits, hosting limits (one small VM; download size), external
-  dependencies. Keep it current.
+  dependencies. Keep it current. The website incident is disclosed there in three sentences.
 - **Third-party licences (rules 5 and 6).** Listed in `DEVPOST.md` → Credits and licences. MIT for
   FORGE's own code (GPL-compatible). gmsh is GPL-2.0+ and casadi LGPL-3.0+; the Docker image and
-  the desktop download include them, and the download carries every library's licence file.
+  the desktop download include them. `NOTICE.md` names each library, its licence and its source;
+  the download does not yet carry gmsh's and casadi's licence texts (see the row above).
 - **No credentials or personal data (rule 13).** Checked on 2026-11-27 with `git grep sk-ant-`:
   no keys are tracked (`backend/.env` is ignored). The matches are a fake key in
   `tests/test_public.py`, `sk-ant-...` placeholders in the README and the eval script, the
@@ -54,6 +64,13 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 - **One submission per project (rule 4).**
 
 ## Judging criteria → our strongest evidence
+
+These are the rules' criteria. Devpost's own judging box (30/30/20/20) maps onto them:
+Innovation & Creativity → the first row; Technical Execution & Complexity → the second ("is the
+code functional, well-structured, and robust?": the tests, CI, the evidence scripts); Design &
+UX → the last row; Presentation & Impact → the video, the write-up and the impact row ("is the
+project fully deployable?": the website, Docker, the desktop app).
+
 
 | Criterion (weight) | Evidence to point judges at |
 |---|---|

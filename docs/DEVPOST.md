@@ -1,6 +1,7 @@
 # FORGE — Devpost submission draft
 
-> Checked against the app and `docs/evidence/` on 2026-11-27 and kept current since (the website
+> Compliance pass against the live Devpost pages on 2026-12-03 (`HACKATHON_RULES.md`, "What the
+> Devpost pages add"). Checked against the app and `docs/evidence/` on 2026-11-27 and kept current since (the website
 > link added 2026-12-01). Only the parts marked **[TODO Matthew: …]** are left: links that don't
 > exist yet (download, repository, video) and what only you can write (team, your story). Edit freely to make it your own voice.
 > The event's rules are in [`HACKATHON_RULES.md`](HACKATHON_RULES.md);
@@ -18,6 +19,13 @@ with the OpenCascade kernel. You then refine it in conversation, check it with m
 and finite-element stress simulation, let a topology optimiser carve it lighter (re-checked by a
 second solver), and export verified STEP/STL/3MF files and dimensioned drawings. It runs in the
 browser from a link, or as a desktop app with nothing to install.
+
+Where the AI is: Claude reads the request and chooses the part and its dimensions (in the app,
+with your own key), or drives FORGE's tools itself as a design agent over MCP (one real run,
+recorded unedited in `docs/evidence/mcp/`). The geometry, measurements, FEA and optimiser are
+deterministic engineering code, and every result is checked before you see it. Without a key, an
+offline rule-based parser reads requests instead, and the app says so. Open a share link on an
+iPhone or iPad to place the part on your desk at real size in AR.
 
 ## 2. Problem and solution
 **The problem.** Turning an idea for a physical part into a manufacturable file needs CAD skills
@@ -85,6 +93,12 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   Anthropic key; it is sent per request in a header, used for that call only, and never stored
   or logged. Projects are kept per anonymous browser workspace; no accounts or personal data.
   The desktop app keeps projects on the user's own computer and only listens on 127.0.0.1.
+- **Security incident, disclosed:** on 2026-12-02 the website's first server was broken into,
+  most likely through a published remote-code-execution hole in the web framework it ran (Next.js 15.5.4,
+  GHSA-9qr9-h5gf-34mp) and used for crypto-mining; Google suspended the cloud project, then
+  reinstated it. The server and its disk were deleted, Next.js was updated to 15.5.29, and the
+  site was rebuilt on a new server [TODO Matthew: date it came back]. The server held no API key
+  and stores no accounts or personal data.
 - **Safety:** FORGE does not certify parts. The FEA is linear-static and isotropic, with fixed
   or sliding (frictionless) supports and face loads plus optional self-weight; several load cases
   are solved separately, not combined. It says so on every result, flags large deflections and
@@ -166,7 +180,9 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   (README → Quick start). If the website is down, the demo video below shows the whole flow.
 
 ## 6. Screenshots
-See the image gallery list at the end of this file (`docs/screenshots/`, 33 images).
+See the image gallery list at the end of this file (`docs/screenshots/`, 33 images). Judges
+skim: the first five uploaded are the ones most will see, so the gallery starts with the
+request → part → edit, the FEA answer, generative design and the design review.
 
 ## 7. Source code
 [TODO Matthew: https://github.com/fink827/Forge once it is public]. MIT licence. Setup
@@ -175,14 +191,22 @@ architecture notes in `docs/HANDOFF.md`, the desktop build in `desktop/README.md
 
 ## 8. Demonstration video
 [TODO Matthew: YouTube link] — about 3 minutes, recorded from the running app
-(`docs/demo/recording-guide.md`). Requests are read by FORGE's offline parser, and the video says
-so; waits that are sped up are labelled.
+(`docs/demo/recording-guide.md`). Requests in the app are read by FORGE's offline parser, and the
+video says so; waits that are sped up are labelled. The AI part is shown from the recorded MCP
+run (Claude designing with FORGE's tools), labelled as a recording.
 
 ## Team
-[TODO Matthew: your name; you are the only team member.] Suggested honest wording for how it was
-built: "Built by one developer working with Claude Code (Anthropic's AI coding assistant) as a
-development tool. Claude Code is not part of the app; inside FORGE, Claude only reads requests,
-and only when a user adds their own key."
+[TODO Matthew: your name; you are the only team member. Add yourself as the only member on the
+Devpost project page too.] How it was built must be stated accurately (rules 5 and 11.3 forbid
+misrepresenting "functionality or contributions"): 226 of the 227 commits on `main` (2026-12-03)
+carry a `Co-Authored-By: Claude` line, so say plainly how much of the code and writing Claude
+Code did, in your own words. A starting point, to rewrite in your voice: "Built by one
+developer, [name], with Claude Code (Anthropic's AI coding agent), which wrote much of the code,
+tests and documentation under [name]'s direction; [name] chose what to build, reviewed and
+tested it, and made the decisions. Claude Code is
+not part of the app: inside FORGE, Claude only reads requests when a user adds their own key, and
+it can drive FORGE's tools over MCP from the user's own Claude." [TODO Matthew: adjust "much of"
+to what is true.]
 
 ## Inspiration
 [TODO Matthew: your story: why you wanted text-to-CAD, what was frustrating about existing tools.]
@@ -246,7 +270,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   When only removing material from the existing shape, the same request saves 42 % of the mass
   but the safety factor drops from 5.3 to 3.8, and FORGE says so. With "Limit stress" on and a
   target of 5, that run's peak stress falls from 96 MPa to 58 MPa and the verified safety factor
-  rises to 3.9, for 32 % more deflection: the target is not reached, FORGE reports that, and the
+  rises to 3.95, for 32 % more deflection: the target is not reached, FORGE reports that, and the
   evidence page shows why it can't be at that mass. This is a
   deterministic optimiser and solver; there is no AI in it.
 - **Assemblies that are measured, not assumed.** Ask for a NEMA 17 motor mount and FORGE builds
@@ -272,8 +296,9 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   analysis, and STEP/STL downloads, rebuilt from the specification for whoever opens it.
 - **Mechanisms that move.** Gear pairs and belt drives turn in the viewport at the correct
   ratio; a belt drive picks a whole-tooth belt and solves the exact centre distance for it.
-- A one-click **guided demo** drives the real app end to end in about two minutes, ending with a
-  generative-design run that the second solver verifies.
+- A one-click **guided demo** drives the real app end to end in about two minutes on a computer
+  (about five on the website's smaller server), ending with a generative-design run that the
+  second solver verifies.
 - **On the web or on your own computer.** The same app runs from a public link or as a desktop
   download that carries everything it needs (its own Python, CAD kernel, mesher and solvers):
   no install, no account, works offline.
@@ -403,57 +428,60 @@ bolted and contact supports in FEA; kinematic joints beyond rotation; and user a
 ## Built with
 python · fastapi · cadquery · opencascade · gmsh · scikit-fem · pyamg · scikit-image · pydantic · anthropic-claude · numpy · reportlab ·
 sqlite · next.js · react · three.js · react-three-fiber · zustand · tailwindcss · typescript · docker · caddy ·
-python-build-standalone
+python-build-standalone · model-context-protocol · usdz · google-cloud
 
 ## Credits and licences
 FORGE's own code is MIT-licensed (`LICENSE`). Built during SLAY HACKS 2026 (from 2026-11-07). Open-source libraries: CadQuery (Apache-2.0),
 OCP / OpenCascade (Apache-2.0 bindings; OCCT LGPL-2.1 with exception), gmsh (GPL-2.0+),
 scikit-fem (BSD-3), pyamg (MIT), scikit-image (BSD-3), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
-React, three.js, React Three Fiber, Zustand, Tailwind CSS (all MIT). The GT2 groove profile uses
+React, three.js, React Three Fiber, drei, Zustand, clsx, Tailwind CSS, Uvicorn (BSD-3), Pydantic and the
+Anthropic Python SDK (all MIT unless marked), lucide icons (ISC), the Inter and JetBrains Mono fonts
+(SIL OFL 1.1), and Caddy (Apache-2.0) for the website's HTTPS. The GT2 groove profile uses
 the community-measured dimensions published with droftarts' parametric pulley generator
 (credited in `backend/forge/templates/pulley.py`). ISO thread and bearing dimensions come from
 the published standards' tables. The desktop download bundles CPython (PSF licence, built by
-python-build-standalone) and every library above with its own licence file; that includes gmsh
-(GPL-2.0+) and casadi (LGPL-3.0+, loaded by CadQuery), which stay under their licences.
+python-build-standalone) and every library above; that includes gmsh
+(GPL-2.0+) and casadi (LGPL-3.0+, loaded by CadQuery), which stay under their licences. The full
+list, with versions and where each one's source code is (gmsh 4.15.2's exact source included), is
+in `NOTICE.md`.
 
 ## Image gallery
-Upload these from `docs/screenshots/` in this order. Regenerate them with `npm run screenshots` in
+Upload these from `docs/screenshots/` in this order (the first is the project's cover image; the
+first five are what most judges will see). Regenerate them with `npm run screenshots` in
 `frontend/`.
-1. `01-landing.png`: the landing page and the prompt.
-2. `02-wheel-conversational-edit.png`: NL wheel → "20% wider + traction grooves", with a verified diff.
-3. `03-analysis-measured-vs-estimated.png`: measured/estimate/rule labels and ray-cast thin-wall markers.
-4. `04-make-drawings-print-orientation.png`: print-orientation ranking, filament estimate, HLR drawings.
-5. `05-version-compare.png`: a ghost overlay of v1 over v2 with volume/mass/size deltas.
-6. `06-gear-pair-assembly.png`: a meshing gear pair on a base plate, with contact ratio.
-7. `07-feature-tree-face-highlight.png`: the traction-groove feature's faces lit up.
-8. `08-timing-pulley.png`: a GT2 pulley from one sentence, with exact PD/OD and the measured-profile note.
-9. `09-bearing-housing-thumbnails.png`: a pillow block for a 608, with kernel-drawn sidebar thumbnails.
-10. `10-iso-thread-bolt.png`: an M8 × 30 bolt with real ISO threads, and its thread checks.
-11. `11-helical-gear-pair.png`: an opposite-hand helical pair with transverse and overlap contact ratios.
-12. `12-loft-duct.png`: a hollow rectangle-to-circle duct, with the loft's faces highlighted.
-13. `13-fea-stress-bracket.png`: FEA stress map on a bracket under a 5 kg shelf load (fine mesh).
-14. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor, capacity and how much the normal mesh differs from the fine one.
-15. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
-16. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
-17. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.5 mm, −36 % mass, confirmed on the fine mesh), with every FEA run listed.
-18. `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
-19. `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
-20. `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
-
-21. `21-fea-load-cases.png`: two load cases on a bracket, with the governing case and the stress envelope.
-22. `22-vibration-modes.png`: the bracket's first natural frequency (447 Hz) and its mode shape.
-23. `23-assembly-mates.png`: the motor-mount assembly with its 17 measured mates.
-24. `24-assembly-exploded.png`: the same assembly, exploded.
-25. `25-assembly-clash.png`: a screw that is too long, found as four red overlaps of 24.41 mm³.
-26. `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
-27. `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
-28. `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
-
-29. `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
-30. `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
-31. `31-share-page.png`: a shared design as someone with the link sees it.
-32. `32-design-review-warnings.png`: three warnings on a wheel, each with the exact fix.
-33. `33-design-review-fixed.png`: after "Fix all": rebuilt, every check run again, before → after.
+1. `02-wheel-conversational-edit.png`: NL wheel → "20% wider + traction grooves", with a verified diff.
+2. `14-fea-verdict-in-chat.png`: the plain-language answer, with safety factor, capacity and how much the normal mesh differs from the fine one.
+3. `19-generative-design-result.png`: the generated bracket with its verified mass, safety factor and stiffness.
+4. `33-design-review-fixed.png`: after "Fix all": rebuilt, every check run again, before → after.
+5. `25-assembly-clash.png`: a screw that is too long, found as four red overlaps of 24.41 mm³.
+6. `31-share-page.png`: a shared design as someone with the link sees it.
+7. `13-fea-stress-bracket.png`: FEA stress map on a bracket under a 5 kg shelf load (fine mesh).
+8. `20-generative-design-verified.png`: the verification FEA's stress map on the generated mesh, over the original's ghost.
+9. `32-design-review-warnings.png`: three warnings on a wheel, each with the exact fix.
+10. `01-landing.png`: the landing page and the prompt.
+11. `03-analysis-measured-vs-estimated.png`: measured/estimate/rule labels and ray-cast thin-wall markers.
+12. `04-make-drawings-print-orientation.png`: print-orientation ranking, filament estimate, HLR drawings.
+13. `05-version-compare.png`: a ghost overlay of v1 over v2 with volume/mass/size deltas.
+14. `06-gear-pair-assembly.png`: a meshing gear pair on a base plate, with contact ratio.
+15. `07-feature-tree-face-highlight.png`: the traction-groove feature's faces lit up.
+16. `08-timing-pulley.png`: a GT2 pulley from one sentence, with exact PD/OD and the measured-profile note.
+17. `09-bearing-housing-thumbnails.png`: a pillow block for a 608, with kernel-drawn sidebar thumbnails.
+18. `10-iso-thread-bolt.png`: an M8 × 30 bolt with real ISO threads, and its thread checks.
+19. `11-helical-gear-pair.png`: an opposite-hand helical pair with transverse and overlap contact ratios.
+20. `12-loft-duct.png`: a hollow rectangle-to-circle duct, with the loft's faces highlighted.
+21. `15-belt-drive-motion.png`: a GT2 belt drive turning at 30 → 10 rpm on a 121-tooth belt.
+22. `16-guided-demo-tour.png`: the guided demo, mid-way through, on real requests.
+23. `17-sizing-optimiser.png`: the bracket sized for 5 kg at SF 2 (4.0 → 2.5 mm, −36 % mass, confirmed on the fine mesh), with every FEA run listed.
+24. `18-generative-design-live.png`: the bracket mid-optimisation, material dissolving inside a ghost of the original.
+25. `21-fea-load-cases.png`: two load cases on a bracket, with the governing case and the stress envelope.
+26. `22-vibration-modes.png`: the bracket's first natural frequency (447 Hz) and its mode shape.
+27. `23-assembly-mates.png`: the motor-mount assembly with its 17 measured mates.
+28. `24-assembly-exploded.png`: the same assembly, exploded.
+29. `26-sheet-metal-flat-pattern.png`: a bent bracket with its flat pattern and bend line.
+30. `27-snap-fit.png`: a snap-fit clip with its strain check and an ISO 286 fit lookup.
+31. `28-hinge.png`: a hinge with measured pin clearance and knuckle gap.
+32. `29-step-import.png`: a STEP file imported, its bolt pattern recognised and a plate proposed.
+33. `30-adapter-plate-on-import.png`: the plate on the imported motor, shown as a ghost.
 
 ## Try it
 - Code: [TODO Matthew: GitHub link]

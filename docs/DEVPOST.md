@@ -435,8 +435,10 @@ FORGE's own code is MIT-licensed (`LICENSE`). Built during SLAY HACKS 2026 (from
 OCP / OpenCascade (Apache-2.0 bindings; OCCT LGPL-2.1 with exception), gmsh (GPL-2.0+),
 scikit-fem (BSD-3), pyamg (MIT), scikit-image (BSD-3), NumPy/SciPy (BSD), FastAPI (MIT), ReportLab (BSD), Next.js,
 React, three.js, React Three Fiber, drei, Zustand, clsx, Tailwind CSS, Uvicorn (BSD-3), Pydantic and the
-Anthropic Python SDK (all MIT unless marked), lucide icons (ISC), the Inter and JetBrains Mono fonts
-(SIL OFL 1.1), and Caddy (Apache-2.0) for the website's HTTPS. The GT2 groove profile uses
+Anthropic Python SDK (all MIT unless marked), lucide icons (ISC), the Libre Franklin and Source Code Pro
+fonts (SIL OFL 1.1), and Caddy (Apache-2.0) for the website's HTTPS. The interface was redesigned with
+the impeccable design skill (Apache-2.0, github.com/pbakaus/impeccable; nothing of it ships in the
+app); see `docs/DESIGN.md`. The GT2 groove profile uses
 the community-measured dimensions published with droftarts' parametric pulley generator
 (credited in `backend/forge/templates/pulley.py`). ISO thread and bearing dimensions come from
 the published standards' tables. The desktop download bundles CPython (PSF licence, built by

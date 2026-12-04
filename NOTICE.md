@@ -44,7 +44,7 @@ Test-only, not in any download: pytest (MIT), pypdfium2 (Apache-2.0 / BSD-3-Clau
 | Zustand, clsx | MIT |
 | lucide-react (icons) | ISC |
 | Tailwind CSS | MIT |
-| Inter and JetBrains Mono fonts (served through `next/font`) | SIL Open Font License 1.1 |
+| Libre Franklin and Source Code Pro fonts (served through `next/font`) | SIL Open Font License 1.1 |
 
 Development tools (TypeScript, ESLint, Playwright) are not part of the page.
 

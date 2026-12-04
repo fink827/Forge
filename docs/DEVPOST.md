@@ -135,6 +135,9 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   and thin measured walls on belt drives, pulleys and snap-fits, 34). No kept fix failed its check on
   the rebuilt part and no design ended with a check worse than before (`docs/evidence/review/`). The
   checks are printing and rule-of-thumb checks, not a strength guarantee.
+- **AR limits:** AR placement has not been tested on a physical device by us; the USDZ files
+  pass Apple's `usdchecker --arkit` and load at the right size in RealityKit, SceneKit and ModelIO
+  on a Mac. The AR file is the display mesh (planar facets within the viewer's tolerance), not B-rep.
 - **Hosting limits:** the public site runs on one small virtual machine (Google Cloud
   e2-standard-2, 2 vCPU), 3–5 times slower than the development Mac for the heavy steps
   (`docs/evidence/host-timing-defaults.md`). So the site sets its own limits and says so in the
@@ -189,6 +192,10 @@ manufactured. We wanted the opposite: AI that only makes *decisions*, while a re
 does the geometry, so every millimetre on screen is a millimetre in the STEP file.
 
 ## What it does
+- **See it at real size in AR.** Open a share link on an iPhone or iPad and tap *View in AR*: the
+  part appears on your desk at its real size in AR Quick Look. Any design also exports as USDZ,
+  checked before download like every other file: read back, in metres, with the volume and size
+  of the solid.
 - **Claude can drive it.** FORGE is an MCP server: connect it to Claude and ask for a part ("a
   PETG shelf bracket for 4 kg, safety factor 2"); Claude builds it, checks its strength with
   FORGE's FEA, fixes warnings and hands back a link, every number from FORGE's tools. A real run is
@@ -307,7 +314,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 1119 backend tests and 43 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 1128 backend tests and 44 real-browser Playwright tests; GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with

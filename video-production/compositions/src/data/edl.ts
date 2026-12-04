@@ -13,6 +13,12 @@ export type Seg = {
   z?: Zoom | [Zoom, Zoom];
   // shown top-right while the segment plays; required whenever rate > 1
   speed?: string;
+  // a pill shown top-left for the segment's first seconds (e.g. "Live run · …")
+  note?: string;
+  // cover the source above this y (source px) with the terminal's background: hides account notices
+  maskTop?: number;
+  // a graphic card instead of footage; `in`/`out` only set its length
+  card?: "mcp";
 };
 
 export type Scene =
@@ -38,6 +44,10 @@ const full: Zoom = { s: 1, x: 1440, y: 810 };
 const landingBox: Zoom = { s: 1.7, x: 1290, y: 640 };
 const chatBox: Zoom = { s: 1.8, x: 2400, y: 1300 };
 // tight on the face: keeps the photos on the dresser (right edge) out of frame
+// shot10's terminal at full width; everything above y 320 (Claude Code's banner: account and
+// login notices) is masked, the window shows from the request down
+const TERM: Zoom = { s: 1, x: 1440, y: 904 };
+const LIVE = "Live run · 4 Dec 2026 · Claude Code (Opus 5.5) · only FORGE's tools";
 const face: Zoom = { s: 1.6, x: 1010, y: 640 };
 
 export const SCENES: Scene[] = [
@@ -70,7 +80,7 @@ export const SCENES: Scene[] = [
     segs: [
       { in: 7.5, out: 9.5, z: full },
       { in: 13.5, out: 23, rate: 3, speed: "3×", z: chatBox },
-      { in: 23.5, out: 37.5, rate: 4, speed: "4× · the solve took 14 s", z: full },
+      { in: 23.5, out: 37.5, rate: 4, speed: "4× · real run 14 s", z: full },
       { in: 37.5, out: 41, z: [full, { s: 1.1, x: 1300, y: 860 }] },
       { in: 41, out: 45.5, z: panel(975) },
       { in: 48, out: 51.5, z: panel(700) },
@@ -101,7 +111,7 @@ export const SCENES: Scene[] = [
     segs: [
       { in: 14, out: 17, z: full },
       { in: 29, out: 33.5, rate: 2, speed: "2×", z: panel(1100, 1.8) },
-      { in: 33.5, out: 126, rate: 10, speed: "10× · real run 1 min 32 s", z: [full, { s: 1.15, x: 1300, y: 800 }] },
+      { in: 33.5, out: 126, rate: 10, speed: "10× · real run 1 min 28 s", z: [full, { s: 1.15, x: 1300, y: 800 }] },
       { in: 127, out: 133, z: panel(700) },
       { in: 140, out: 144, z: { s: 1.15, x: 1300, y: 850 } },
     ],
@@ -110,17 +120,21 @@ export const SCENES: Scene[] = [
     kind: "screen", id: "s7", src: "proxy/shot7.mp4", ...SCREEN, vo: "vo-shot7",
     kicker: "Assemblies · measured mates · clash check",
     segs: [
-      { in: 4, out: 27, rate: 6, speed: "6×", z: landingBox },
-      { in: 28.5, out: 31, z: full },
+      // voice: "Assemblies too. It picks the screws"
+      { in: 4, out: 28, rate: 12, speed: "12×", z: landingBox },
+      { in: 38, out: 39.5, z: full },
+      // "and measures every mate"
       { in: 44, out: 46.5, z: panel(600) },
-      { in: 55, out: 61, rate: 2, speed: "2×", z: full },
-      { in: 82, out: 84, z: { s: 1.3, x: 1900, y: 900 } },
-      { in: 104, out: 107.5, z: panel(700) },
-      { in: 111, out: 116, z: { s: 1.25, x: 1300, y: 800 } },
+      // "If I change the motor screws to 12 mm, they run into the"
+      { in: 80, out: 86, rate: 1.5, speed: "1.5×", z: panel(950, 1.8) },
+      // "motor, and it finds all four clashes and shows them in red"
+      { in: 86, out: 90, z: { s: 1.25, x: 1280, y: 980 } },
+      { in: 108, out: 111, z: { s: 1.8, x: 2300, y: 800 } },
+      { in: 113, out: 116, z: { s: 1.25, x: 1300, y: 850 } },
     ],
   },
   {
-    kind: "screen", id: "s8", src: "proxy/shot8.mp4", ...SCREEN, vo: "vo-shot8",
+    kind: "screen", id: "s8", src: "proxy/shot8.mp4", ...SCREEN, vo: "vo-shot8", voDelay: 2.5,
     kicker: "Mechanisms that move",
     segs: [
       { in: 3, out: 19, rate: 5, speed: "5×", z: landingBox },
@@ -142,13 +156,18 @@ export const SCENES: Scene[] = [
   {
     kind: "screen", id: "s10", src: "proxy/shot10.mp4", srcW: 2880, srcH: 1800, vo: "vo-shot10",
     kicker: "The AI part: Claude drives FORGE over MCP",
-    chips: ["Live run · 4 Dec 2026 · Claude Code (Opus 5.5) · only FORGE's tools"],
     segs: [
-      // window starts below Claude Code's banner (account notices stay off screen)
-      { in: 19.5, out: 24, z: { s: 1.5, x: 960, y: 885 } },
-      { in: 24, out: 57, rate: 4, speed: "4× · the run took 39 s", z: { s: 1.5, x: 960, y: 885 } },
-      { in: 57.5, out: 71.5, z: [{ s: 1.5, x: 960, y: 885 }, { s: 1.5, x: 960, y: 1090 }] },
-      { in: 79, out: 88, rate: 1.5, speed: "1.5×", z: { s: 1, x: 1440, y: 988 } },
+      // "Here's the AI part … allowed to use only FORGE's tools": what is connected to what
+      { in: 0, out: 12.3, card: "mcp" },
+      // "I ask for a shelf bracket for 4 kilos": the request in Claude Code's input box, then sent
+      { in: 20.4, out: 22.6, z: { s: 1.6, x: 900, y: 1500 }, note: LIVE },
+      { in: 22.6, out: 24, z: TERM, maskTop: 320 },
+      // "Claude picks the part, builds it, runs the fine-mesh analysis and saves it"
+      { in: 24, out: 62, rate: 6, speed: "6× · the run took 39 s", z: TERM, maskTop: 320 },
+      // "Every number it reports comes from FORGE … what it didn't check"
+      { in: 62, out: 69, z: [{ s: 1.6, x: 900, y: 900 }, { s: 1.6, x: 900, y: 1010 }] },
+      // "In the app, Claude can also read your requests": the saved link, opened (Chrome's bars cropped)
+      { in: 85, out: 92.5, z: { s: 1, x: 1440, y: 988 } },
     ],
   },
   {

@@ -11,6 +11,22 @@ import ViewportHud from "./ViewportHud";
 import { AnalysisPanel, FeatureTree, ManufacturePanel } from "./Panels";
 
 const Viewport = dynamic(() => import("./Viewport"), { ssr: false });
+
+/** Safari on an iPhone or iPad (iPadOS reports itself as a Mac with a touch screen): there an
+ *  `<a rel="ar">` link to a USDZ file opens AR Quick Look. */
+function canOpenAr(): boolean {
+  if (typeof window === "undefined") return false;
+  const a = document.createElement("a");
+  if (a.relList?.supports?.("ar")) return true;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+// AR Quick Look wants the link's only child to be an image: the button is drawn as one
+const AR_BADGE = "data:image/svg+xml;utf8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="112" height="32" viewBox="0 0 112 32">' +
+  '<rect width="112" height="32" rx="6" fill="#0ea5e9"/>' +
+  '<text x="56" y="21" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="13" font-weight="600" fill="#fff">View in AR</text></svg>');
 const TABS = [{ id: "analysis", label: "Analysis" }, { id: "features", label: "Features" }, { id: "make", label: "Make" }] as const;
 
 /** A shared design: one version of someone's project, to look at, measure and download.
@@ -26,6 +42,11 @@ export default function ShareView({ token: pageToken }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("analysis");
   const [busy, setBusy] = useState<string | null>(null);
+  const [ar, setAr] = useState(false);
+  useEffect(() => setAr(canOpenAr()), []);
+  // the shared version as USDZ at true size; `allowsContentScaling=0` keeps AR Quick Look at 1:1
+  const usdzHref = shared ? `/api/share/${encodeURIComponent(token)}/${encodeURIComponent(
+    (shared.name.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "forge"))}.usdz` : null;
 
   useEffect(() => {
     let live = true;
@@ -108,6 +129,15 @@ export default function ShareView({ token: pageToken }: { token: string }) {
           {busy === "copy" ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}<span>Open a copy<span className="hidden sm:inline"> in FORGE</span></span>
         </button>
       </header>
+      {usdzHref && ar && (
+        <div className="flex shrink-0 items-center gap-3 border-b border-white/[0.06] bg-sky-500/[0.06] px-3 py-2" data-testid="share-ar-bar">
+          <span className="min-w-0 flex-1 text-[12px] leading-snug text-slate-300">See it on your desk at its real size.</span>
+          <a rel="ar" href={`${usdzHref}#allowsContentScaling=0`} data-testid="share-ar" className="shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={AR_BADGE} alt="View in AR" width={112} height={32} />
+          </a>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="relative min-h-[38vh] min-w-0 flex-1">
           {build ? (
@@ -136,6 +166,12 @@ export default function ShareView({ token: pageToken }: { token: string }) {
             {tab === "features" && <FeatureTree />}
             {tab === "make" && <ManufacturePanel />}
           </div>
+          {usdzHref && !ar && (
+            <p className="border-t border-white/[0.06] px-3 py-2 text-[11px] leading-snug text-slate-400" data-testid="share-ar-hint">
+              Open this link on an iPhone or iPad to place the part on your desk at true size in AR, or{" "}
+              <a href={usdzHref} download className="text-sky-300 underline-offset-2 hover:underline" data-testid="share-usdz">download it as USDZ</a>.
+            </p>
+          )}
           <p className="border-t border-white/[0.06] px-3 py-2 text-[10.5px] leading-snug text-slate-600">
             The geometry is rebuilt from the shared specification by the same CAD kernel, so every number here is measured, not a picture.
           </p>

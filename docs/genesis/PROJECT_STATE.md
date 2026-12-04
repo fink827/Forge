@@ -59,7 +59,7 @@ or makes the repository public.
 - **Exports:** STEP/STL/3MF/PDF/BOM/JSON/DXF, each read back and checked before delivery.
 - **Sharing and hosting guards:** read-only share links; anonymous per-browser workspaces, rate
   limits, a user's own key never stored or logged (`tests/test_public.py`).
-- **Desktop app:** macOS arm64, about 520–530 MB, bundled CPython 3.12, one localhost port
+- **Desktop app:** macOS arm64, about 520–540 MB, bundled CPython 3.12, one localhost port
   (`desktop/README.md`). Signing and notarisation are wired up and tested with an ad-hoc
   signature; a real signature needs Matthew's Developer ID certificate.
 - **Deployment:** Docker Compose + Caddy for one x86-64 VM (`docs/DEPLOY_VM.md`), images built and

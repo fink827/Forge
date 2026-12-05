@@ -12,6 +12,7 @@ narration/**
 !narration/.gitkeep
 music/**
 !music/.gitkeep
+!music/SOURCE.txt
 
 # Whisper working audio (16 kHz WAV made from the clips)
 transcripts/**/*.wav

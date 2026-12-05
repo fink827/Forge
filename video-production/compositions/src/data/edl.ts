@@ -51,7 +51,7 @@ const LIVE = "Live run · 4 Dec 2026 · Claude Code (Opus 5.5) · only FORGE's t
 const face: Zoom = { s: 1.6, x: 1010, y: 640 };
 
 export const SCENES: Scene[] = [
-  { kind: "title", id: "title", dur: 2.6 },
+  { kind: "title", id: "title", dur: 3 },
   {
     kind: "face", id: "intro", src: "proxy/intro.mp4", srcW: 1920, srcH: 1080, vo: "intro",
     segs: [{ in: 2.85, out: 15.7, z: [face, { ...face, s: 1.7 }] }],

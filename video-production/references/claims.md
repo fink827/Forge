@@ -25,3 +25,4 @@ entry: the footage is the source. Add a row for anything else.
 | Shot 7 labels "12×" (typing the request) and "1.5×" (changing the screw length) | `compositions/src/data/edl.ts` (segment rates) | 2026-12-04 |
 | Shot 10 label "6× · the run took 39 s": Claude Code's own "Churned for 39s" line | `raw/screen/shot10.mov` | 2026-12-04 |
 | Shot 10 card: FORGE's six MCP tools (list_part_types, describe_part_type, build_part, check_strength, fix_warnings, save_design); the launch command `claude --strict-mcp-config --mcp-config forge-mcp.json --tools "" --allowedTools "mcp__forge"` ("no shell, no files, no other connectors") | `backend/forge/routes/mcp.py`; `~/forge-mcp-demo/start.sh` | 2026-12-04 |
+| Title card image: the generative-design bracket as FORGE showed it, 1:50 into shot 6 (a still, cropped; no retouching) | `raw/screen/shot6.mov` → `brand/title-part.jpg` | 2026-12-04 |

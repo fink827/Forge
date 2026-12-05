@@ -5,10 +5,8 @@ import {
   Img,
   interpolate,
   Sequence,
-  spring,
   staticFile,
   useCurrentFrame,
-  useVideoConfig,
 } from "remotion";
 import { Audio, Video } from "@remotion/media";
 import { loadFont as loadSans } from "@remotion/google-fonts/LibreFranklin";
@@ -93,30 +91,15 @@ const Framed: React.FC<{ src: string; srcW: number; srcH: number; seg: Seg; mute
 };
 
 // ---------- overlays ----------
-const Pill: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
-  <div
-    style={{
-      fontFamily: SANS,
-      fontSize: 26,
-      fontWeight: 500,
-      color: C.text,
-      background: "rgba(22,21,19,0.86)",
-      border: "1px solid rgba(246,244,240,0.12)",
-      borderRadius: 999,
-      padding: "10px 22px",
-      boxShadow: "0 8px 30px rgba(0,0,0,0.35)",
-      whiteSpace: "nowrap",
-      ...style,
-    }}
-  >
-    {children}
-  </div>
-);
+// Same world as the app (docs/DESIGN.md): warm graphite, flat surfaces split by hairlines, plain
+// sentence-case words, orange only for the one thing to act on, mono only for typed or measured text.
+// Motion: overlays fade; each card has one authored moment, tied to what the voice says.
+const SUB = "#c9c4bb"; // warm grey for secondary text (slate-300 in the app's remap)
+const HAIR = "rgba(246,244,240,0.10)";
 
-const useEnter = (delay = 0) => {
+const useFade = (start = 0, len = 8) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  return spring({ frame: frame - delay, fps, config: { damping: 200 }, durationInFrames: 14 });
+  return interpolate(frame, [start, start + len], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.quad) });
 };
 
 const KICKER_SHOW = 5.5; // seconds a section title stays up
@@ -125,31 +108,60 @@ const useLeave = (at: number) => {
   return interpolate(frame, [at * FPS, at * FPS + 10], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 };
 
-const Kicker: React.FC<{ index: number; text: string; chips?: string[] }> = ({ index, text, chips }) => {
-  const p = useEnter(4);
-  const p2 = useEnter(12);
+// a flat label floating over the footage: opaque raised surface, 8 px corners, a shadow that falls downward
+const Plate: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
+  <div
+    style={{
+      fontFamily: SANS,
+      color: C.text,
+      background: C.raised,
+      border: `1px solid ${HAIR}`,
+      borderRadius: 8,
+      padding: "14px 22px",
+      boxShadow: "0 14px 32px rgba(0,0,0,0.38)",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+// "Live run · 4 Dec 2026 · …": the first phrase is the label, the rest its details
+const LabelLine: React.FC<{ text: string }> = ({ text }) => {
+  const [head, ...rest] = text.split(" · ");
+  return (
+    <span>
+      <span style={{ color: C.text, fontWeight: 600 }}>{head}</span>
+      {rest.length ? <span style={{ color: SUB }}>{" · " + rest.join(" · ")}</span> : null}
+    </span>
+  );
+};
+
+const Kicker: React.FC<{ text: string; chips?: string[] }> = ({ text, chips }) => {
+  const p = useFade(3);
   const out = useLeave(KICKER_SHOW);
   return (
-    <div style={{ position: "absolute", left: 48, top: 40, display: "flex", flexDirection: "column", gap: 12, alignItems: "flex-start", opacity: out }}>
-      <Pill style={{ opacity: p, transform: `translateY(${(1 - p) * -16}px)`, display: "flex", gap: 14, alignItems: "center" }}>
-        <span style={{ fontFamily: MONO, color: C.accent, fontWeight: 500 }}>{String(index).padStart(2, "0")}</span>
-        <span style={{ fontWeight: 600 }}>{text}</span>
-      </Pill>
-      {chips?.map((c) => (
-        <Pill key={c} style={{ opacity: p2, fontSize: 22, color: C.accentSoft, transform: `translateY(${(1 - p2) * -12}px)` }}>
-          {c}
-        </Pill>
-      ))}
+    <div style={{ position: "absolute", left: 56, top: 48, opacity: p * out }}>
+      <Plate>
+        <div style={{ fontSize: 32, fontWeight: 600, letterSpacing: -0.2 }}>{text}</div>
+        {chips?.map((c) => (
+          <div key={c} style={{ marginTop: 6, fontSize: 23 }}>
+            <LabelLine text={c} />
+          </div>
+        ))}
+      </Plate>
     </div>
   );
 };
 
 const Note: React.FC<{ text: string }> = ({ text }) => {
-  const p = useEnter(2);
+  const p = useFade(2);
   const out = useLeave(KICKER_SHOW);
   return (
-    <div style={{ position: "absolute", left: 48, top: 40, opacity: p * out, transform: `translateY(${(1 - p) * -12}px)` }}>
-      <Pill style={{ fontSize: 24, color: C.accentSoft }}>{text}</Pill>
+    <div style={{ position: "absolute", left: 56, top: 48, opacity: p * out }}>
+      <Plate style={{ fontSize: 24 }}>
+        <LabelLine text={text} />
+      </Plate>
     </div>
   );
 };
@@ -160,14 +172,17 @@ const FastForward: React.FC<{ size: number; color: string }> = ({ size, color })
   </svg>
 );
 
+// how much a segment is sped up: a measured figure, so the figures are mono
 const SpeedTag: React.FC<{ text: string }> = ({ text }) => {
-  const p = useEnter(0);
+  const p = useFade(0, 6);
+  const [rate, ...rest] = text.split(" · ");
   return (
-    <div style={{ position: "absolute", right: 48, top: 40, opacity: p }}>
-      <Pill style={{ fontFamily: MONO, fontSize: 24, background: C.accent, color: C.onAccent, border: "none", fontWeight: 500, display: "flex", alignItems: "center", gap: 12 }}>
-        <FastForward size={16} color={C.onAccent} />
-        {text}
-      </Pill>
+    <div style={{ position: "absolute", right: 56, top: 48, opacity: p }}>
+      <Plate style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 20px", fontSize: 25 }}>
+        <FastForward size={15} color={C.accent} />
+        <span style={{ fontFamily: MONO, fontWeight: 500 }}>{rate}</span>
+        {rest.length ? <span style={{ color: SUB }}>{rest.join(" · ")}</span> : null}
+      </Plate>
     </div>
   );
 };
@@ -192,13 +207,13 @@ const Captions: React.FC<{ clip: string; offset: number }> = ({ clip, offset }) 
           fontSize: 42,
           fontWeight: 600,
           lineHeight: 1.25,
+          letterSpacing: 0.1,
           color: C.text,
-          background: "rgba(22,21,19,0.84)",
-          borderRadius: 16,
-          padding: "12px 28px",
+          background: "rgba(22,21,19,0.88)",
+          borderRadius: 8,
+          padding: "12px 26px",
           maxWidth: 1500,
           textAlign: "center",
-          boxShadow: "0 10px 40px rgba(0,0,0,0.4)",
         }}
       >
         {page.text}
@@ -209,16 +224,13 @@ const Captions: React.FC<{ clip: string; offset: number }> = ({ clip, offset }) 
 
 const LowerThird: React.FC<{ title: string; sub: string }> = ({ title, sub }) => {
   const frame = useCurrentFrame();
-  const p = useEnter(0);
+  const p = useFade(0, 10);
   const out = interpolate(frame, [100, 114], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
-    <div style={{ position: "absolute", left: 72, bottom: 190, opacity: p * out, transform: `translateX(${(1 - p) * -30}px)` }}>
-      <div style={{ display: "flex", alignItems: "stretch", gap: 18, background: "rgba(22,21,19,0.84)", borderRadius: 16, padding: "16px 28px 16px 20px" }}>
-        <div style={{ width: 6, borderRadius: 3, background: C.accent }} />
-        <div>
-          <div style={{ fontFamily: SANS, fontSize: 48, fontWeight: 700, color: C.text, textShadow: "0 2px 12px rgba(0,0,0,0.6)" }}>{title}</div>
-          <div style={{ fontFamily: SANS, fontSize: 28, fontWeight: 500, color: C.text, opacity: 0.85, textShadow: "0 2px 12px rgba(0,0,0,0.6)" }}>{sub}</div>
-        </div>
+    <div style={{ position: "absolute", left: 72, bottom: 190, opacity: p * out }}>
+      <div style={{ fontFamily: SANS, background: "rgba(22,21,19,0.9)", borderRadius: 8, padding: "16px 26px 18px" }}>
+        <div style={{ fontSize: 46, fontWeight: 600, color: C.text, letterSpacing: -0.3 }}>{title}</div>
+        <div style={{ marginTop: 2, fontSize: 27, color: SUB }}>{sub}</div>
       </div>
     </div>
   );
@@ -227,169 +239,147 @@ const LowerThird: React.FC<{ title: string; sub: string }> = ({ title, sub }) =>
 const Logo: React.FC<{ size: number }> = ({ size }) => <Img src={staticFile("media/brand/logo.svg")} style={{ width: size, height: size }} />;
 
 // ---------- scenes ----------
-const TitleScene: React.FC = () => {
+// Opening: the name, and a part FORGE actually made (the generative-design bracket from shot 6, as it
+// appears at 1:50 into that clip). Authored moment: the part settles from a slow push-in.
+const TitleScene: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
-  const p = useEnter(2);
-  const p2 = useEnter(14);
-  const out = interpolate(frame, [62, 78], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const total = Math.round(dur * FPS);
+  const word = useFade(4, 12);
+  const img = useFade(0, 16);
+  const push = interpolate(frame, [0, total], [1.06, 1.0], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
+  const out = interpolate(frame, [total - 14, total], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
-    <AbsoluteFill style={{ backgroundColor: C.ground, alignItems: "center", justifyContent: "center", opacity: out }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 28, transform: `scale(${0.9 + 0.1 * p})`, opacity: p }}>
-        <Logo size={120} />
-        <div style={{ fontFamily: SANS, fontSize: 128, fontWeight: 700, letterSpacing: 6, color: C.text }}>FORGE</div>
-      </div>
-      <div style={{ marginTop: 28, fontFamily: SANS, fontSize: 40, fontWeight: 500, color: C.muted, opacity: p2, transform: `translateY(${(1 - p2) * 12}px)` }}>
-        Describe a part. Get real, checked CAD.
+    <AbsoluteFill style={{ backgroundColor: C.ground, opacity: out }}>
+      <Img
+        src={staticFile("media/brand/title-part.jpg")}
+        style={{
+          position: "absolute",
+          right: 60,
+          top: -20,
+          height: 1120,
+          opacity: img,
+          transform: `scale(${push})`,
+          transformOrigin: "60% 55%",
+          WebkitMaskImage: "radial-gradient(ellipse 58% 56% at 55% 52%, #000 55%, transparent 100%)",
+          maskImage: "radial-gradient(ellipse 58% 56% at 55% 52%, #000 55%, transparent 100%)",
+        }}
+      />
+      <div style={{ position: "absolute", left: 160, top: 0, bottom: 0, display: "flex", flexDirection: "column", justifyContent: "center", opacity: word }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
+          <Logo size={92} />
+          <div style={{ fontFamily: SANS, fontSize: 132, fontWeight: 700, letterSpacing: 2, color: C.text, lineHeight: 1 }}>FORGE</div>
+        </div>
       </div>
     </AbsoluteFill>
   );
 };
 
-const Line: React.FC<{ delay: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ delay, children, style }) => {
-  const p = useEnter(delay);
-  return <div style={{ opacity: p, transform: `translateY(${(1 - p) * 14}px)`, ...style }}>{children}</div>;
-};
-
-// Shot 10's opener: what the live run connects. Tool names are FORGE's MCP tools
+// Shot 10's opener: what the live run connects. Tool names and their titles are FORGE's MCP tools
 // (backend/forge/routes/mcp.py); the command is ~/forge-mcp-demo/start.sh, as run for the recording.
-const MCP_TOOLS = ["list_part_types", "describe_part_type", "build_part", "check_strength", "fix_warnings", "save_design"];
-
-const Box: React.FC<{ delay: number; title: string; sub: string; width: number; children: React.ReactNode; accent?: boolean }> = ({
-  delay,
-  title,
-  sub,
-  width,
-  children,
-  accent,
-}) => {
-  const p = useEnter(delay);
-  return (
-    <div
-      style={{
-        width,
-        opacity: p,
-        transform: `translateY(${(1 - p) * 18}px)`,
-        background: C.panel,
-        border: `2px solid ${accent ? C.accent : "rgba(246,244,240,0.14)"}`,
-        borderRadius: 22,
-        padding: "30px 34px",
-        boxShadow: "0 20px 60px rgba(0,0,0,0.35)",
-      }}
-    >
-      <div style={{ fontSize: 44, fontWeight: 700 }}>{title}</div>
-      <div style={{ marginTop: 6, fontSize: 26, fontWeight: 500, color: accent ? C.accentSoft : C.muted }}>{sub}</div>
-      <div style={{ marginTop: 22 }}>{children}</div>
-    </div>
-  );
-};
+const MCP_TOOLS: [string, string][] = [
+  ["list_part_types", "List part types"],
+  ["describe_part_type", "Describe a part type"],
+  ["build_part", "Build and measure a part"],
+  ["check_strength", "Check strength under a load (FEA)"],
+  ["fix_warnings", "Fix check warnings (design review)"],
+  ["save_design", "Save the design and get a link"],
+];
 
 const McpCard: React.FC = () => {
-  const arrow = useEnter(48);
+  const frame = useCurrentFrame();
+  const all = useFade(0, 10);
+  // the one authored moment: the connection draws when the voice says "connected over MCP"
+  const link = interpolate(frame, [250, 274], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
+  const cmd = useFade(292, 10);
   return (
-    <AbsoluteFill style={{ backgroundColor: C.ground, fontFamily: SANS, color: C.text, alignItems: "center", justifyContent: "center" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 0, marginTop: -40 }}>
-        <Box delay={8} width={500} title="Claude Code" sub="Opus 5.5 · the AI">
-          <div style={{ fontSize: 28, lineHeight: 1.45, color: C.text, opacity: 0.9 }}>
-            Reads the request, plans, calls tools and writes the answer.
+    <AbsoluteFill style={{ backgroundColor: C.ground, fontFamily: SANS, color: C.text, opacity: all }}>
+      <div style={{ position: "absolute", left: 160, right: 160, top: 210, display: "flex", alignItems: "flex-start" }}>
+        <div style={{ width: 500 }}>
+          <div style={{ fontSize: 54, fontWeight: 700, letterSpacing: -0.5 }}>Claude Code</div>
+          <div style={{ marginTop: 6, fontSize: 28, color: SUB }}>Opus 5.5, the AI</div>
+          <div style={{ marginTop: 34, fontSize: 30, lineHeight: 1.45, color: C.text, maxWidth: 440 }}>
+            Reads the request, picks which FORGE tool to call, and writes the answer from what comes back.
           </div>
-        </Box>
-        <div style={{ width: 290, display: "flex", flexDirection: "column", alignItems: "center", opacity: arrow }}>
-          <div style={{ fontFamily: MONO, fontSize: 30, fontWeight: 500, color: C.accent, marginBottom: 10 }}>MCP</div>
-          <div style={{ fontSize: 22, color: C.muted, marginBottom: 8 }}>tool calls</div>
-          <svg width={230} height={44} viewBox="0 0 230 44">
-            <path d="M10 12 H212" stroke={C.accent} strokeWidth={4} strokeDasharray={`${arrow * 202} 400`} />
-            <path d="M204 4 L218 12 L204 20" stroke={C.accent} strokeWidth={4} fill="none" opacity={arrow} />
-            <path d="M220 32 H18" stroke={C.muted} strokeWidth={4} strokeDasharray={`${arrow * 202} 400`} />
-            <path d="M26 24 L12 32 L26 40" stroke={C.muted} strokeWidth={4} fill="none" opacity={arrow} />
-          </svg>
-          <div style={{ fontSize: 22, color: C.muted, marginTop: 8 }}>measured results</div>
         </div>
-        <Box delay={78} width={720} accent title="FORGE" sub="engineering code, not AI: CAD, FEA, design review">
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-            {MCP_TOOLS.map((t, i) => (
-              <Chip key={t} delay={120 + i * 7} text={t} />
+        <div style={{ width: 300, paddingTop: 34, display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div style={{ fontSize: 30, fontWeight: 600, opacity: 0.4 + 0.6 * link }}>MCP</div>
+          <svg width={240} height={60} viewBox="0 0 240 60" style={{ marginTop: 14 }}>
+            <path d="M8 18 H226" stroke={C.text} strokeWidth={3} strokeDasharray={`${link * 218} 400`} />
+            <path d="M216 9 L228 18 L216 27" stroke={C.text} strokeWidth={3} fill="none" opacity={link} />
+            <path d="M232 44 H14" stroke={SUB} strokeWidth={3} strokeDasharray={`${link * 218} 400`} />
+            <path d="M24 35 L12 44 L24 53" stroke={SUB} strokeWidth={3} fill="none" opacity={link} />
+          </svg>
+          <div style={{ marginTop: 10, fontSize: 23, color: SUB, textAlign: "center", lineHeight: 1.4, opacity: link }}>
+            tool calls,
+            <br />
+            measured results
+          </div>
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 54, fontWeight: 700, letterSpacing: -0.5 }}>FORGE</div>
+          <div style={{ marginTop: 6, fontSize: 28, color: SUB }}>Engineering code, not AI</div>
+          <div style={{ marginTop: 26 }}>
+            {MCP_TOOLS.map(([name, title]) => (
+              <div key={name} style={{ display: "flex", alignItems: "baseline", gap: 24, padding: "11px 0", borderTop: `1px solid ${HAIR}` }}>
+                <span style={{ fontFamily: MONO, fontSize: 25, width: 300 }}>{name}</span>
+                <span style={{ fontSize: 25, color: SUB }}>{title}</span>
+              </div>
             ))}
           </div>
-        </Box>
-      </div>
-      <Line delay={250} style={{ position: "absolute", bottom: 200, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-        <div
-          style={{
-            fontFamily: MONO,
-            fontSize: 25,
-            color: C.text,
-            background: TERMINAL_BG,
-            border: "1px solid rgba(246,244,240,0.14)",
-            borderRadius: 14,
-            padding: "16px 26px",
-          }}
-        >
-          <span style={{ color: C.muted }}>$ </span>claude --strict-mcp-config --mcp-config forge-mcp.json <span style={{ color: C.accentSoft }}>--tools &quot;&quot; --allowedTools &quot;mcp__forge&quot;</span>
         </div>
-        <div style={{ fontSize: 28, fontWeight: 500, color: C.muted }}>Built-in tools off: no shell, no files, no other connectors. Only FORGE&apos;s six tools.</div>
-      </Line>
-    </AbsoluteFill>
-  );
-};
-
-const Chip: React.FC<{ delay: number; text: string }> = ({ delay, text }) => {
-  const p = useEnter(delay);
-  return (
-    <div
-      style={{
-        fontFamily: MONO,
-        fontSize: 25,
-        color: C.text,
-        background: C.raised,
-        borderRadius: 10,
-        padding: "8px 14px",
-        opacity: p,
-        transform: `scale(${0.9 + 0.1 * p})`,
-      }}
-    >
-      {text}
-    </div>
-  );
-};
-
-const EndScene: React.FC = () => {
-  const frame = useCurrentFrame();
-  const fadeOut = interpolate(frame, [8 * FPS - 20, 8 * FPS - 1], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  return (
-    <AbsoluteFill style={{ backgroundColor: C.ground, fontFamily: SANS, color: C.text, opacity: fadeOut, alignItems: "center", justifyContent: "center" }}>
-      <div style={{ width: 1500 }}>
-        <Line delay={0} style={{ display: "flex", alignItems: "center", gap: 26 }}>
-          <Logo size={96} />
-          <span style={{ fontSize: 100, fontWeight: 700, letterSpacing: 5 }}>FORGE</span>
-        </Line>
-        <Line delay={8} style={{ marginTop: 56, fontSize: 48, fontWeight: 600 }}>
-          Try it: <span style={{ fontFamily: MONO, color: C.accentSoft }}>34-9-229-137.sslip.io</span> · or the Mac app
-        </Line>
-        <Line delay={14} style={{ marginTop: 20, fontSize: 48, fontWeight: 600 }}>
-          Open source, MIT: <span style={{ fontFamily: MONO, color: C.accentSoft }}>github.com/fink827/Forge</span>
-        </Line>
-        <Line delay={22} style={{ marginTop: 60, fontSize: 30, lineHeight: 1.55, color: C.muted, borderLeft: `4px solid ${C.raised}`, paddingLeft: 28 }}>
-          <div>
-            <b style={{ color: C.text }}>AI:</b> Claude reads requests with your own Anthropic key, or drives FORGE&apos;s tools over MCP. Without a key, an
-            offline rule-based parser reads requests (shots 1–9 used it).
-          </div>
-          <div>
-            <b style={{ color: C.text }}>Engineering, not AI:</b> CAD by the OpenCascade kernel; FEA is linear-static, an engineering estimate, not a
-            certification.
-          </div>
-          <div>
-            <b style={{ color: C.text }}>Editing:</b> real runs, recorded 4 Dec 2026; waits are sped up where labelled.
-          </div>
-        </Line>
-        <Line delay={30} style={{ marginTop: 60, fontSize: 34, fontWeight: 500 }}>
-          Made by Matthew for <span style={{ color: C.accent, fontWeight: 700 }}>SLAY HACKS 2026</span>
-        </Line>
+      </div>
+      <div style={{ position: "absolute", left: 160, right: 160, top: 760, paddingTop: 30, borderTop: `1px solid ${HAIR}`, opacity: cmd }}>
+        <div style={{ fontFamily: MONO, fontSize: 26, color: C.text }}>
+          <span style={{ color: SUB }}>$ </span>claude --strict-mcp-config --mcp-config forge-mcp.json --tools &quot;&quot; --allowedTools &quot;mcp__forge&quot;
+        </div>
+        <div style={{ marginTop: 12, fontSize: 27, color: SUB }}>Built-in tools off: no shell, no files, no other connectors. Only FORGE&apos;s six tools.</div>
       </div>
     </AbsoluteFill>
   );
 };
 
-const MediaScene: React.FC<{ sc: Extract<Scene, { kind: "screen" | "face" }>; index: number }> = ({ sc, index }) => {
+const EndRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div style={{ display: "flex", gap: 32, padding: "16px 0", borderTop: `1px solid ${HAIR}` }}>
+    <div style={{ width: 300, flexShrink: 0, fontSize: 27, fontWeight: 600 }}>{label}</div>
+    <div style={{ flex: 1, fontSize: 27, lineHeight: 1.45, color: SUB }}>{children}</div>
+  </div>
+);
+
+const EndScene: React.FC<{ dur: number }> = ({ dur }) => {
+  const frame = useCurrentFrame();
+  const total = Math.round(dur * FPS);
+  const p = useFade(0, 12);
+  const fadeOut = interpolate(frame, [total - 20, total - 1], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  return (
+    <AbsoluteFill style={{ backgroundColor: C.ground, fontFamily: SANS, color: C.text, opacity: p * fadeOut, justifyContent: "center" }}>
+      <div style={{ marginLeft: 160, width: 1600 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+          <Logo size={64} />
+          <span style={{ fontSize: 84, fontWeight: 700, letterSpacing: 1.5, lineHeight: 1 }}>FORGE</span>
+        </div>
+        <div style={{ marginTop: 54, fontSize: 44, lineHeight: 1.5 }}>
+          <div>
+            Try it at <span style={{ color: C.accentSoft, fontWeight: 600 }}>34-9-229-137.sslip.io</span> or in the Mac app.
+          </div>
+          <div>
+            Source code, MIT licence: <span style={{ fontWeight: 600 }}>github.com/fink827/Forge</span>
+          </div>
+        </div>
+        <div style={{ marginTop: 56 }}>
+          <EndRow label="AI">
+            Claude reads requests with your own Anthropic key, or drives FORGE&apos;s tools over MCP. Without a key, an offline rule-based
+            parser reads them (shots 1–9 used it).
+          </EndRow>
+          <EndRow label="Engineering, not AI">CAD by the OpenCascade kernel. FEA is linear-static: an engineering estimate, not a certification.</EndRow>
+          <EndRow label="Editing">Real runs, recorded on 4 Dec 2026. Waits are sped up where the video says so.</EndRow>
+        </div>
+        <div style={{ marginTop: 56, fontSize: 32, fontWeight: 500 }}>Made by Matthew Finkelstein for SLAY HACKS 2026</div>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+const MediaScene: React.FC<{ sc: Extract<Scene, { kind: "screen" | "face" }> }> = ({ sc }) => {
   const frame = useCurrentFrame();
   const total = sceneFrames(sc);
   const cap = CAPS[sc.vo];
@@ -422,10 +412,10 @@ const MediaScene: React.FC<{ sc: Extract<Scene, { kind: "screen" | "face" }>; in
           <Audio src={staticFile(`media/proxy/${sc.vo}.wav`)} trimBefore={Math.round(voTrim * FPS)} />
         </Sequence>
       ) : null}
-      {sc.kicker ? <Kicker index={index} text={sc.kicker} chips={sc.chips} /> : null}
+      {sc.kicker ? <Kicker text={sc.kicker} chips={sc.chips} /> : null}
       {sc.id === "intro" ? (
         <Sequence from={10} durationInFrames={120}>
-          <LowerThird title="Matthew" sub="Built FORGE for SLAY HACKS 2026" />
+          <LowerThird title="Matthew Finkelstein" sub="Built FORGE for SLAY HACKS 2026" />
         </Sequence>
       ) : null}
       <Captions clip={sc.vo} offset={voOffset} />
@@ -433,22 +423,83 @@ const MediaScene: React.FC<{ sc: Extract<Scene, { kind: "screen" | "face" }>; in
   );
 };
 
+// ---------- sound ----------
+// music/bed.wav and music/swish.wav are made by scripts/make-audio.py (synthesised, original).
+// The bed sits at -24 LUFS and dips 10 dB around every spoken caption; a swish peaks on each
+// section change (not on cuts inside a section).
+const DUCK = 0.32;
+const SWISH_PEAK = 0.3; // seconds into swish.wav where it is loudest
+
+const sceneStarts = () => {
+  let at = 0;
+  return SCENES.map((sc) => {
+    const from = at;
+    at += sceneFrames(sc);
+    return from;
+  });
+};
+
+const speechWindows = (): [number, number][] => {
+  const starts = sceneStarts();
+  const out: [number, number][] = [];
+  SCENES.forEach((sc, i) => {
+    if (sc.kind !== "screen" && sc.kind !== "face") return;
+    const cap = CAPS[sc.vo];
+    if (!cap) return;
+    const voTrim = Math.max(0, cap.speechStart - VO_PRE);
+    const offset = sc.kind === "face" ? -sc.segs[0].in : (sc.voDelay ?? VO_DELAY) - voTrim;
+    const base = starts[i] / FPS + offset;
+    const end = starts[i] / FPS + sceneFrames(sc) / FPS;
+    for (const pg of cap.pages) {
+      const a = base + pg.from - 0.15;
+      const b = Math.min(base + pg.to + 0.25, end);
+      if (b > a) out.push([a, b]);
+    }
+  });
+  return out;
+};
+
+const SoundTrack: React.FC = () => {
+  const windows = React.useMemo(speechWindows, []);
+  const starts = sceneStarts();
+  const volume = (f: number) => {
+    const t = f / FPS;
+    let d = Infinity;
+    for (const [a, b] of windows) {
+      if (t >= a && t <= b) return DUCK;
+      d = Math.min(d, Math.abs(t - a), Math.abs(t - b));
+    }
+    return interpolate(d, [0, 0.4], [DUCK, 1], { extrapolateRight: "clamp" });
+  };
+  return (
+    <>
+      <Audio src={staticFile("media/music/bed.wav")} volume={volume} />
+      {SCENES.map((sc, i) =>
+        i < 2 ? null : (
+          <Sequence key={`swish-${sc.id}`} from={Math.max(0, starts[i] - Math.round(SWISH_PEAK * FPS))} durationInFrames={20} name={`swish ${sc.id}`}>
+            <Audio src={staticFile("media/music/swish.wav")} volume={0.55} />
+          </Sequence>
+        ),
+      )}
+    </>
+  );
+};
+
 export const ForgeDemo: React.FC = () => {
   let at = 0;
-  let n = 0;
   return (
     <AbsoluteFill style={{ backgroundColor: C.ground }}>
       {SCENES.map((sc) => {
         const d = sceneFrames(sc);
         const from = at;
         at += d;
-        if (sc.kind === "screen") n += 1;
         return (
           <Sequence key={sc.id} from={from} durationInFrames={d} name={sc.id}>
-            {sc.kind === "title" ? <TitleScene /> : sc.kind === "end" ? <EndScene /> : <MediaScene sc={sc} index={n} />}
+            {sc.kind === "title" ? <TitleScene dur={sc.dur} /> : sc.kind === "end" ? <EndScene dur={sc.dur} /> : <MediaScene sc={sc} />}
           </Sequence>
         );
       })}
+      <SoundTrack />
     </AbsoluteFill>
   );
 };

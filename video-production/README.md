@@ -8,7 +8,7 @@ Media and renders are ignored by Git (see `.gitignore`); text that describes the
 | `raw/screen/` | screen recordings, one clip per shot (`shot1.mp4`, `shot2-take2.mp4`, …); `raw/` is a link, see below | no |
 | `raw/camera/` | face-camera clips (`intro.mp4`, `outro.mp4`) | no |
 | `narration/` | voice recordings, if recorded apart from the screen (`shot1-voice.m4a`, …) | no |
-| `music/` | a music track and a text file saying where it came from and its licence | no (the licence note: yes, if `.txt`) |
+| `music/` | `bed.wav` and `swish.wav`, synthesised by `scripts/make-audio.py` (original, no licence needed); `SOURCE.txt` says so | no (`SOURCE.txt`: yes) |
 | `brand/` | `logo.svg`, `tokens.json` (the app's colours and fonts, from `docs/DESIGN.md`) | yes |
 | `transcripts/` | Whisper output: word-level JSON and `.srt` per recording | yes |
 | `references/` | notes, the script, shot timings, links to the evidence each caption quotes | yes |
@@ -65,7 +65,13 @@ Notes:
    that `silencedetect` finds, because medium.en starts them early).
 4. Claude builds the edit in `compositions/` (scenes, cuts, zooms, titles, captions), previewed
    in Remotion Studio; drafts render to `exports/drafts/`.
-   The cut list is `compositions/src/data/edl.ts`; `compositions/src/Forge.tsx` draws it.
+   The cut list is `compositions/src/data/edl.ts`; `compositions/src/Forge.tsx` draws it. Its cards
+   and labels follow the app's own design rules (`docs/DESIGN.md`, made with the impeccable skill):
+   flat warm-graphite surfaces, hairlines, sentence-case words, orange only for the call to action.
+   Sound: `scripts/make-audio.py <total s> <outro start s> <end card start s>` writes
+   `music/bed-raw.wav` and `music/swish.wav`; bring the bed to -24 LUFS with
+   `ffmpeg -i bed-raw.wav -af volume=<-24 minus its measured LUFS>dB bed.wav`. The edit dips it 10 dB
+   under speech.
 5. Matthew watches each draft and gives notes; Claude revises.
 6. Final render → `exports/final/forge-demo.mp4` (1080p, H.264, AAC, loudness-normalised), then
    Matthew uploads it to YouTube as Unlisted.

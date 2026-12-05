@@ -1,0 +1,9 @@
+Music and sound in the FORGE demo video
+
+bed.wav and swish.wav are original: synthesised by scripts/make-audio.py (numpy and scipy, no samples,
+no loops, no third-party audio). They need no licence and no credit. Matthew Finkelstein owns them like
+the rest of the video.
+
+Remake them after the edit's length changes:
+  backend/.venv/bin/python video-production/scripts/make-audio.py <total s> <outro start s> <end card start s>
+then normalise the bed to -24 LUFS (the README has the command).

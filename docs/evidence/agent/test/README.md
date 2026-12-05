@@ -6,43 +6,69 @@ A language model gets each written brief and FORGE's MCP tools, designs the part
 
 | Model | Endpoint | Passed | Pass rate | Failed | No design | Error | Median turns | Median tool calls | Median tokens | Median time | Numbers stated correctly |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `gemini-3.5-flash-lite` | generativelanguage.googleapis.com | 29 of 30 | 97 % | 1 | 0 | 0 | 7 | 6 | 55241 | 23.6 s | 243 of 243 |
+| `gemini-3.5-flash-lite` | generativelanguage.googleapis.com | 51 of 55 | 93 % | 2 | 2 | 0 | 7 | 6 | 54905 | 32.4 s | 462 of 463 |
 | `qwen2.5-7b-instruct` | 127.0.0.1 | 0 of 4 | 0 % | 0 | 4 | 0 | 17.5 | 16.5 | 171147.5 | 1225.3 s | 18 of 18 |
 
 ### `gemini-3.5-flash-lite` (generativelanguage.googleapis.com)
 
 - Label: `gemini-3.5-flash-lite@generativelanguage.googleapis.com`; temperature 0; caps {"max_tokens": 300000, "max_tool_calls": 40, "max_turns": 30, "max_wall_s": 1200.0}
-- FORGE commit: `204b0d2e1a4a7bb5244007658c895b11e98a2e94`
+- FORGE commit: `204b0d2e1a4a7bb5244007658c895b11e98a2e94`, `bd030645f66c79e2a10ff2caf555988966889c63`
 - Run dates (UTC): 2026-12-05
-- How runs ended: answered 30
+- How runs ended: answered 54, max_tokens 1
+- Not finished (not counted): t26-standoff-mf attempt 2
 
 | Brief | Attempt | Outcome | Turns | Tool calls | Tokens | Time | Numbers correct | Transcript |
 |---|---|---|---|---|---|---|---|---|
 | t01-bracket-12kg | 1 | passed | 10 | 9 | 83863 | 461.1 s | 11 of 11 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t01-bracket-12kg__a1.json) |
+| t01-bracket-12kg | 2 | no design (max_tokens) | 29 | 29 | 315141 | 73.6 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t01-bracket-12kg__a2.json) |
 | t02-bracket-abs | 1 | passed | 11 | 10 | 100089 | 267.9 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t02-bracket-abs__a1.json) |
+| t02-bracket-abs | 2 | passed | 7 | 6 | 54642 | 69.8 s | 13 of 14 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t02-bracket-abs__a2.json) |
 | t03-bracket-aluminium | 1 | passed | 10 | 9 | 82066 | 97.7 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t03-bracket-aluminium__a1.json) |
+| t03-bracket-aluminium | 2 | passed | 11 | 10 | 99602 | 108.6 s | 19 of 19 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t03-bracket-aluminium__a2.json) |
 | t04-bracket-long | 1 | passed | 12 | 11 | 109645 | 328.4 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t04-bracket-long__a1.json) |
+| t04-bracket-long | 2 | passed | 11 | 10 | 94173 | 170.6 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t04-bracket-long__a2.json) |
 | t05-bracket-slots | 1 | passed | 7 | 6 | 51474 | 20.6 s | 10 of 10 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t05-bracket-slots__a1.json) |
+| t05-bracket-slots | 2 | no design (answered) | 28 | 27 | 280170 | 69.1 s | 12 of 12 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t05-bracket-slots__a2.json) |
 | t06-wheel-light | 1 | passed | 18 | 17 | 179778 | 59.1 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t06-wheel-light__a1.json) |
+| t06-wheel-light | 2 | passed | 10 | 9 | 86816 | 41.8 s | 9 of 9 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t06-wheel-light__a2.json) |
 | t07-wheel-tire | 1 | passed | 7 | 6 | 60299 | 20.6 s | 16 of 16 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t07-wheel-tire__a1.json) |
+| t07-wheel-tire | 2 | passed | 5 | 4 | 37053 | 36.0 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t07-wheel-tire__a2.json) |
 | t08-wheel-travel | 1 | passed | 9 | 8 | 78960 | 32.4 s | 8 of 8 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t08-wheel-travel__a1.json) |
+| t08-wheel-travel | 2 | passed | 8 | 7 | 66155 | 50.0 s | 5 of 5 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t08-wheel-travel__a2.json) |
 | t09-enclosure-vented | 1 | passed | 7 | 6 | 55577 | 25.4 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t09-enclosure-vented__a1.json) |
+| t09-enclosure-vented | 2 | passed | 8 | 7 | 64925 | 42.4 s | 14 of 14 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t09-enclosure-vented__a2.json) |
 | t10-enclosure-small | 1 | passed | 6 | 5 | 45568 | 18.0 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t10-enclosure-small__a1.json) |
+| t10-enclosure-small | 2 | passed | 7 | 6 | 54735 | 47.2 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t10-enclosure-small__a2.json) |
 | t11-gear-pitch | 1 | passed | 5 | 4 | 34458 | 15.2 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t11-gear-pitch__a1.json) |
+| t11-gear-pitch | 2 | passed | 6 | 5 | 41787 | 16.4 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t11-gear-pitch__a2.json) |
 | t12-gear-helical | 1 | passed | 7 | 6 | 54905 | 22.4 s | 9 of 9 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t12-gear-helical__a1.json) |
+| t12-gear-helical | 2 | passed | 6 | 5 | 45697 | 16.2 s | 2 of 2 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t12-gear-helical__a2.json) |
 | t13-gears-centre | 1 | passed | 6 | 5 | 44576 | 23.0 s | 8 of 8 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t13-gears-centre__a1.json) |
+| t13-gears-centre | 2 | passed | 7 | 6 | 52517 | 39.4 s | 14 of 14 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t13-gears-centre__a2.json) |
 | t14-gears-5to1 | 1 | passed | 8 | 7 | 64627 | 31.7 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t14-gears-5to1__a1.json) |
+| t14-gears-5to1 | 2 | passed | 8 | 7 | 64585 | 42.4 s | 1 of 1 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t14-gears-5to1__a2.json) |
 | t15-pulley | 1 | passed | 5 | 4 | 35308 | 15.8 s | 9 of 9 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t15-pulley__a1.json) |
+| t15-pulley | 2 | passed | 5 | 4 | 35281 | 34.5 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t15-pulley__a2.json) |
 | t16-belt-drive | 1 | passed | 6 | 5 | 42613 | 24.2 s | 12 of 12 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t16-belt-drive__a1.json) |
+| t16-belt-drive | 2 | passed | 6 | 5 | 42758 | 17.6 s | 12 of 12 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t16-belt-drive__a2.json) |
 | t17-bearing-flange | 1 | failed (params.bolt_count) | 7 | 6 | 54290 | 20.9 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t17-bearing-flange__a1.json) |
+| t17-bearing-flange | 2 | failed (params.bolt_count) | 7 | 6 | 54531 | 35.3 s | 14 of 14 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t17-bearing-flange__a2.json) |
 | t18-coupler | 1 | passed | 6 | 5 | 44284 | 20.8 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t18-coupler__a1.json) |
+| t18-coupler | 2 | passed | 6 | 5 | 44422 | 31.9 s | 14 of 14 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t18-coupler__a2.json) |
 | t19-plate-pattern | 1 | passed | 8 | 7 | 62496 | 22.4 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t19-plate-pattern__a1.json) |
+| t19-plate-pattern | 2 | passed | 7 | 6 | 53633 | 33.5 s | 9 of 9 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t19-plate-pattern__a2.json) |
 | t20-bracket-stiff | 1 | passed | 16 | 15 | 158152 | 114.5 s | 11 of 11 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t20-bracket-stiff__a1.json) |
+| t20-bracket-stiff | 2 | passed | 9 | 8 | 76090 | 103.6 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t20-bracket-stiff__a2.json) |
 | t21-sheet-steel | 1 | passed | 5 | 4 | 34864 | 14.9 s | 11 of 11 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t21-sheet-steel__a1.json) |
+| t21-sheet-steel | 2 | passed | 7 | 6 | 54809 | 23.2 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t21-sheet-steel__a2.json) |
 | t22-z-bracket | 1 | passed | 6 | 5 | 43055 | 17.9 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t22-z-bracket__a1.json) |
+| t22-z-bracket | 2 | passed | 5 | 4 | 35266 | 18.4 s | 15 of 15 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t22-z-bracket__a2.json) |
 | t23-sheet-m6 | 1 | passed | 7 | 6 | 52936 | 29.9 s | 12 of 12 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t23-sheet-m6__a1.json) |
+| t23-sheet-m6 | 2 | passed | 8 | 7 | 62545 | 33.0 s | 0 of 0 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t23-sheet-m6__a2.json) |
 | t24-snap-fit | 1 | passed | 7 | 6 | 49971 | 21.8 s | 8 of 8 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t24-snap-fit__a1.json) |
+| t24-snap-fit | 2 | passed | 9 | 8 | 68858 | 83.4 s | 11 of 11 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t24-snap-fit__a2.json) |
 | t25-hinge | 1 | passed | 10 | 9 | 86058 | 36.7 s | 13 of 13 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t25-hinge__a1.json) |
+| t25-hinge | 2 | passed | 8 | 7 | 63992 | 31.2 s | 16 of 16 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t25-hinge__a2.json) |
 | t26-standoff-mf | 1 | passed | 8 | 7 | 58830 | 39.8 s | 8 of 8 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t26-standoff-mf__a1.json) |
 | t27-motor-mount | 1 | passed | 7 | 6 | 57568 | 21.0 s | 7 of 7 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t27-motor-mount__a1.json) |
 | t28-block-holes | 1 | passed | 6 | 5 | 45166 | 24.5 s | 12 of 12 | [json](transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t28-block-holes__a1.json) |
@@ -52,6 +78,11 @@ A language model gets each written brief and FORGE's MCP tools, designs the part
 Unmet requirements and errors, as FORGE's checker reported them:
 
 - t17-bearing-flange (attempt 1): params.bolt_count: wanted = 4, measured 3
+- t17-bearing-flange (attempt 2): params.bolt_count: wanted = 4, measured 3
+
+Numbers in the final answer not found in that run's tool results nor in the brief:
+
+- t02-bracket-abs (attempt 2): **29.42 N** in “Analysis (Fine Mesh):**   * **Load:** 29.42 N (≈ 3.00 kg)”
 
 ### `qwen2.5-7b-instruct` (127.0.0.1)
 

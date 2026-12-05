@@ -250,7 +250,14 @@ def _spec_from(args: dict) -> dict:
     if base is not None and not isinstance(base, dict):
         raise _bad("`spec` must be the object build_part returned.")
     base = base or {}
-    tid = args.get("part_type") or base.get("template")
+    # A spec names its part type in `template`. Models that rebuild a spec by hand often write
+    # `part_type` there instead (the name build_part's own argument has); it means the same.
+    base_tid = base.get("template") or base.get("part_type")
+    tid = args.get("part_type") or base_tid
+    if not tid and base:
+        raise _bad("The `spec` you sent has no `template` (its part type).",
+                   "Send the spec exactly as build_part returned it: it has `template`, `params`, `material`, `name` and `features`.",
+                   "Or add `part_type` beside it. Call list_part_types to see the part types.")
     if not tid:
         raise _bad("Say which part type to build.", "Call list_part_types to see them.")
     if tid not in TEMPLATES:
@@ -260,7 +267,7 @@ def _spec_from(args: dict) -> dict:
         raise _bad("`params` must be an object of parameter names and values.")
     if feats is not None and not isinstance(feats, list):
         raise _bad("`features` must be a list of feature operations.")
-    same = base.get("template") == tid
+    same = base_tid == tid
     spec = {"template": tid,
             "params": {**(base.get("params") or {} if same else {}), **(params or {})},
             "material": args.get("material") or (base.get("material") if same else None) or TEMPLATES[tid].default_material,

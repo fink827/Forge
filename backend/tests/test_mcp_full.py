@@ -260,3 +260,27 @@ def test_file_downloads_count_against_the_rate_limit():
     assert _bucket("GET", "/api/generative/" + "a" * 32 + "/export.step") == "cad"
     assert _bucket("GET", "/api/share/abcdefghijklmnop") is None  # reading a share is not CAD work
     assert _bucket("GET", "/api/generative/" + "a" * 32) is None
+
+
+def test_a_spec_that_says_part_type_instead_of_template_is_understood(client):
+    """Found by a repeat benchmark run (2026-12-05): a model rebuilt the spec by hand with
+    `part_type` where the spec has `template`, and every tool refused it with "Say which part
+    type to build" until the run ended. The spec means the same part either way."""
+    err, built = call(client, "build_part", {"part_type": "bracket", "params": {"thickness": 6.0, "width": 40.0}})
+    assert not err
+    spec = built["spec"]
+    renamed = {("part_type" if k == "template" else k): v for k, v in spec.items()}
+    for tool, extra in (("build_part", {}), ("check_requirements", {"requirements": {"max_mass_g": 1000}}),
+                        ("check_strength", {"load_kg": 2})):
+        e1, a = call(client, tool, {"spec": spec, **extra})
+        e2, b = call(client, tool, {"spec": renamed, **extra})
+        assert not e1 and not e2, (tool, b)
+        assert a["measured"]["mass_g"] == b["measured"]["mass_g"] if "measured" in a else a.keys() == b.keys()
+    assert call(client, "build_part", {"spec": renamed})[1]["spec"] == spec
+    # a spec with neither says what is missing, not "say which part type" as if nothing was sent
+    bare = {k: v for k, v in spec.items() if k != "template"}
+    err, out = call(client, "check_strength", {"spec": bare, "load_kg": 2})
+    assert err and "no `template`" in out["error"] and any("as build_part returned it" in r for r in out["reasons"])
+    # an unknown part type is still refused, wherever it is written
+    err, out = call(client, "build_part", {"spec": {**bare, "part_type": "teapot"}})
+    assert err and "Unknown part type" in out["error"]

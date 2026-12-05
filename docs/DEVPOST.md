@@ -24,8 +24,8 @@ Where the AI is: a language model reads the request and chooses the part and its
 the app, with your own key: Claude, or a free-tier Gemini, Groq or OpenRouter key), or works as
 the design engineer itself with FORGE's 14 tools over MCP. That is measured: on 30 held-out
 written design briefs, Gemini 3.5 Flash-Lite on a free key designed and saved a part that met
-every requirement in 29, graded by FORGE's deterministic checker rather than by the model's own
-words (`docs/evidence/agent/`). The geometry, measurements, FEA and optimiser are deterministic
+every requirement in 51 of 55 runs, graded by FORGE's deterministic checker rather than by the
+model's own words (`docs/evidence/agent/`). The geometry, measurements, FEA and optimiser are deterministic
 engineering code, and every result is checked before you see it. Without a key, an offline
 rule-based parser reads requests instead, and the app says so. Open a share link on an iPhone or
 iPad to place the part on your desk at real size in AR.
@@ -67,15 +67,19 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   model gets a brief and the 14 tools, designs the part and saves it. Then FORGE's deterministic
   checker grades the **saved design** against the brief (mass, size, fine-mesh FEA safety factor
   and deflection, FORGE's own checks), independently of anything the model said. On the 30
-  held-out briefs, **Gemini 3.5 Flash-Lite on a free-tier key passed 29** (one attempt each,
-  temperature 0, median 7 turns, 55,241 tokens and 23.6 s per brief; 9 of 10 on the development
-  briefs; the prompt was not changed after seeing either). All 243 numbers with units in its final
-  answers matched FORGE's measurements. A small local model
+  held-out briefs, **Gemini 3.5 Flash-Lite on a free-tier key passed 51 of 55 runs**: 29 of 30
+  on the first attempt and 22 of 25 on a repeat, which Google's free daily quota ended early
+  (temperature 0, median 7 turns, 54,905 tokens and 32.4 s per run; 9 of 10 on the development
+  briefs; the prompt was not changed after seeing any of it). The model is not repeatable even at
+  temperature 0: two briefs that passed the first time failed the second, when the model rewrote
+  the design with a field name FORGE's tools refused (FORGE now accepts it; that fix came after
+  these runs and is not yet re-measured). 462 of the 463 numbers with units in its final answers
+  matched FORGE's measurements or the brief; the other was the model's own kg-to-newton conversion. A small local model
   (Qwen2.5-7B, 4-bit, on the developer's laptop) saved no design in any of the 4 held-out briefs
   it finished before we stopped it: it repeated failing tool calls until a cap ended each run. So
   the benchmark is not something any model passes. Every transcript is kept unedited:
   `docs/evidence/agent/`. What this does not show: the briefs stay inside FORGE's own part types,
-  each was run once, and one model family did the passing.
+  each was run at most twice, and one model family did the passing.
 - **An earlier single run with Claude:** on 2026-12-03 Claude Sonnet 5.5, with the six tools the
   server had then, designed a PETG shelf bracket for 4 kg (fine-mesh safety factor 49.6) in 45 s
   and 5 turns, kept as a labelled recording (`docs/evidence/mcp/agent-run-shelf-bracket.md`).
@@ -199,7 +203,7 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   the code path against a stand-in, not the model's accuracy. The measured results in §3 are for
   Gemini 3.5 Flash-Lite on a free tier, which can change or be withdrawn by Google.
 - **The benchmark's limits:** 40 briefs written by the project itself, all within FORGE's part
-  types; one attempt per brief; the hosted model's free daily quota decided which model could be
+  types; at most two attempts per brief; the hosted model's free daily quota decided which model could be
   run in full. One held-out brief (a square bearing flange "with 4 bolts") was graded as failed
   because the model left a bolt-count setting at 3 that a square flange ignores (the part has 4
   holes); we kept the brief and the grade as committed.
@@ -261,7 +265,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   tools: connect a model and give it a brief ("a PETG shelf bracket for 12 kg, safety factor 2,
   under 30 g"); it builds the part, checks its strength with FORGE's FEA, checks it against the
   brief and hands back a link, every number from FORGE's tools. On 30 held-out briefs a free-tier
-  Gemini model got 29 right, graded by FORGE's deterministic checker on the saved design
+  Gemini model passed 51 of 55 runs, graded by FORGE's deterministic checker on the saved design
   (`docs/evidence/agent/`, every transcript unedited).
 - You type *"a 65 mm wheel, 15 mm wide, 4 mm D-shaft, groove for a rubber tire"* and FORGE
   builds a real B-rep solid with the OpenCascade kernel and shows it in a browser CAD viewport.

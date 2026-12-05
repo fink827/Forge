@@ -20,7 +20,8 @@ pulley, enclosure or fastener they can print or machine, without CAD skills.
 - **An AI model as the design engineer, measured:** connect a model to FORGE's MCP server (14
   tools) and it designs a part from a written brief. FORGE's deterministic checker then grades
   the saved design, not the model's words. On 30 held-out briefs, Gemini 3.5 Flash-Lite on a
-  free-tier key passed **29** (one attempt each; every transcript unedited in
+  free-tier key passed **51 of 55 runs** (29 of 30 on the first attempt, 22 of 25 on a repeat
+  that the free daily quota cut short; every transcript unedited in
   [`docs/evidence/agent/`](docs/evidence/agent/README.md)).
 - **In-app AI, stated plainly:** requests in the app are read by a model when you add your own
   key: Claude, or a free-tier Gemini, Groq or OpenRouter key. The Gemini path has run for real

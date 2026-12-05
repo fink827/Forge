@@ -19,39 +19,59 @@
     "max_wall_s": 1200.0
    },
    "forge_commits": [
-    "204b0d2e1a4a7bb5244007658c895b11e98a2e94"
+    "204b0d2e1a4a7bb5244007658c895b11e98a2e94",
+    "bd030645f66c79e2a10ff2caf555988966889c63"
    ],
    "dates": [
     "2026-12-05"
    ],
-   "runs_complete": 30,
-   "graded": 30,
-   "passed": 29,
-   "failed": 1,
-   "no_design": 0,
+   "runs_complete": 55,
+   "graded": 55,
+   "passed": 51,
+   "failed": 2,
+   "no_design": 2,
    "error": 0,
    "not_graded": 0,
-   "pass_rate": 0.967,
+   "pass_rate": 0.927,
    "median": {
     "turns": 7.0,
     "tool_calls": 6.0,
-    "total_tokens": 55241.0,
-    "active_s": 23.59
+    "total_tokens": 54905.0,
+    "active_s": 32.353
    },
    "runs_without_token_counts": 0,
    "stop_reasons": {
-    "answered": 30
+    "answered": 54,
+    "max_tokens": 1
    },
    "numbers": {
-    "answers": 30,
-    "stated": 243,
-    "correct": 243,
-    "found_in_tool_results": 242,
-    "from_brief": 1,
-    "not_found": 0,
-    "answers_with_numbers_not_found": []
+    "answers": 55,
+    "stated": 463,
+    "correct": 462,
+    "found_in_tool_results": 460,
+    "from_brief": 2,
+    "not_found": 1,
+    "answers_with_numbers_not_found": [
+     {
+      "brief_id": "t02-bracket-abs",
+      "attempt": 2,
+      "not_found": [
+       {
+        "text": "29.42 N",
+        "context": "Analysis (Fine Mesh):**   * **Load:** 29.42 N (≈ 3.00 kg)"
+       }
+      ]
+     }
+    ]
    },
-   "incomplete": [],
+   "incomplete": [
+    {
+     "brief_id": "t26-standoff-mf",
+     "attempt": 2,
+     "status": "interrupted",
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t26-standoff-mf__a2.json"
+    }
+   ],
    "runs": [
     {
      "brief_id": "t01-bracket-12kg",
@@ -69,6 +89,26 @@
      "numbers": {
       "stated": 11,
       "found_in_tool_results": 11,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t01-bracket-12kg",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t01-bracket-12kg__a2.json",
+     "outcome": "no_design",
+     "stop_reason": "max_tokens",
+     "turns": 29,
+     "tool_calls": 29,
+     "harness_corrections": 0,
+     "total_tokens": 315141,
+     "tokens_unreported_calls": 0,
+     "active_s": 73.59,
+     "view_url": null,
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
       "from_brief": 0,
       "not_found": []
      }
@@ -94,6 +134,31 @@
      }
     },
     {
+     "brief_id": "t02-bracket-abs",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t02-bracket-abs__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 0,
+     "total_tokens": 54642,
+     "tokens_unreported_calls": 0,
+     "active_s": 69.835,
+     "view_url": "http://localhost:3000/s/0pwO1e1XwfijN85gyr0gbA",
+     "numbers": {
+      "stated": 14,
+      "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": [
+       {
+        "text": "29.42 N",
+        "context": "Analysis (Fine Mesh):**   * **Load:** 29.42 N (≈ 3.00 kg)"
+       }
+      ]
+     }
+    },
+    {
      "brief_id": "t03-bracket-aluminium",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t03-bracket-aluminium__a1.json",
@@ -109,6 +174,26 @@
      "numbers": {
       "stated": 13,
       "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t03-bracket-aluminium",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t03-bracket-aluminium__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 11,
+     "tool_calls": 10,
+     "harness_corrections": 0,
+     "total_tokens": 99602,
+     "tokens_unreported_calls": 0,
+     "active_s": 108.649,
+     "view_url": "http://localhost:3000/s/PcDi7Hka3Y5yF7cBnvTOhg",
+     "numbers": {
+      "stated": 19,
+      "found_in_tool_results": 19,
       "from_brief": 0,
       "not_found": []
      }
@@ -134,6 +219,26 @@
      }
     },
     {
+     "brief_id": "t04-bracket-long",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t04-bracket-long__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 11,
+     "tool_calls": 10,
+     "harness_corrections": 0,
+     "total_tokens": 94173,
+     "tokens_unreported_calls": 0,
+     "active_s": 170.6,
+     "view_url": "http://localhost:3000/s/WiRRJPrlOcFDaczdO_52rg",
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t05-bracket-slots",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t05-bracket-slots__a1.json",
@@ -149,6 +254,26 @@
      "numbers": {
       "stated": 10,
       "found_in_tool_results": 10,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t05-bracket-slots",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t05-bracket-slots__a2.json",
+     "outcome": "no_design",
+     "stop_reason": "answered",
+     "turns": 28,
+     "tool_calls": 27,
+     "harness_corrections": 0,
+     "total_tokens": 280170,
+     "tokens_unreported_calls": 0,
+     "active_s": 69.119,
+     "view_url": null,
+     "numbers": {
+      "stated": 12,
+      "found_in_tool_results": 12,
       "from_brief": 0,
       "not_found": []
      }
@@ -174,6 +299,26 @@
      }
     },
     {
+     "brief_id": "t06-wheel-light",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t06-wheel-light__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 10,
+     "tool_calls": 9,
+     "harness_corrections": 0,
+     "total_tokens": 86816,
+     "tokens_unreported_calls": 0,
+     "active_s": 41.772,
+     "view_url": "http://localhost:3000/s/SQn7o0wSg7bxLA7wZtddAQ",
+     "numbers": {
+      "stated": 9,
+      "found_in_tool_results": 9,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t07-wheel-tire",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t07-wheel-tire__a1.json",
@@ -189,6 +334,26 @@
      "numbers": {
       "stated": 16,
       "found_in_tool_results": 16,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t07-wheel-tire",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t07-wheel-tire__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 5,
+     "tool_calls": 4,
+     "harness_corrections": 0,
+     "total_tokens": 37053,
+     "tokens_unreported_calls": 0,
+     "active_s": 36.039,
+     "view_url": "http://localhost:3000/s/QRqLUExaKZZGJj-085Y7nQ",
+     "numbers": {
+      "stated": 13,
+      "found_in_tool_results": 13,
       "from_brief": 0,
       "not_found": []
      }
@@ -214,6 +379,26 @@
      }
     },
     {
+     "brief_id": "t08-wheel-travel",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t08-wheel-travel__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 8,
+     "tool_calls": 7,
+     "harness_corrections": 0,
+     "total_tokens": 66155,
+     "tokens_unreported_calls": 0,
+     "active_s": 49.969,
+     "view_url": "http://localhost:3000/s/8oHfYO8tADNcNDGeWtH6Vg",
+     "numbers": {
+      "stated": 5,
+      "found_in_tool_results": 5,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t09-enclosure-vented",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t09-enclosure-vented__a1.json",
@@ -229,6 +414,26 @@
      "numbers": {
       "stated": 13,
       "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t09-enclosure-vented",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t09-enclosure-vented__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 8,
+     "tool_calls": 7,
+     "harness_corrections": 0,
+     "total_tokens": 64925,
+     "tokens_unreported_calls": 0,
+     "active_s": 42.384,
+     "view_url": "http://localhost:3000/s/BbX64qXIrG8eahRaoPobuw",
+     "numbers": {
+      "stated": 14,
+      "found_in_tool_results": 14,
       "from_brief": 0,
       "not_found": []
      }
@@ -254,6 +459,26 @@
      }
     },
     {
+     "brief_id": "t10-enclosure-small",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t10-enclosure-small__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 0,
+     "total_tokens": 54735,
+     "tokens_unreported_calls": 0,
+     "active_s": 47.204,
+     "view_url": "http://localhost:3000/s/jF02myEPbSaLZvzc8tkK3g",
+     "numbers": {
+      "stated": 13,
+      "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t11-gear-pitch",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t11-gear-pitch__a1.json",
@@ -266,6 +491,26 @@
      "tokens_unreported_calls": 0,
      "active_s": 15.207,
      "view_url": "http://127.0.0.1:8200/s/GtadoSkEVS-hgNLK6CXR-w",
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t11-gear-pitch",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t11-gear-pitch__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 6,
+     "tool_calls": 5,
+     "harness_corrections": 0,
+     "total_tokens": 41787,
+     "tokens_unreported_calls": 0,
+     "active_s": 16.379,
+     "view_url": "http://localhost:3000/s/xs1jiWTRntP8DhAYyZhM5g",
      "numbers": {
       "stated": 0,
       "found_in_tool_results": 0,
@@ -294,6 +539,26 @@
      }
     },
     {
+     "brief_id": "t12-gear-helical",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t12-gear-helical__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 6,
+     "tool_calls": 5,
+     "harness_corrections": 0,
+     "total_tokens": 45697,
+     "tokens_unreported_calls": 0,
+     "active_s": 16.173,
+     "view_url": "http://localhost:3000/s/6ITF9siKMSk3moNH05vAFw",
+     "numbers": {
+      "stated": 2,
+      "found_in_tool_results": 2,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t13-gears-centre",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t13-gears-centre__a1.json",
@@ -309,6 +574,26 @@
      "numbers": {
       "stated": 8,
       "found_in_tool_results": 8,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t13-gears-centre",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t13-gears-centre__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 1,
+     "total_tokens": 52517,
+     "tokens_unreported_calls": 0,
+     "active_s": 39.392,
+     "view_url": "http://localhost:3000/s/UHpknywkx5t_v6JG8gRnSg",
+     "numbers": {
+      "stated": 14,
+      "found_in_tool_results": 14,
       "from_brief": 0,
       "not_found": []
      }
@@ -334,6 +619,26 @@
      }
     },
     {
+     "brief_id": "t14-gears-5to1",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t14-gears-5to1__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 8,
+     "tool_calls": 7,
+     "harness_corrections": 0,
+     "total_tokens": 64585,
+     "tokens_unreported_calls": 0,
+     "active_s": 42.381,
+     "view_url": "http://localhost:3000/s/XiCMi9cIbaEloAFhNhN-UQ",
+     "numbers": {
+      "stated": 1,
+      "found_in_tool_results": 1,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t15-pulley",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t15-pulley__a1.json",
@@ -354,6 +659,26 @@
      }
     },
     {
+     "brief_id": "t15-pulley",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t15-pulley__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 5,
+     "tool_calls": 4,
+     "harness_corrections": 0,
+     "total_tokens": 35281,
+     "tokens_unreported_calls": 0,
+     "active_s": 34.539,
+     "view_url": "http://localhost:3000/s/W_1czoN-nKsGA-_wseO7mg",
+     "numbers": {
+      "stated": 13,
+      "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t16-belt-drive",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t16-belt-drive__a1.json",
@@ -366,6 +691,26 @@
      "tokens_unreported_calls": 0,
      "active_s": 24.229,
      "view_url": "http://127.0.0.1:8200/s/diH0zhZrmSuw6pwgylXJlw",
+     "numbers": {
+      "stated": 12,
+      "found_in_tool_results": 11,
+      "from_brief": 1,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t16-belt-drive",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t16-belt-drive__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 6,
+     "tool_calls": 5,
+     "harness_corrections": 0,
+     "total_tokens": 42758,
+     "tokens_unreported_calls": 0,
+     "active_s": 17.606,
+     "view_url": "http://localhost:3000/s/zXQiOVvl9GjXFY69PJGfqA",
      "numbers": {
       "stated": 12,
       "found_in_tool_results": 11,
@@ -397,6 +742,29 @@
      }
     },
     {
+     "brief_id": "t17-bearing-flange",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t17-bearing-flange__a2.json",
+     "outcome": "failed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 0,
+     "total_tokens": 54531,
+     "tokens_unreported_calls": 0,
+     "active_s": 35.324,
+     "view_url": "http://localhost:3000/s/94TvbqTiFji-x-Bxs3cmQg",
+     "unmet": [
+      "params.bolt_count: wanted = 4, measured 3"
+     ],
+     "numbers": {
+      "stated": 14,
+      "found_in_tool_results": 14,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t18-coupler",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t18-coupler__a1.json",
@@ -412,6 +780,26 @@
      "numbers": {
       "stated": 0,
       "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t18-coupler",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t18-coupler__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 6,
+     "tool_calls": 5,
+     "harness_corrections": 0,
+     "total_tokens": 44422,
+     "tokens_unreported_calls": 0,
+     "active_s": 31.941,
+     "view_url": "http://localhost:3000/s/jy6pJoFYjValnIxu3SrHrQ",
+     "numbers": {
+      "stated": 14,
+      "found_in_tool_results": 14,
       "from_brief": 0,
       "not_found": []
      }
@@ -437,6 +825,26 @@
      }
     },
     {
+     "brief_id": "t19-plate-pattern",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t19-plate-pattern__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 0,
+     "total_tokens": 53633,
+     "tokens_unreported_calls": 0,
+     "active_s": 33.48,
+     "view_url": "http://localhost:3000/s/6Ry1tIvpbab3zRfsiPpCCQ",
+     "numbers": {
+      "stated": 9,
+      "found_in_tool_results": 9,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t20-bracket-stiff",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t20-bracket-stiff__a1.json",
@@ -452,6 +860,26 @@
      "numbers": {
       "stated": 11,
       "found_in_tool_results": 11,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t20-bracket-stiff",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t20-bracket-stiff__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 9,
+     "tool_calls": 8,
+     "harness_corrections": 0,
+     "total_tokens": 76090,
+     "tokens_unreported_calls": 0,
+     "active_s": 103.61,
+     "view_url": "http://localhost:3000/s/PDeY3bF6AJxQSBz-9bzcJQ",
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
       "from_brief": 0,
       "not_found": []
      }
@@ -477,6 +905,26 @@
      }
     },
     {
+     "brief_id": "t21-sheet-steel",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t21-sheet-steel__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 7,
+     "tool_calls": 6,
+     "harness_corrections": 0,
+     "total_tokens": 54809,
+     "tokens_unreported_calls": 0,
+     "active_s": 23.181,
+     "view_url": "http://localhost:3000/s/W5B4bv52fVVZ_cAgjvzOiQ",
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t22-z-bracket",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t22-z-bracket__a1.json",
@@ -492,6 +940,26 @@
      "numbers": {
       "stated": 0,
       "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t22-z-bracket",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t22-z-bracket__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 5,
+     "tool_calls": 4,
+     "harness_corrections": 0,
+     "total_tokens": 35266,
+     "tokens_unreported_calls": 0,
+     "active_s": 18.373,
+     "view_url": "http://localhost:3000/s/OKn3yUx7NZSZ2dyN74Fmgg",
+     "numbers": {
+      "stated": 15,
+      "found_in_tool_results": 15,
       "from_brief": 0,
       "not_found": []
      }
@@ -517,6 +985,26 @@
      }
     },
     {
+     "brief_id": "t23-sheet-m6",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t23-sheet-m6__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 8,
+     "tool_calls": 7,
+     "harness_corrections": 0,
+     "total_tokens": 62545,
+     "tokens_unreported_calls": 0,
+     "active_s": 32.991,
+     "view_url": "http://localhost:3000/s/927ed79RzVpM3lqG_4hy0Q",
+     "numbers": {
+      "stated": 0,
+      "found_in_tool_results": 0,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t24-snap-fit",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t24-snap-fit__a1.json",
@@ -537,6 +1025,26 @@
      }
     },
     {
+     "brief_id": "t24-snap-fit",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t24-snap-fit__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 9,
+     "tool_calls": 8,
+     "harness_corrections": 0,
+     "total_tokens": 68858,
+     "tokens_unreported_calls": 0,
+     "active_s": 83.353,
+     "view_url": "http://localhost:3000/s/g4JNeUXqHdM_-Peb3YKcfA",
+     "numbers": {
+      "stated": 11,
+      "found_in_tool_results": 11,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
      "brief_id": "t25-hinge",
      "attempt": 1,
      "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t25-hinge__a1.json",
@@ -552,6 +1060,26 @@
      "numbers": {
       "stated": 13,
       "found_in_tool_results": 13,
+      "from_brief": 0,
+      "not_found": []
+     }
+    },
+    {
+     "brief_id": "t25-hinge",
+     "attempt": 2,
+     "transcript": "transcripts/gemini-3.5-flash-lite@generativelanguage.googleapis.com/t25-hinge__a2.json",
+     "outcome": "passed",
+     "stop_reason": "answered",
+     "turns": 8,
+     "tool_calls": 7,
+     "harness_corrections": 0,
+     "total_tokens": 63992,
+     "tokens_unreported_calls": 0,
+     "active_s": 31.216,
+     "view_url": "http://localhost:3000/s/XsPdjUJ1lwirJq5le4AisQ",
+     "numbers": {
+      "stated": 16,
+      "found_in_tool_results": 16,
       "from_brief": 0,
       "not_found": []
      }

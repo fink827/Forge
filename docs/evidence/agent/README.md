@@ -9,8 +9,7 @@ the CAD kernel, the measurements, the FEA and the grader are engineering code.
 - Briefs: `backend/scripts/agent_briefs/dev.json` (10, for development) and `test.json` (30,
   held out). Both were committed (`6cd131e`, 2026-12-04) before any model ran, each with a
   witness design showing it can be met (`agent_briefs/witness/`, `agent_brief_witness.py`).
-- Harness: `backend/scripts/agent_bench.py` (`backend/forge/bench/`). One attempt per brief,
-  temperature 0, caps per run: 30 turns, 40 tool calls, 300,000 tokens, 20 minutes.
+- Harness: `backend/scripts/agent_bench.py` (`backend/forge/bench/`). Temperature 0, caps per run: 30 turns, 40 tool calls, 300,000 tokens, 20 minutes.
 - The prompt was written before the first run and has not been changed since; nothing was tuned
   on either set.
 - The tables below are copied from the generated pages; those pages, `results.json` and the
@@ -20,12 +19,14 @@ the CAD kernel, the measurements, the FEA and the grader are engineering code.
 
 | Model | Where it ran | Development set | Held-out set | Generated page |
 |---|---|---|---|---|
-| `gemini-3.5-flash-lite` | Google's free tier | 9 of 10 | **29 of 30** | [dev](dev/README.md), [test](test/README.md) |
+| `gemini-3.5-flash-lite` | Google's free tier | 9 of 10 | **51 of 55 runs**: 29 of 30 on attempt 1, 22 of 25 on attempt 2 | [dev](dev/README.md), [test](test/README.md) |
 | `gemini-4-hydrogen` | Google's free tier | 1 of 1 run | not run | [dev](dev/README.md) |
 | `qwen2.5-7b-instruct` (Q4_K_M) | `llama-server` on the developer's M1 laptop | 0 of 2 finished | 0 of 4 finished | [dev](dev/README.md), [test](test/README.md) |
 
-On the held-out set `gemini-3.5-flash-lite` took a median of 7 turns, 55,241 tokens and 23.6 s
-per brief, and all 243 numbers with units in its final answers matched what FORGE measured.
+On the held-out set `gemini-3.5-flash-lite` took a median of 7 turns, 54,905 tokens and 32.4 s
+per run, and 462 of the 463 numbers with units in its final answers were found in FORGE's tool
+results or the brief (the other, "29.42 N", was the model's own conversion of 3 kg, which is
+right but came from no tool).
 
 ## What happened that the tables don't show
 
@@ -38,7 +39,18 @@ per brief, and all 243 numbers with units in its final answers matched what FORG
   call's `extra_content` (a "thought signature") sent back, and the harness dropped it. Fixed in
   `204b0d2` with a test. That one broken transcript (no design decision of the model in it) was
   deleted and the brief re-run. It is the only transcript ever removed from this folder.
-- **The one held-out failure (t17).** The brief asks for a square-flange bearing housing "with
+- **Attempt 2 and what it found.** After attempt 1 (29 of 30), one brief was re-run to prepare a
+  video shot and failed, so every held-out brief was run a second time to measure the spread.
+  Google's free daily quota ended that run after 25 briefs (the 26th is kept as an interrupted
+  transcript, not graded): 22 passed. Two that had passed did not save a design (t01, t05): the
+  model rewrote the design by hand with `part_type` where a spec has `template`, every tool
+  answered "Say which part type to build", and the model kept trying until a cap or its own
+  final answer. The third was t17 again. So the same model, prompt and temperature gave 97 %
+  and 88 %; the honest summary is 51 of 55. FORGE's tools were then changed to accept
+  `part_type` inside a spec and to say what is missing when neither name is there (with a
+  test); the runs in this folder were all made **before** that change, and it has not been
+  re-measured (the quota resets daily).
+- **The held-out failure in both attempts (t17).** The brief asks for a square-flange bearing housing "with
   four M4 bolt holes" and requires the parameter `bolt_count` to equal 4. The model set the style
   to square and left `bolt_count` at 3. FORGE's square flange always has 4 holes and ignores that
   parameter, so the part has 4 holes while the graded parameter says 3. The requirement is
@@ -64,8 +76,8 @@ per brief, and all 243 numbers with units in its final answers matched what FORG
 It shows that a current small hosted model, with only FORGE's tools and a fixed prompt, can
 carry a written engineering brief through to a part that verifiably meets it, and that a 7B
 local model cannot. It does not show more than that: the 40 briefs were written by this
-project and stay inside FORGE's part types; each was run once, so there is no run-to-run
-spread; one model family did all the passing; and a free tier can change or go away.
+project and stay inside FORGE's part types; each was run at most twice, which is enough to see
+that results vary from run to run but not to put a number on the spread; one model family did all the passing; and a free tier can change or go away.
 
 ## Run it yourself
 

@@ -341,11 +341,11 @@ def evaluate(spec: dict, requirements: dict) -> dict:
         else:
             r, mat, mesh = res["results"], res["material"], res["mesh"]
             sf, disp = float(r["safety_factor_p99"]), float(r["max_displacement_mm"])
-            mesh_txt = f"{mesh['elements']:,} {mesh['element']}s, {mesh['size_mm']:.2f} mm (fine)"
+            mesh_txt = f"{mesh['elements']:,} {mesh['element']}s, {mesh['size_mm']:.2f} mm"
             held = g["description"]
             strength = {"load": load_txt, "how_it_is_held": held, "safety_factor": _r(sf),
                         "max_deflection_mm": _r(disp, 3), "stress_p99_mpa": _r(r["p99_von_mises_mpa"]),
-                        "mesh": mesh_txt, "equilibrium_error": float(f"{float(r['equilibrium_error']):.1e}")}
+                        "mesh": mesh_txt + ", quality 'fine'", "equilibrium_error": float(f"{float(r['equilibrium_error']):.1e}")}
             if sf_min is not None:
                 row("load.min_safety_factor", f"≥ {sf_min:g} under {load_txt}", f"{sf:.2f}", sf >= sf_min,
                     f"linear-static FEA on the fine mesh ({mesh_txt}): {mat['strength_kind']} strength of {mat['name']} "

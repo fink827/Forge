@@ -122,7 +122,7 @@ def test_load_on_the_fine_mesh_matches_check_strength(spec):
     ref = fea.run_fea(out["spec"], strength_setup(g, force, "fine"))
     assert sf == ref["results"]["safety_factor_p99"]
     assert r["load.max_deflection_mm"]["value"] == ref["results"]["max_displacement_mm"]
-    assert "(fine)" in out["strength"]["mesh"] and "fine mesh" in r["load.min_safety_factor"]["how"]
+    assert "quality 'fine'" in out["strength"]["mesh"] and "fine mesh" in r["load.min_safety_factor"]["how"]
     # independent bound: uniform compression σ = F / A = 0.125 MPa → SF = 50 / 0.125 = 400; the fixed
     # base and the 99th percentile can only raise the stress (Poisson restraint), never far
     assert 0.7 * 400 < sf <= 1.01 * 400

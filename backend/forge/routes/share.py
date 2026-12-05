@@ -62,3 +62,17 @@ async def shared_usdz(token: str, filename: str):
     if not s:
         raise HTTPException(404, "This link is not shared any more, or never existed.")
     return await _export_response(s["spec"], "usdz", None, s["name"], s["version"], attachment=False)
+
+
+@router.api_route("/api/share/{token}/{filename}.{fmt}", methods=["GET", "HEAD"])
+async def shared_file(token: str, filename: str, fmt: str):
+    """Public: the shared version as a STEP, STL or 3MF download, verified like every other export
+    (the same code as the app's Export menu). Plain addresses, so an assistant can hand the user a
+    link (the MCP tool `save_design` lists them). `filename` only names the file."""
+    fmt = fmt.lower()
+    if fmt not in ("step", "stl", "3mf"):
+        raise HTTPException(404, "Shared designs download as .step, .stl, .3mf or .usdz.")
+    s = db.get_share(token) if _TOKEN.match(token) else None
+    if not s:
+        raise HTTPException(404, "This link is not shared any more, or never existed.")
+    return await _export_response(s["spec"], fmt, None, s["name"], s["version"])

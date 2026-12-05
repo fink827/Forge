@@ -64,6 +64,9 @@ def _bucket(method: str, path: str) -> str | None:
         return "ai"
     if method == "POST" or "/export/" in path or path.endswith("/build") or path.endswith("/thumbnail"):
         return "cad"
+    # files built on request: a shared design's STEP/STL/3MF/USDZ, a generative result's export
+    if (path.startswith("/api/share/") and path.count("/") >= 4) or (path.startswith("/api/generative/") and "/export." in path):
+        return "cad"
     return None
 
 

@@ -13,22 +13,33 @@ when that origin is this deployment's own (the DNS-rebinding rule of the specifi
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
+import re
 import secrets
+import time
+import uuid
+from collections import OrderedDict
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 
 from .. import ai, db
+from .. import requirements as reqs
 from ..engine import DesignError
 from ..materials import MATERIALS
+from ..requirements import measured as _measured, strength_setup
+from ..spec import resolve
 from ..templates import TEMPLATES
-from ..worker import POOL, TIMEOUT_S, CadTimeout
-from .common import _build, _validate_spec
+from ..templates.base import Template
+from ..worker import POOL, POOL_LONG, TIMEOUT_S, CadTimeout
+from . import generative as gen
+from .common import _build, _slug, _validate_spec
 
 log = logging.getLogger("forge.api")
 router = APIRouter()
@@ -52,6 +63,16 @@ build_part and check again until the safety factor is what the user needs (2 or 
 needs_decision changes how the part fits other parts: ask the user, or decide and say that you did.
 5. save_design returns a link where the user sees the part in 3D and downloads STEP and STL files. Give the \
 user that link.
+
+More tools:
+- check_requirements grades a design against a list of requirements (mass, size, load and safety factor, checks, \
+parameter ranges). Use it to check your own work before you save: it is the same grading FORGE applies to a brief.
+- size_for_load finds the lightest value of a part's sizing dimension that still holds a load at a target safety \
+factor (minutes). compare_designs shows what changed between two designs and what that did to the numbers.
+- start_generative and generative_status run generative design (topology optimisation, several minutes): the \
+result is a verified triangle mesh with STL, 3MF and STEP links, not an editable parametric part.
+- check_assembly reads the mates and overlaps of an assembly; flat_pattern gives a sheet-metal part's blank and bend \
+numbers; natural_frequencies runs a modal analysis.
 
 Rules:
 - Lengths are millimetres, masses grams, forces newtons.
@@ -123,6 +144,97 @@ TOOLS: list[dict[str, Any]] = [
      "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {
          "spec": _SPEC_ARG, "name": {"type": "string", "description": "A short name for the design."}}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}},
+    {"name": "check_requirements", "title": "Check a design against requirements",
+     "description": "Grade a design against a list of requirements with FORGE's own measurements, and say for each one "
+                    "what was wanted, what was measured, whether it passed and how the number was obtained. Every key "
+                    "of `requirements` is optional: part_type, material, max_mass_g, min_mass_g, max_size_mm and "
+                    "min_size_mm ([3] mm, compared largest-first so orientation doesn't matter), load ({load_kg or "
+                    "force_n, min_safety_factor, max_deflection_mm}: FEA on the fine mesh with the supports "
+                    "check_strength uses), no_failed_checks, no_warnings, checks_pass (check ids from build_part), "
+                    "params and derived (name → {min, max} or {equals}; derived names as build_part's "
+                    "measured.derived shows them). An unknown key, a wrong type or an unknown check id is refused "
+                    "with the reason, never ignored. Takes seconds; a minute or more with a load.",
+     "inputSchema": {"type": "object", "required": ["spec", "requirements"], "additionalProperties": False, "properties": {
+         "spec": _SPEC_ARG,
+         "requirements": {"type": "object", "description": "What the design must meet, e.g. {\"max_mass_g\": 15, "
+                                                           "\"load\": {\"load_kg\": 8, \"min_safety_factor\": 2}}."}}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "size_for_load", "title": "Size a part for a load",
+     "description": "Find the lightest value of one sizing dimension (a bracket's or plate's thickness, a housing's or "
+                    "enclosure's wall, a custom box's height) that still reaches a target safety factor under a load, on "
+                    "the supports check_strength uses: the app's Size-for-load optimiser. Returns the new spec, the "
+                    "value before → after and the safety factor and mass of each. Runs many finite-element analyses: "
+                    "typically one to a few minutes (limit 8 minutes). Nothing is saved.",
+     "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {
+         "spec": _SPEC_ARG,
+         "load_kg": {"type": "number", "description": "The load as a mass in kilograms."},
+         "force_n": {"type": "number", "description": "The load as a force in newtons. Give this or load_kg."},
+         "target_safety_factor": {"type": "number", "minimum": 1, "maximum": 20, "description": "Default 2."},
+         "max_deflection_mm": {"type": "number", "description": "Optional: the largest deflection allowed."},
+         "param": {"type": "string", "description": "Optional: the parameter to size. Default: the part type's own."}}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "start_generative", "title": "Start generative design (topology optimisation)",
+     "description": "Start a generative-design run: FORGE removes material from the part where the load doesn't need "
+                    "it, down to a mass target, on the supports check_strength uses, then rebuilds the surface and "
+                    "checks it with an independent FEA. Returns a job_id at once; call generative_status until it is "
+                    "done. Limits: the result is a triangle mesh (STL, 3MF, and a faceted STEP), not an editable "
+                    "parametric part; one run at a time per caller and " + str(gen.MAX_GLOBAL) + " on the whole "
+                    "server; each run is stopped after " + f"{gen.TIMEOUT_S / 60:.0f}" + " minutes. Resolutions "
+                    "offered on this server: " + ", ".join(gen.RESOLUTIONS) + " (draft is quickest and coarsest; "
+                    "GET /api/health → host says the measured times). Not for threaded parts.",
+     "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {
+         "spec": _SPEC_ARG,
+         "load_kg": {"type": "number", "description": "The load as a mass in kilograms."},
+         "force_n": {"type": "number", "description": "The load as a force in newtons. Give this or load_kg."},
+         "target_fraction": {"type": "number", "minimum": 0.05, "maximum": 0.95,
+                             "description": "Mass target as a fraction of the part's mass. Default 0.5."},
+         "target_mass_g": {"type": "number", "description": "Mass target in grams (instead of target_fraction)."},
+         "resolution": {"type": "string", "enum": list(gen.RESOLUTIONS),
+                        "description": "Default: 'fast' where offered."},
+         "min_member_mm": {"type": "number", "minimum": 0.8, "maximum": 100,
+                           "description": "Thinnest strut the result may have. Default 2."},
+         "print_direction": {"type": "string", "enum": ["+x", "-x", "+y", "-y", "+z", "-z"],
+                             "description": "Optional: design it to print along this axis without supports."},
+         "symmetry": {"type": "string", "enum": ["x", "y", "z"], "description": "Optional: mirror symmetry plane."},
+         "target_safety_factor": {"type": "number", "minimum": 1, "maximum": 50,
+                                  "description": "Optional: aim for this safety factor (limits stress, not just stiffness)."}}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}},
+    {"name": "generative_status", "title": "Generative design progress or result",
+     "description": "The state of a run start_generative began: its phase and iteration while it runs; when done, the "
+                    "mass saved, the independently verified safety factor and deflection, the mesh checks, the "
+                    "limits that apply, and STL / 3MF / STEP download links. Results are kept for the last "
+                    + str(gen.MAX_SAVED) + " runs.",
+     "inputSchema": {"type": "object", "required": ["job_id"], "additionalProperties": False, "properties": {
+         "job_id": {"type": "string", "description": "The id start_generative returned."}}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "check_assembly", "title": "Check an assembly's mates and overlaps",
+     "description": "For an assembly part type (a motor mount, gear pair, belt drive, hinge, bolt with nut, …): every "
+                    "part, every declared mate measured on the built solids (fits, contacts, alignment: expected vs "
+                    "measured) and every pair of parts checked for overlap, with the overlap volume. Refused for a "
+                    "single part.",
+     "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {"spec": _SPEC_ARG}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "flat_pattern", "title": "Sheet-metal flat pattern",
+     "description": "For a sheet-metal part: the flat blank before bending (length × width), bend allowance, bend "
+                    "deduction, outside setback, the bend lines and hole centres on the blank and the cut length, "
+                    "computed in closed form from the parameters. Refused for a part that isn't sheet metal.",
+     "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {"spec": _SPEC_ARG}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "compare_designs", "title": "Compare two designs",
+     "description": "Build two designs and list what differs: the parameters, the measured size, mass, volume, area "
+                    "and thinnest wall (b − a and percent), the derived values and the checks whose status changed.",
+     "inputSchema": {"type": "object", "required": ["spec_a", "spec_b"], "additionalProperties": False, "properties": {
+         "spec_a": _SPEC_ARG, "spec_b": _SPEC_ARG}},
+     "annotations": {"readOnlyHint": True}},
+    {"name": "natural_frequencies", "title": "Natural frequencies (modal analysis)",
+     "description": "The part's lowest natural frequencies and how each mode moves, by finite-element modal analysis, "
+                    "either held on the supports check_strength uses or free in space. Use it when a part must stay "
+                    "clear of a vibration (a motor's speed, a fan). Takes seconds to a minute.",
+     "inputSchema": {"type": "object", "required": ["spec"], "additionalProperties": False, "properties": {
+         "spec": _SPEC_ARG,
+         "held": {"type": "string", "enum": ["suggested", "free"], "description": "Default 'suggested'."},
+         "modes": {"type": "integer", "minimum": 1, "maximum": 12, "description": "How many modes. Default 4."}}},
+     "annotations": {"readOnlyHint": True}},
 ]
 
 
@@ -160,6 +272,34 @@ def _spec_from(args: dict) -> dict:
         raise DesignError(str(e), [*e.errors, f"describe_part_type('{tid}') lists its parameters and their ranges."]) from e
 
 
+def _force(args: dict) -> float:
+    """The load in newtons, from `load_kg` or `force_n`."""
+    kg, n = args.get("load_kg"), args.get("force_n")
+    for v in (kg, n):
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+            raise _bad("The load must be a number: `load_kg` or `force_n`.")
+    force = float(n) if n is not None else float(kg) * G if kg is not None else 0.0
+    if not 0 < force <= 1e6:
+        raise _bad("Give the load as `load_kg` or `force_n`: a positive number (at most 1,000,000 N).")
+    return force
+
+
+def _only(args: dict, allowed: tuple[str, ...]) -> None:
+    """The newer tools refuse an argument they don't know, so a misspelt one isn't silently ignored."""
+    extra = [k for k in args if k not in allowed]
+    if extra:
+        raise _bad("Unknown argument(s): " + ", ".join(map(repr, extra)) + ".", "This tool takes: " + ", ".join(allowed) + ".")
+
+
+def _number(args: dict, key: str, lo: float, hi: float, default: float | None = None) -> float | None:
+    v = args.get(key)
+    if v is None:
+        return default
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise _bad(f"`{key}` must be a number from {lo:g} to {hi:g}.")
+    return float(v)
+
+
 def _need_spec(args: dict) -> dict:
     if not isinstance(args.get("spec"), dict):
         raise _bad("Give the design as `spec`: the object build_part returned.")
@@ -168,32 +308,6 @@ def _need_spec(args: dict) -> dict:
 
 def _r(x: Any, n: int = 2) -> Any:
     return round(float(x), n) if isinstance(x, (int, float)) and not isinstance(x, bool) else x
-
-
-def _measured(b: dict) -> dict:
-    """The numbers of a build an assistant may quote, with how each was obtained."""
-    a = b["analysis"]
-    t, m = a["totals"], a["material"]
-    out: dict[str, Any] = {"size_mm": [_r(v) for v in t["bbox_size"]], "volume_cm3": _r(t["volume_mm3"] / 1000, 3),
-                           "mass_g": _r(t["mass_g"]), "material": f"{m['name']} ({m['density']:g} g/cm³)",
-                           "surface_area_cm2": _r(t["area_mm2"] / 100)}
-    how = "size (X × Y × Z bounding box), volume and area are exact, from the CAD solid; mass = volume × density"
-    wt = a.get("wall_thickness")
-    if wt:
-        out["thinnest_wall_mm"] = _r(wt["min"])
-        how += "; the thinnest wall is ray-cast at sampled points of the surface"
-    comps = a.get("components") or []
-    if len(comps) > 1:
-        out["components"] = [{"name": c["name"], "quantity": c.get("quantity", 1), "material": c.get("material_name"),
-                              "mass_g": _r(c.get("mass_g"))} for c in comps]
-    fdm = a.get("fdm")
-    if fdm:
-        out["print_estimate"] = {"filament_m": _r(fdm["filament_length_m"]), "filament_g": _r(fdm["filament_mass_g"], 1),
-                                 "assumes": fdm["assumptions"] + " (an estimate, not a slicer result)"}
-    if a.get("derived"):
-        out["derived"] = a["derived"]  # computed from the parameters by the part type (ratios, pitches, …)
-    out["how"] = how
-    return out
 
 
 def _checks(b: dict) -> tuple[list[dict], str]:
@@ -297,20 +411,12 @@ async def _build_part(args: dict, request: Request) -> dict:
 
 async def _check_strength(args: dict, request: Request) -> dict:
     spec = _need_spec(args)
-    kg, n = args.get("load_kg"), args.get("force_n")
-    for v in (kg, n):
-        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
-            raise _bad("The load must be a number: `load_kg` or `force_n`.")
-    force = float(n) if n is not None else float(kg) * G if kg is not None else 0.0
-    if not 0 < force <= 1e6:
-        raise _bad("Give the load as `load_kg` or `force_n`: a positive number (at most 1,000,000 N).")
+    force = _force(args)
     quality = args.get("quality") or "normal"
     if quality not in ("normal", "fine"):
         raise _bad("`quality` is 'normal' or 'fine'.")
     g = await POOL.run("fea_suggest", spec)
-    setup = {"component": g["component"], "fixtures": g["fixtures"], "sliders": [], "quality": quality, "gravity": None,
-             "loads": [{"faces": g["load_faces"], "force_n": force, "direction": g["direction"]}]}
-    res = await POOL.run("fea", spec, setup, timeout=max(TIMEOUT_S, 90))
+    res = await POOL.run("fea", spec, strength_setup(g, force, quality), timeout=max(TIMEOUT_S, 90))
     r, mat, mesh = res["results"], res["material"], res["mesh"]
     sf = float(r["safety_factor_p99"])
     verdict = "holds with margin" if sf >= 2 else "holds, but the margin is thin" if sf >= 1.2 else "likely to fail"
@@ -358,15 +464,348 @@ async def _save_design(args: dict, request: Request) -> dict:
     share = db.create_share(project["id"], version["id"])
     _prune()
     m = _measured(b)
-    return {"ok": True, "saved": True, "view_url": f"{_public_base(request)}/s/{share['token']}", "name": b["spec"]["name"],
+    base, token = _public_base(request), share["token"]
+    fname = quote(_slug(b["spec"]["name"]))
+    return {"ok": True, "saved": True, "view_url": f"{base}/s/{token}", "name": b["spec"]["name"],
             "measured": {k: m[k] for k in ("size_mm", "volume_cm3", "mass_g", "material")},
             "checks_summary": _checks(b)[1],
             "note": "Anyone with the link can view this design in 3D and download STEP and STL files from the page; "
-                    "it is read-only, and it is this exact version."}
+                    "it is read-only, and it is this exact version.",
+            "downloads": {fmt: f"{base}/api/share/{token}/{fname}.{fmt}" for fmt in ("step", "stl", "3mf", "usdz")},
+            "downloads_note": "Direct file links for the same version. Each file is built when it is opened and checked "
+                              "before it is sent (re-read, watertight where it is a mesh, volume against the exact solid); "
+                              "a file that fails its check is refused, not sent. USDZ opens in AR on an iPhone or iPad."}
+
+
+# ----------------------------------------------------------------------------- the newer tools
+async def _check_requirements(args: dict, request: Request) -> dict:
+    _only(args, ("spec", "requirements"))
+    spec = _need_spec(args)
+    if "requirements" not in args:
+        raise _bad("Give `requirements`: an object of what the design must meet (see this tool's description).")
+    reqs.check_static(spec, args["requirements"])  # refused here, before a CAD worker is used
+    out = await POOL.run("requirements", spec, args["requirements"], timeout=max(TIMEOUT_S, 240))
+    return {**out, "graded_by": "FORGE's deterministic code (CAD kernel, measurements, FEA): not a model's opinion"}
+
+
+async def _size_for_load(args: dict, request: Request) -> dict:
+    _only(args, ("spec", "load_kg", "force_n", "target_safety_factor", "max_deflection_mm", "param"))
+    spec = _need_spec(args)
+    force = _force(args)
+    sf = _number(args, "target_safety_factor", 1, 20, 2.0)
+    dmax = _number(args, "max_deflection_mm", 1e-3, 1000)
+    param = args.get("param")
+    if param is not None and (not isinstance(param, str) or not param or len(param) > 40):
+        raise _bad("`param` is a parameter name from describe_part_type.")
+    # the same job as POST /api/optimize, with its time limit
+    res = await POOL.run("optimize", spec, force, sf, param, None, dmax, timeout=max(TIMEOUT_S, 480))
+    s0, f = res["start"], res["final"]
+
+    def nums(r: dict, mesh: str) -> dict:
+        return {res["param"]: r["value"], "safety_factor": _r(r["sf"]), "mass_g": _r(r["mass_g"]),
+                "max_deflection_mm": _r(r["max_disp_mm"], 3), "mesh": mesh}
+
+    return {"ok": True, "spec": _validate_spec(res["spec"]),
+            "changed": {"param": res["param"], "label": res["label"], "unit": res["unit"], "from": res["from"], "to": res["to"]},
+            "load": f"{force:.1f} N (≈ {force / G:.2f} kg)", "target_safety_factor": sf, "max_deflection_mm": dmax,
+            "how_it_is_held": res["setup"],
+            "before": nums(s0, "coarse"), "after": nums(f, "fine"),
+            "mass_change_pct": _r(res["mass_change_pct"], 1), "fea_runs": len(res["evaluations"]),
+            "how": "One sizing dimension is searched (expand, then bisection to 0.1 mm) with linear-static FEA on a "
+                   "coarse mesh, and the answer is confirmed on the fine mesh, stepping up 0.1 mm until it holds there: "
+                   "`after` is the fine-mesh result, `before` the coarse-mesh result for the design as given (the fine "
+                   "mesh reads a few percent lower). Safety factor = strength ÷ 99th-percentile von Mises stress; mass "
+                   "= exact volume × density. Nothing is saved: build_part or save_design the returned spec.",
+            "saved": False}
+
+
+_GEN_ARGS = ("spec", "load_kg", "force_n", "target_fraction", "target_mass_g", "resolution", "min_member_mm",
+             "print_direction", "symmetry", "target_safety_factor")
+_gen_runs: "OrderedDict[str, dict]" = OrderedDict()  # job id → state of a run started here (this process)
+_gen_tasks: set = set()
+MAX_GEN_RUNS = 64
+_JOB_RE = re.compile(r"[0-9a-f]{32}")
+
+
+def _verdict(sf: float) -> str:
+    return "holds with margin" if sf >= 2 else "holds, but the margin is thin" if sf >= 1.2 else "likely to fail"
+
+
+async def _start_generative(args: dict, request: Request) -> dict:
+    from ..api import client_ip
+
+    _only(args, _GEN_ARGS)
+    spec = _need_spec(args)
+    force = _force(args)
+    res = args.get("resolution") or ("fast" if "fast" in gen.RESOLUTIONS else gen.RESOLUTIONS[0])
+    if res not in ("draft", "fast", "high"):
+        raise _bad("`resolution` is 'draft', 'fast' or 'high'.")
+    if res not in gen.RESOLUTIONS:
+        raise _bad(f"The {res} resolution isn't offered on this server: it takes longer than its "
+                   f"{gen.TIMEOUT_S / 60:.0f}-minute limit here. Use {' or '.join(gen.RESOLUTIONS)}.")
+    for k in ("print_direction", "symmetry"):
+        if args.get(k) is not None and not isinstance(args[k], str):
+            raise _bad(f"`{k}` must be a string.")
+    from ..topopt import pipeline
+
+    if not pipeline.available():
+        raise _bad("Generative design isn't available on this server (it needs the gmsh mesher, pyamg and scikit-image).")
+    g = await POOL.run("fea_suggest", spec)
+    try:
+        greq = gen.GenerativeRequest(
+            spec=spec, component=g["component"], fixtures=g["fixtures"],
+            loads=[{"faces": g["load_faces"], "force_n": force, "direction": g["direction"]}],
+            target_fraction=args.get("target_fraction"), target_mass_g=args.get("target_mass_g"),
+            min_member_mm=args.get("min_member_mm", 2.0), resolution=res, overhang=args.get("print_direction"),
+            symmetry=args.get("symmetry"), target_sf=args.get("target_safety_factor"))
+        setup, options = gen._setup(greq)
+    except ValidationError as e:
+        raise _bad("The generative settings are out of range.",
+                   *[f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()]) from e
+    except HTTPException as e:
+        raise _bad(str(e.detail)) from e
+    key = gen.MCP_OWNER + client_ip(request)
+    refused = gen.claim(key)  # the same slots as the app's runs: at most one per caller and FORGE_LONG_WORKERS in all
+    if refused:
+        raise _bad(refused)
+    job = uuid.uuid4().hex
+    _gen_runs[job] = {"state": "running", "phase": "starting", "iteration": 0, "max_iter": None,
+                      "started": time.monotonic(), "resolution": res}
+    while len(_gen_runs) > MAX_GEN_RUNS:
+        old = next((k for k, v in _gen_runs.items() if v["state"] != "running"), None)
+        if old is None:
+            break
+        _gen_runs.pop(old)
+    task = asyncio.create_task(_run_generative(job, key, spec, setup, options, spec.get("name", "part")))
+    _gen_tasks.add(task)
+    task.add_done_callback(_gen_tasks.discard)
+    target = options["target"]
+    times = os.environ.get("FORGE_GENERATIVE_TIMES", "")
+    return {"ok": True, "job_id": job, "status": "running", "resolution": res,
+            "load": f"{force:.1f} N (≈ {force / G:.2f} kg)", "how_it_is_held": g["description"],
+            "mass_target": (f"{target['mass_g']:g} g" if "mass_g" in target else f"{target['mass_fraction'] * 100:g} % of the part's mass"),
+            "time_limit_s": gen.TIMEOUT_S,
+            **({"typical_times": times} if times else {}),
+            "next": "Call generative_status with this job_id every 20–60 seconds until its status is 'done' or it "
+                    "reports an error. One run at a time per caller."}
+
+
+async def _run_generative(job: str, key: str, spec: dict, setup: dict, options: dict, name: str) -> None:
+    rec = _gen_runs[job]
+    try:
+        async for ev in POOL_LONG.stream("generative", spec, setup, options, timeout=gen.TIMEOUT_S, cancellable=True):
+            t = ev.get("type")
+            if t == "phase":
+                rec["phase"] = ev.get("phase")
+            elif t == "start":
+                rec["max_iter"] = ev.get("max_iter")
+            elif t == "iter":
+                rec["iteration"] = ev.get("i", rec["iteration"])
+            elif t == "result":
+                await asyncio.to_thread(gen._store, ev["data"], key, name, job)
+                rec["state"] = "done"
+            elif t == "error":
+                rec.update(state="error", error=ev.get("message") or "The run failed.", reasons=ev.get("errors") or [])
+    except Exception:  # noqa: BLE001: the poll reports it; the log gets the traceback
+        log.exception("MCP generative run %s failed", job)
+        rec.update(state="error", error="FORGE hit an internal error during the run.", reasons=[])
+    finally:
+        gen.release(key)
+        if rec["state"] == "running":
+            rec.update(state="error", error="The run stopped without a result.", reasons=[])
+
+
+def _gen_summary(job: str, r: dict, request: Request) -> dict:
+    v, m, c = r["verification"], r["mass"], r["checks"]
+    vr, vm = v["results"], v["mesh"]
+    sf = float(vr["safety_factor_p99"])
+    base = f"{_public_base(request)}/api/generative/{job}/export"
+    out = {"ok": True, "status": "done", "job_id": job,
+           "mass": {"original_g": _r(m["original_g"]), "target_g": _r(m["target_g"]), "generated_g": _r(m["generated_g"]),
+                    "saved_pct": _r(m["saved_pct"], 1)},
+           "verified_strength": {"safety_factor": _r(sf), "verdict": _verdict(sf),
+                                 "max_deflection_mm": _r(vr["max_displacement_mm"], 3),
+                                 "stress_p99_mpa": _r(vr["p99_von_mises_mpa"]),
+                                 "method": v["label"],
+                                 "mesh": f"{vm['elements']:,} {vm['element']}s, {vm['size_mm']:.2f} mm"},
+           "mesh_checks": {"watertight": c.get("watertight"), "volume_mm3": _r(c.get("volume_mm3")),
+                           "thinnest_wall_mm": _r(c.get("min_wall_mm")), "self_intersections": c.get("self_intersections")},
+           "notes": r.get("notes", []), "limits": r.get("limits", []), "timing_s": r.get("timing_s"),
+           "downloads": {"stl": f"{base}.stl", "3mf": f"{base}.3mf", "step": f"{base}.step"},
+           "downloads_note": "STL and 3MF are the generated triangle mesh, re-read and checked (watertight, volume) before "
+                             "they are sent. STEP is a faceted solid built from that mesh when first opened (up to a few "
+                             "minutes), and is refused if it fails its checks. None of them is an editable parametric part.",
+           "how": "Topology optimisation on a voxel grid (deterministic code), turned into a surface mesh, then checked by "
+                  "an independent finite-element analysis of that mesh: `verified_strength` is that analysis, safety "
+                  "factor = strength ÷ 99th-percentile von Mises stress. Masses are mesh volume × density."}
+    if r.get("stress_limit"):
+        out["stress_limit"] = r["stress_limit"]
+    return out
+
+
+async def _generative_status(args: dict, request: Request) -> dict:
+    _only(args, ("job_id",))
+    job = args.get("job_id")
+    if not isinstance(job, str) or not _JOB_RE.fullmatch(job):
+        raise _bad("`job_id` is the id start_generative returned (32 hexadecimal characters).")
+    rec = _gen_runs.get(job)
+    if rec and rec["state"] == "running":
+        return {"ok": True, "status": "running", "job_id": job, "phase": rec["phase"], "iteration": rec["iteration"],
+                "max_iterations": rec["max_iter"], "elapsed_s": round(time.monotonic() - rec["started"]),
+                "time_limit_s": gen.TIMEOUT_S,
+                "phases": "voxelise → optimise (the iterations) → reconstruct (surface mesh) → verify (FEA)",
+                "next": "Call generative_status again in 20–60 seconds."}
+    if rec and rec["state"] == "error":
+        raise _bad("The generative run failed: " + rec["error"], *rec.get("reasons", []))
+    saved = gen._jobs.get(job) or await asyncio.to_thread(gen._load, job)
+    if not saved or not str(saved.get("owner", "")).startswith(gen.MCP_OWNER) or not saved.get("result"):
+        raise _bad("No generative run with this id is on the server (results are kept for the last "
+                   f"{gen.MAX_SAVED} runs). Start it again with start_generative.")
+    return _gen_summary(job, saved["result"], request)
+
+
+async def _check_assembly(args: dict, request: Request) -> dict:
+    _only(args, ("spec",))
+    spec = _need_spec(args)
+    b = await _build(spec)
+    a = b.get("assembly")
+    if not a:
+        n = len(b["analysis"].get("components") or [])
+        raise _bad(f"A {TEMPLATES[spec['template']].name} " + ("is a single part: it has no mates or overlaps to check."
+                                                                if n < 2 else "has no mates or overlap check declared."),
+                   "Assemblies: " + ", ".join(t.id for t in TEMPLATES.values() if getattr(t, "check_interference", False)
+                                              or type(t).mates is not Template.mates) + ".")
+    checks = {c["id"]: c for c in b["analysis"]["checks"]}
+    return {"ok": True, "parts": [{"name": c["name"], "quantity": c.get("quantity", 1), "material": c.get("material_name"),
+                                   "mass_g": None if c.get("reference") else _r(c.get("mass_g")),
+                                   **({"purchased": True} if c.get("purchased") else {}),
+                                   **({"reference": "a mounting envelope (its outline only): its mass isn't known and "
+                                                    "isn't counted"} if c.get("reference") else {})}
+                                  for c in b["analysis"]["components"]],
+            "overlaps": {"pairs_checked": a["pairs_checked"],
+                         "overlapping": [{"a": c["a"], "b": c["b"], "volume_mm3": _r(c["volume_mm3"], 3)} for c in a["clashes"]],
+                         "not_verified": [{"a": u["a"], "b": u["b"]} for u in a.get("unverified", [])],
+                         "status": (checks.get("interference") or {}).get("status", "not checked")},
+            "mates": [{"title": m["title"], "kind": m["kind"], "a": m["a"], "b": m["b"], "holds": m["ok"],
+                       "expected": m.get("expected"), "measured": m.get("measured"), "detail": m.get("detail")}
+                      for m in a.get("mates", [])],
+            "mates_status": (checks.get("mates") or {}).get("status", "no mates declared"),
+            "how": "Measured on the built solids: an overlap is the exact volume of the B-rep intersection of two parts "
+                   "(every pair); a mate is measured as axis offset and angle, exact minimum distance between solids, "
+                   "and bore Ø − shaft Ø for fits. A pair in `not_verified` failed the kernel's sanity test and is "
+                   "unknown, not clear."}
+
+
+def _flat_of(spec: dict) -> dict | None:
+    rd = resolve(spec)
+    tpl = rd.template
+    return tpl.flat_pattern(rd.params) if hasattr(tpl, "flat_pattern") else None
+
+
+async def _flat_pattern(args: dict, request: Request) -> dict:
+    _only(args, ("spec",))
+    spec = _need_spec(args)
+    f = _flat_of(spec)
+    if f is None:
+        raise _bad(f"A {TEMPLATES[spec['template']].name} isn't sheet metal: it has no flat pattern.",
+                   "Sheet-metal part types: " + ", ".join(t.id for t in TEMPLATES.values() if hasattr(t, "flat_pattern")) + ".")
+    return {"ok": True, "blank_mm": [_r(f["length"], 3), _r(f["width"], 3)],
+            "thickness_mm": f["thickness"], "inside_radius_mm": f["inside_radius"], "bend_angle_deg": f["angle_deg"],
+            "k_factor": f["k_factor"], "bends": len(f["bend_xs"]),
+            "bend_allowance_mm": _r(f["bend_allowance"], 3), "bend_deduction_mm": _r(f["bend_deduction"], 3),
+            "outside_setback_mm": _r(f["outside_setback"], 3),
+            "bend_lines_at_mm": [_r(x, 3) for x in f["bend_xs"]],
+            "holes": {"diameter_mm": f["hole_diameter"], "centres_mm": [[_r(x, 3), _r(y, 3)] for x, y in f["holes"]]},
+            "cut_length_mm": _r(f["cut_length"], 1), "note": f["note"],
+            "how": "Closed form, from the parameters: bend allowance BA = θ·(R + K·T), outside setback OSSB = "
+                   "(R + T)·tan(θ/2), bend deduction BD = 2·OSSB − BA, blank length = sum of the flange lengths − BD per "
+                   "bend. Coordinates: x along the blank from the base flange's free end, y across it from the centre "
+                   "line. K is the part's k_factor parameter: ask the shop for theirs."}
+
+
+async def _compare_designs(args: dict, request: Request) -> dict:
+    _only(args, ("spec_a", "spec_b"))
+    specs = []
+    for k in ("spec_a", "spec_b"):
+        if not isinstance(args.get(k), dict):
+            raise _bad(f"Give `{k}`: a spec as build_part returned it.")
+        specs.append(_spec_from({"spec": args[k]}))
+    ba, bb = await _build(specs[0]), await _build(specs[1])
+    sa, sb = ba["spec"], bb["spec"]
+    pa, pb = sa["params"], sb["params"]
+    params = [{"name": k, "a": pa.get(k), "b": pb.get(k),
+               **({"change": _r(pb[k] - pa[k], 4)} if all(isinstance(x.get(k), (int, float)) and not isinstance(x.get(k), bool)
+                                                         for x in (pa, pb)) else {})}
+              for k in sorted(set(pa) | set(pb)) if pa.get(k) != pb.get(k)]
+    ma, mb = _measured(ba), _measured(bb)
+
+    def diff(k: str, n: int = 2) -> dict | None:
+        a, b = ma.get(k), mb.get(k)
+        if a is None or b is None:
+            return None
+        if isinstance(a, list):
+            return {"a": a, "b": b, "change": [_r(y - x, n) for x, y in zip(a, b)]}
+        return {"a": a, "b": b, "change": _r(b - a, n), **({"change_pct": _r((b - a) / a * 100, 1)} if a else {})}
+
+    measured = {k: d for k, d in ((k, diff(k, 3 if k == "volume_cm3" else 2)) for k in
+                                  ("size_mm", "mass_g", "volume_cm3", "surface_area_cm2", "thinnest_wall_mm")) if d}
+    ca = {c["id"]: c["status"] for c in ba["analysis"]["checks"]}
+    cb = {c["id"]: c["status"] for c in bb["analysis"]["checks"]}
+    checks = [{"check": k, "a": ca.get(k, "none"), "b": cb.get(k, "none")} for k in list(ca) + [k for k in cb if k not in ca]
+              if ca.get(k) != cb.get(k)]
+    da, db_ = ma.get("derived") or {}, mb.get("derived") or {}
+    derived = [{"name": k, "a": da.get(k), "b": db_.get(k)} for k in list(da) + [k for k in db_ if k not in da] if da.get(k) != db_.get(k)]
+    out = {"ok": True, "same_part_type": sa["template"] == sb["template"],
+           "part_types": [sa["template"], sb["template"]], "params_changed": params, "measured": measured,
+           "checks_changed": checks, "checks_summary": [_checks(ba)[1], _checks(bb)[1]],
+           "how": "Both designs built by the CAD kernel and measured as build_part does (exact size, volume, area; mass = "
+                  "volume × density; thinnest wall ray-cast). `change` is b − a."}
+    if sa["material"] != sb["material"]:
+        out["material"] = [sa["material"], sb["material"]]
+    if derived:
+        out["derived_changed"] = derived
+    if sa.get("features") != sb.get("features"):
+        out["features"] = {"a": len(sa.get("features") or []), "b": len(sb.get("features") or []), "differ": True}
+    return out
+
+
+async def _natural_frequencies(args: dict, request: Request) -> dict:
+    _only(args, ("spec", "held", "modes"))
+    spec = _need_spec(args)
+    held = args.get("held") or "suggested"
+    if held not in ("suggested", "free"):
+        raise _bad("`held` is 'suggested' (FORGE's supports, as check_strength uses) or 'free' (free in space).")
+    n = args.get("modes", 4)
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 12:
+        raise _bad("`modes` is a whole number from 1 to 12.")
+    if held == "suggested":
+        g = await POOL.run("fea_suggest", spec)
+        setup = {"component": g["component"], "fixtures": g["fixtures"], "sliders": [], "quality": "normal", "modes": n}
+        how_held = "Fixed on the faces FORGE suggests for this part type (the static load of that setup plays no part here): " + g["description"]
+    else:
+        setup = {"component": None, "fixtures": [], "sliders": [], "quality": "normal", "modes": n}
+        how_held = "Free in space: no supports. Its six rigid-body modes (0 Hz) are left out."
+    res = await POOL.run("fea_modal", spec, setup, timeout=max(TIMEOUT_S, 120))  # as POST /api/fea/modal
+    mesh = res["mesh"]
+    return {"ok": True, "how_it_is_held": how_held, "component": res["component"], "mass_g": _r(res["mass_g"]),
+            "modes": [{"mode": m["index"], "frequency_hz": _r(m["frequency_hz"], 1),
+                       "motion_xyz": [_r(x, 3) for x in m["motion"]],
+                       "effective_mass_fraction_xyz": [_r(x, 3) for x in m["effective_mass_fraction"]]}
+                      for m in res["modes"]],
+            "mesh": f"{mesh['elements']:,} {mesh['element']}s, {mesh['size_mm']:.2f} mm, quality 'normal'",
+            "notes": res.get("notes", []),
+            "how": "Modal analysis (deterministic FEA): K φ = ω² M φ on quadratic tetrahedra with the consistent mass "
+                   "matrix, linear-elastic and isotropic. motion_xyz is the share of each mode's motion along x, y, z; the "
+                   "effective mass fraction is how strongly a base vibration along that axis excites it. Printed parts "
+                   "are less stiff across their layers, so their real frequencies can be lower."}
 
 
 FUNCS = {"list_part_types": _list_part_types, "describe_part_type": _describe_part_type, "build_part": _build_part,
-         "check_strength": _check_strength, "fix_warnings": _fix_warnings, "save_design": _save_design}
+         "check_strength": _check_strength, "fix_warnings": _fix_warnings, "save_design": _save_design,
+         "check_requirements": _check_requirements, "size_for_load": _size_for_load,
+         "start_generative": _start_generative, "generative_status": _generative_status,
+         "check_assembly": _check_assembly, "flat_pattern": _flat_pattern, "compare_designs": _compare_designs,
+         "natural_frequencies": _natural_frequencies}
 
 
 # ----------------------------------------------------------------------------- protocol

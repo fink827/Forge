@@ -49,6 +49,7 @@ STEP_TIMEOUT_S = float(os.environ.get("FORGE_GENERATIVE_STEP_TIMEOUT", "180"))  
 MAX_GLOBAL = LONG_WORKERS  # one run per worker of the generative pool; builds and exports have their own
 MAX_JOBS = 16
 MAX_SAVED = 64  # results kept on disk beside the database, so download links survive a restart
+MCP_OWNER = "mcp:"  # owner prefix of runs started through the MCP tools (routes/mcp.py)
 
 _running: dict[str, float] = {}  # workspace → start time of its run
 _jobs: "OrderedDict[str, dict]" = OrderedDict()  # job id → finished mesh
@@ -193,8 +194,10 @@ def _load(job: str) -> dict | None:
         return {"P": d["P"], "I": d["I"], **json.loads(str(d["meta"]))}
 
 
-def _store(data: dict, key: str, name: str) -> dict:
-    job = uuid.uuid4().hex
+def _store(data: dict, key: str, name: str, job: str | None = None) -> dict:
+    """Keep a finished result under `job` (default: a new random id). The MCP tools pass the id
+    they handed out when the run started."""
+    job = job or uuid.uuid4().hex
     m = data["mesh"]
     _jobs[job] = {"P": np.frombuffer(base64.b64decode(m["positions"]), np.float32).reshape(-1, 3).astype(np.float64),
                   "I": np.frombuffer(base64.b64decode(m["indices"]), np.uint32).reshape(-1, 3).astype(np.int64),
@@ -336,6 +339,13 @@ def refusal(fmt: str, rep: dict) -> str:
             "The STL and 3MF downloads are the full mesh and are not affected." + thin)
 
 
+def _readable(job: dict | None, owner: str, request: Request) -> bool:
+    """Who may read a result: its own workspace. A result started through the MCP tools
+    (`forge/routes/mcp.py`, owner 'mcp:…') has no browser workspace: like a share link, its random
+    128-bit id is what lets the assistant's user download it."""
+    return job is not None and (job["owner"] == _workspace(owner, request) or str(job["owner"]).startswith(MCP_OWNER))
+
+
 @router.get("/api/generative/{job_id}")
 async def generative_result(job_id: str, request: Request, owner: str = Depends(client_id)):
     """A finished result again, as the stream delivered it (judge-pass log #58: a page reload
@@ -344,7 +354,7 @@ async def generative_result(job_id: str, request: Request, owner: str = Depends(
     from ..topopt.reconstruct import mesh_payload
 
     job = _jobs.get(job_id) or await asyncio.to_thread(_load, job_id)
-    if job is None or job["owner"] != _workspace(owner, request) or not job.get("result"):
+    if not _readable(job, owner, request) or not job.get("result"):
         raise HTTPException(404, "This generative result is no longer on the server — generate it again.")
     return {"job": job_id, **job["result"], "mesh": mesh_payload(job["P"], job["I"])}
 
@@ -355,7 +365,7 @@ async def generative_export(job_id: str, fmt: str, request: Request, owner: str 
     if fmt not in ("stl", "3mf", "step"):
         raise HTTPException(400, f"Unsupported export format '{fmt}'")
     job = _jobs.get(job_id) or await asyncio.to_thread(_load, job_id)  # memory, else the copy on disk
-    if job is None or job["owner"] != _workspace(owner, request):
+    if not _readable(job, owner, request):
         raise HTTPException(404, "This generative result is no longer on the server — generate it again.")
     _jobs[job_id] = job
     _jobs.move_to_end(job_id)

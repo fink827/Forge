@@ -42,8 +42,8 @@ def test_handshake_and_tool_list(client):
     n = client.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
     assert n.status_code == 202 and n.content == b""
     tools = rpc(client, "tools/list").json()["result"]["tools"]
-    assert [t["name"] for t in tools] == ["list_part_types", "describe_part_type", "build_part",
-                                          "check_strength", "fix_warnings", "save_design"]
+    assert [t["name"] for t in tools][:6] == ["list_part_types", "describe_part_type", "build_part",
+                                              "check_strength", "fix_warnings", "save_design"]  # more: test_mcp_full.py
     assert all(t["inputSchema"]["type"] == "object" and t["description"] for t in tools)
     assert rpc(client, "ping").json()["result"] == {}
 

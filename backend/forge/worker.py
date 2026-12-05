@@ -65,6 +65,9 @@ def _job(kind: str, args: tuple, progress: Any = None, cancel: Any = None) -> tu
         if kind == "optimize":
             from . import fea
             return "ok", fea.optimize(*args, on_event=progress.put if progress is not None else None)
+        if kind == "requirements":
+            from . import requirements
+            return "ok", requirements.evaluate(*args)
         if kind == "fea_convergence":
             from . import fea
             return "ok", fea.convergence(*args, on_event=progress.put if progress is not None else None)

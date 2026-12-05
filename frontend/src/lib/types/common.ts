@@ -103,6 +103,8 @@ export interface Message {
   meta: {
     engine?: string; model?: string | null; action?: string; assumptions?: string[]; warnings?: string[];
     errors?: string[]; changes?: Change[]; attempts?: number; key_source?: "user" | "server" | null;
+    /** which AI provider read the request (absent on older messages: Claude) */
+    provider?: string | null; provider_label?: string | null;
     load_n?: number; target_sf?: number; max_deflection_mm?: number;
     /** a design-review fix: every check before → after */
     review?: import("./agent").FixOutcome;
@@ -118,9 +120,15 @@ export interface ProjectSummary {
   id: string; name: string; updated_at: number; head_version_id: string | null; template: string | null;
   summary: Version["summary"]; versions: number;
 }
+/** An AI provider a visitor may use with their own key (never an address: the server keeps those). */
+export interface LlmProvider {
+  id: string; label: string; model: string; key_hint: string; keys_url: string; free_tier: string; key_optional: boolean;
+}
 export interface Health {
   status: string; cad: string; kernel: string; cadquery: string; fea?: boolean; generative?: boolean;
-  llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules" }; templates: number;
+  llm: { configured: boolean; byok: boolean; model: string | null; mode: "llm" | "byok" | "rules";
+         /** providers this server accepts a visitor's key for (absent on older servers) */
+         providers?: LlmProvider[]; server_provider?: string | null; server_model?: string | null }; templates: number;
   /** this server's limits and measured times (a slow host states its own; absent on older servers) */
   host?: { cad_timeout_s: number; generative_resolutions: ("draft" | "fast" | "high")[];
            generative_times: Partial<Record<"draft" | "fast" | "high", string>>; times_measured_on: string | null;

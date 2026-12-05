@@ -3,6 +3,7 @@ import { ApiError } from "../api";
 
 export const LS_KEY = "forge.lastProject";
 export const KEY_LS = "forge.anthropicKey"; // only written when the user ticks "remember on this device"
+export const KEY_PROVIDER_LS = "forge.keyProvider"; // which provider the remembered key is for (no secret)
 export const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 export const lsSet = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } };
 

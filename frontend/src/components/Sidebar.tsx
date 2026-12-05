@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useForge, type SidebarSection } from "@/lib/store";
 import { TemplateIcon } from "./TemplateIcon";
 import ApiKeySettings from "./ApiKeySettings";
+import { activeAi } from "@/lib/llm";
 import Thumb from "./Thumb";
 
 function ago(t: number) {
@@ -155,7 +156,7 @@ export default function Sidebar() {
         {s.sidebar === "settings" && (
           <div className="space-y-3 px-1.5 text-[13px]">
             <div>
-              <div className="mb-1 text-[12px] font-semibold text-slate-300">AI interpreter (Claude)</div>
+              <div className="mb-1 text-[12px] font-semibold text-slate-300">AI interpreter</div>
               <ApiKeySettings />
             </div>
             <div>
@@ -185,7 +186,7 @@ export default function Sidebar() {
       </div>
       <div className="flex items-center gap-2 border-t border-white/[0.06] px-3 py-2 text-[11px] text-slate-500">
         <span className={clsx("h-1.5 w-1.5 rounded-full", s.health?.cad === "ok" ? "bg-emerald-500" : "bg-red-500")} />
-        {s.health ? `Kernel ready · ${s.userKey ? "Claude (your key)" : s.health.llm.configured ? "Claude (server)" : "offline parser"}` : "Connecting…"}
+        {s.health ? `Kernel ready · ${(() => { const ai = activeAi(s.health, s.userKey, s.keyProvider); return ai ? `${ai.name} (${ai.yours ? "your key" : "server"})` : "offline parser"; })()}` : "Connecting…"}
         <Clock size={11} className="ml-auto opacity-0" />
       </div>
     </aside>

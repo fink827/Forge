@@ -8,7 +8,13 @@ export class ApiError extends Error {
 // The workspace id is an anonymous random id (not authentication) that keeps visitors of a
 // public deployment from seeing each other's projects.
 let userKey: string | null = null;
-export function setUserKey(k: string | null) { userKey = k && k.trim() ? k.trim() : null; }
+let keyProvider = "anthropic";
+/** The visitor's key and which provider it is for (an id from /api/health; the server maps it to
+ *  an address, never this page). */
+export function setUserKey(k: string | null, provider = "anthropic") {
+  userKey = k && k.trim() ? k.trim() : null;
+  keyProvider = provider || "anthropic";
+}
 
 // 128 random bits as hex. crypto.getRandomValues also works where crypto.randomUUID doesn't
 // (pages not served over HTTPS or from localhost).
@@ -42,7 +48,10 @@ export function baseHeaders(withKey = false): Record<string, string> {
   const h: Record<string, string> = {};
   const id = clientId();
   if (id !== "local") h["X-Forge-Client"] = id;
-  if (withKey && userKey) h["X-Anthropic-Key"] = userKey;
+  if (withKey && userKey) {
+    if (keyProvider === "anthropic") h["X-Anthropic-Key"] = userKey;
+    else { h["X-LLM-Provider"] = keyProvider; h["X-LLM-Key"] = userKey; }
+  }
   return h;
 }
 
@@ -197,7 +206,7 @@ export const api = {
   /** Design review: fix every warning that needs no decision, or one option of one check. */
   fix: (id: string, body: { check_id?: string; option?: number; expect?: string }) =>
     post<{ project: Project; reply: Message; build: Build | null; version: Version | null; outcome: FixOutcome }>(`/projects/${id}/fix`, body),
-  checkKey: () => post<{ ok: boolean; model?: string; error?: string }>("/llm/check", {}, true),
+  checkKey: () => post<{ ok: boolean; model?: string; label?: string; error?: string }>("/llm/check", {}, true),
   components: () => req<SavedComponent[]>("/components"),
   saveComponent: (name: string, spec: Spec) => post<SavedComponent>("/components", { name, spec }),
   deleteComponent: (id: string) => req<{ ok: boolean }>(`/components/${id}`, { method: "DELETE" }),

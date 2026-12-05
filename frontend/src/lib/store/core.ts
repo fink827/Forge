@@ -4,7 +4,8 @@ import { api, setUserKey } from "../api";
 import type { Build, Health, Material, Message, Project, ProjectSummary, SavedComponent, Spec, TemplateDef } from "../types";
 import type { ForgeState } from "./index";
 import { SIM0 } from "./sim";
-import { LS_KEY, KEY_LS, lsGet, lsSet, wait, errOf } from "./util";
+import { LS_KEY, KEY_LS, KEY_PROVIDER_LS, lsGet, lsSet, wait, errOf } from "./util";
+import { activeAi, providerById } from "../llm";
 
 export type CameraPreset = "front" | "top" | "right" | "iso" | "fit";
 export type RightTab = "assistant" | "parameters" | "features" | "analysis" | "simulate" | "manufacture";
@@ -54,10 +55,12 @@ export interface CoreSlice {
   startCompare: (versionId: string) => Promise<void>;
   endCompare: () => void;
   userKey: string | null;
+  /** which provider the key is for ("anthropic", "gemini", "groq", "openrouter", …) */
+  keyProvider: string;
   keyRemembered: boolean;
   keyStatus: null | { state: "checking" | "ok" | "error"; message: string };
 
-  setKey: (key: string, remember: boolean) => Promise<void>;
+  setKey: (key: string, remember: boolean, provider?: string) => Promise<void>;
   clearKey: () => void;
   init: () => Promise<void>;
   refreshLists: () => Promise<void>;
@@ -89,6 +92,11 @@ export interface CoreSlice {
   clearError: () => void;
 }
 
+function interpretingLabel(s: ForgeState): string {
+  const ai = activeAi(s.health, s.userKey, s.keyProvider);
+  return ai ? `Interpreting with ${ai.name}` : "Interpreting request";
+}
+
 export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set, get) => ({
   health: null, templates: [], materials: [], projects: [], components: [],
   project: null, build: null, busy: null, error: null,
@@ -96,7 +104,7 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
           thinWalls: false, dims: true, section: false, sectionPos: 0.5, motion: false, rpm: 30, explode: 0 },
   tool: "orbit", selection: null, measure: [], hidden: {}, units: "mm",
   rightTab: "assistant", sidebar: "projects", viewRequest: { preset: "iso", nonce: 0 }, highlightParams: [], featureFocus: null,
-  userKey: null, keyRemembered: false, keyStatus: null,
+  userKey: null, keyProvider: "anthropic", keyRemembered: false, keyStatus: null,
   compare: null,
   drawer: false,
   setDrawer: (drawer) => set({ drawer }),
@@ -177,16 +185,19 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
   },
   endCompare: () => set({ compare: null }),
 
-  setKey: async (key, remember) => {
+  setKey: async (key, remember, provider = "anthropic") => {
     key = key.trim();
     if (!key) return;
-    setUserKey(key);
-    set({ userKey: key, keyRemembered: remember, keyStatus: { state: "checking", message: "Verifying with Anthropic…" } });
+    const p = providerById(get().health, provider);
+    setUserKey(key, p.id);
+    set({ userKey: key, keyProvider: p.id, keyRemembered: remember,
+          keyStatus: { state: "checking", message: `Verifying with ${p.id === "anthropic" ? "Anthropic" : p.label}…` } });
     try {
       const r = await api.checkKey();
       if (r.ok) {
         set({ keyStatus: { state: "ok", message: `Key works — ${r.model} available.` } });
         lsSet(KEY_LS, remember ? key : null);
+        lsSet(KEY_PROVIDER_LS, remember ? p.id : null);
       } else {
         setUserKey(null);
         set({ userKey: null, keyStatus: { state: "error", message: r.error || "Key rejected." } });
@@ -199,6 +210,7 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
   clearKey: () => {
     setUserKey(null);
     lsSet(KEY_LS, null);
+    lsSet(KEY_PROVIDER_LS, null);
     set({ userKey: null, keyRemembered: false, keyStatus: null });
   },
 
@@ -209,7 +221,11 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
     } catch (e) { set({ error: errOf(e) }); return; }
     await get().refreshLists();
     const saved = lsGet(KEY_LS);
-    if (saved) { setUserKey(saved); set({ userKey: saved, keyRemembered: true, keyStatus: { state: "ok", message: "Using your saved key." } }); }
+    if (saved) {
+      const pid = providerById(get().health, lsGet(KEY_PROVIDER_LS) || "anthropic").id;
+      setUserKey(saved, pid);
+      set({ userKey: saved, keyProvider: pid, keyRemembered: true, keyStatus: { state: "ok", message: "Using your saved key." } });
+    }
     const u = lsGet("forge.units");
     if (u === "in" || u === "mm") set({ units: u });
     const last = lsGet(LS_KEY);
@@ -284,7 +300,7 @@ export const createCoreSlice: StateCreator<ForgeState, [], [], CoreSlice> = (set
       const temp: Message = { id: `tmp-${Date.now()}`, role: "user", content: text, version_id: null, meta: null,
                               created_at: Date.now() / 1000, pending: true };
       set({ project: { ...project, messages: [...project.messages, temp] },
-            busy: { kind: "chat", label: get().userKey || get().health?.llm.configured ? "Interpreting with Claude" : "Interpreting request" } });
+            busy: { kind: "chat", label: interpretingLabel(get()) } });
       const res = await api.chat(project.id, text);
       const hadBuild = !!get().build;
       set({ project: res.project });

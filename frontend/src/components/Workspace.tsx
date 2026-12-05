@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { activeAi } from "@/lib/llm";
 import { useEffect } from "react";
 import { AlertTriangle, Boxes, ChevronDown, FileUp, Loader2, PlayCircle, Square, X } from "lucide-react";
 import { useState } from "react";
@@ -160,7 +161,8 @@ function TourCaption() {
 /** The start screen: the request box first, then the two other ways in (the guided demo, a STEP
  *  file), examples to try and the templates. */
 function EmptyState() {
-  const { templates, startFromTemplate, sendMessage, busy, health, userKey, runTour } = useForge();
+  const { templates, startFromTemplate, sendMessage, busy, health, userKey, keyProvider, runTour } = useForge();
+  const ai = activeAi(health, userKey, keyProvider);
   const [more, setMore] = useState(false);
   const quiet = "flex w-fit items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-[13px] font-medium text-slate-200 ring-1 ring-white/10 transition-colors hover:bg-white/[0.06]";
   return (
@@ -176,7 +178,7 @@ function EmptyState() {
         </p>
         <div className="mt-6"><PromptBox autoFocus large /></div>
         <div className="mt-2 flex items-center gap-2 text-[12px] text-slate-500">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />OpenCascade kernel · {userKey ? "Claude (your key)" : health?.llm.configured ? "Claude interpreter" : "offline interpreter — add your key in Settings for Claude"}
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />OpenCascade kernel · {ai ? (ai.yours ? `${ai.name} (your key)` : `${ai.name} interpreter`) : `offline interpreter — add your key in Settings for ${(health?.llm.providers?.length ?? 1) > 1 ? "an AI model" : "Claude"}`}
         </div>
         <div className="mt-3 flex flex-wrap items-start gap-2">
           <button disabled={!!busy} onClick={() => runTour()} className={clsx(quiet, "disabled:opacity-40")} title="Real requests, nothing pre-recorded">

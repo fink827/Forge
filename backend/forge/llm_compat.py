@@ -68,8 +68,8 @@ PROVIDERS: dict[str, Provider] = {
         structured="json_schema", check_path="/models",
         keys_url="https://aistudio.google.com/apikey",
         free_tier=("Free tier: limits per minute and per day (your AI Studio dashboard shows them). Google "
-                   "uses free-tier prompts and replies to improve its products, and people may read them: "
-                   "don't paste anything private. Not for apps serving users in the EEA, UK or Switzerland."),
+                   "uses free-tier prompts and replies to improve its products and people may read them, so "
+                   "paste nothing private. Its terms limit the free tier in the EEA, UK and Switzerland."),
     ),
     "groq": Provider(
         id="groq", label="Groq",

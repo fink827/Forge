@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { useForge } from "@/lib/store";
 import ApiKeySettings from "./ApiKeySettings";
+import { activeAi } from "@/lib/llm";
 import type { Change, Message, ParamValue } from "@/lib/types";
 import { FixTable, ReviewStrip } from "./Review";
 
@@ -95,7 +96,7 @@ function Bubble({ m }: { m: Message }) {
           <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5">
               {meta.engine === "llm" ? <Sparkles size={9} /> : <Cpu size={9} />}
-              {meta.engine === "llm" ? `Claude · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine === "import" ? "STEP import · OpenCascade" : meta.engine === "measure" ? "Measured · OpenCascade B-rep" : meta.engine === "review" ? "Design review · rules, verified by rebuild" : meta.engine}
+              {meta.engine === "llm" ? `${meta.provider && meta.provider !== "anthropic" ? meta.provider_label || meta.provider : "Claude"} · ${meta.model}${meta.key_source === "user" ? " · your key" : ""}` : meta.engine === "rules" ? "Rule-based parser" : meta.engine === "fea" ? "FEA · gmsh + scikit-fem" : meta.engine === "import" ? "STEP import · OpenCascade" : meta.engine === "measure" ? "Measured · OpenCascade B-rep" : meta.engine === "review" ? "Design review · rules, verified by rebuild" : meta.engine}
             </span>
             {meta.action && <span className="capitalize">{meta.action}</span>}
             {(meta.attempts || 1) > 1 && <span>{meta.attempts} attempts (validated repair)</span>}
@@ -193,7 +194,8 @@ export function PromptBox({ autoFocus, large }: { autoFocus?: boolean; large?: b
 }
 
 export default function Assistant() {
-  const { project, build, busy, sendMessage, health, userKey } = useForge();
+  const { project, build, busy, sendMessage, health, userKey, keyProvider } = useForge();
+  const ai = activeAi(health, userKey, keyProvider);
   const end = useRef<HTMLDivElement>(null);
   const msgs = project?.messages || [];
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs.length, busy]);
@@ -207,11 +209,13 @@ export default function Assistant() {
             Describe a part or a change in plain language. I translate it into a validated parametric spec — the
             geometry itself is always built by the OpenCascade kernel, never invented.
             <div className="mt-2 text-[12px] text-slate-500">
-              Interpreter: {userKey ? `Claude (${health?.llm.model}, your key)` : health?.llm.configured ? `Claude (${health.llm.model})` : "offline rule-based parser"}
+              Interpreter: {ai ? `${ai.name} (${ai.model}${ai.yours ? ", your key" : ""})` : "offline rule-based parser"}
             </div>
             {!userKey && !health?.llm.configured && health?.llm.byok && (
               <div className="mt-3 border-t border-white/[0.06] pt-3">
-                <div className="mb-1.5 text-[12px] text-slate-300">Use Claude with your own Anthropic key (optional)</div>
+                <div className="mb-1.5 text-[12px] text-slate-300">{(health.llm.providers?.length ?? 1) > 1
+                  ? "Use an AI model with your own key (optional; some providers have a free tier)"
+                  : "Use Claude with your own Anthropic key (optional)"}</div>
                 <ApiKeySettings compact />
               </div>
             )}

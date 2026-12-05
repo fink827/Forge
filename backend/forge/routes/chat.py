@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from .. import ai, db, review
 from ..engine import DesignError
-from .common import (_build, _head_spec, _project_or_404, _user_key, client_id)
+from .common import (_build, _head_spec, _project_or_404, _user_cred, client_id)
 from .review import FixRequest, fix_project
 
 log = logging.getLogger("forge.api")
@@ -22,26 +22,32 @@ class Chat(BaseModel):
 
 
 @router.post("/api/llm/check")
-async def llm_check(x_anthropic_key: str | None = Header(default=None)):
-    key = _user_key(x_anthropic_key)
+async def llm_check(x_anthropic_key: str | None = Header(default=None),
+                    x_llm_provider: str | None = Header(default=None), x_llm_key: str | None = Header(default=None)):
+    provider, key = _user_cred(x_anthropic_key, x_llm_provider, x_llm_key)
     if not key:
-        raise HTTPException(400, "Send your key in the X-Anthropic-Key header.")
-    return await asyncio.to_thread(ai.check_key, key)
+        raise HTTPException(400, "Send your key in the X-Anthropic-Key header (or X-LLM-Provider and X-LLM-Key).")
+    return await asyncio.to_thread(ai.check_key, key, provider)
 
 
 @router.post("/api/interpret")
-async def interpret(body: dict, x_anthropic_key: str | None = Header(default=None)):
+async def interpret(body: dict, x_anthropic_key: str | None = Header(default=None),
+                    x_llm_provider: str | None = Header(default=None), x_llm_key: str | None = Header(default=None)):
     """Stateless NL → spec (used by tests / integrations)."""
     msg = str(body.get("message", ""))[:2000]
     current = body.get("spec")
-    res = await asyncio.to_thread(ai.interpret, msg, current, [], _user_key(x_anthropic_key))
+    provider, key = _user_cred(x_anthropic_key, x_llm_provider, x_llm_key)
+    res = await asyncio.to_thread(ai.interpret, msg, current, [], key, provider)
     return {"action": res.action.model_dump(), "spec": res.spec, "errors": res.errors,
-            "engine": res.engine, "changes": res.changes}
+            "engine": res.engine, "changes": res.changes, "model": res.model,
+            "provider": _provider_of(res)}
 
 
 @router.post("/api/projects/{pid}/chat")
-async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default=None), owner: str = Depends(client_id)):
-    user_key = _user_key(x_anthropic_key)
+async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default=None),
+               x_llm_provider: str | None = Header(default=None), x_llm_key: str | None = Header(default=None),
+               owner: str = Depends(client_id)):
+    provider, user_key = _user_cred(x_anthropic_key, x_llm_provider, x_llm_key)
     p = _project_or_404(pid, owner)
     current = _head_spec(p)
     if current is not None and review.is_fix_request(req.message):
@@ -60,9 +66,11 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
             reply = "I couldn't measure the current design: " + "; ".join(e.errors)
         m = db.add_message(pid, "assistant", reply, None, {"engine": "measure", "action": "answer", "asked": asked})
         return {"project": db.get_project(pid), "reply": m, "build": None, "version": None}
-    res = await asyncio.to_thread(ai.interpret, req.message, current, history, user_key)
+    res = await asyncio.to_thread(ai.interpret, req.message, current, history, user_key, provider)
     act = res.action
     meta: dict[str, Any] = {"engine": res.engine, "model": res.model, "action": act.action,
+                            "provider": _provider_of(res),
+                            "provider_label": ai.provider_label(_provider_of(res)) if res.engine == "llm" else None,
                             "key_source": ("user" if user_key and res.engine == "llm" else
                                            "server" if res.engine == "llm" else None),
                             "assumptions": act.assumptions, "warnings": act.warnings,
@@ -81,8 +89,7 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
         except DesignError as e:
             if res.engine == "llm":
                 try:
-                    use_user = bool(user_key) and ai.llm_config()["byok"]
-                    rep = await asyncio.to_thread(ai.LLMInterpreter(user_key if use_user else None).repair_after_kernel_error,
+                    rep = await asyncio.to_thread(ai.interpreter_for(provider, user_key).repair_after_kernel_error,
                                                   req.message, current, res.spec, e.errors)
                     if rep.spec:
                         build = await _build(rep.spec)
@@ -112,6 +119,11 @@ async def chat(pid: str, req: Chat, x_anthropic_key: str | None = Header(default
             reply = act.explanation or "I couldn't map that request to a supported design change."
     m = db.add_message(pid, "assistant", reply, version["id"] if version else None, meta)
     return {"project": db.get_project(pid), "reply": m, "build": build, "version": version}
+
+
+def _provider_of(res: ai.Interpretation) -> str | None:
+    """Which AI provider read the request (None when no AI did)."""
+    return (res.provider or "anthropic") if res.engine == "llm" else None
 
 
 async def _chat_command(cmd: str, pid: str, p: dict) -> dict:

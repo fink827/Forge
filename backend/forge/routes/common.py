@@ -11,7 +11,7 @@ from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from .. import ai, db
+from .. import ai, db, llm_compat
 from ..engine import DesignError
 from ..spec import DesignSpec, resolve
 from ..worker import POOL
@@ -92,6 +92,27 @@ def _user_key(x_anthropic_key: str | None) -> str | None:
     if not ai.valid_user_key(x_anthropic_key):
         raise HTTPException(400, "That doesn't look like an Anthropic API key (expected sk-ant-…).")
     return x_anthropic_key.strip()
+
+
+def _user_cred(x_anthropic_key: str | None, x_llm_provider: str | None,
+               x_llm_key: str | None) -> tuple[str, str | None]:
+    """(provider id, key) for one request. X-Anthropic-Key keeps working as before; X-LLM-Provider
+    names one of this host's OpenAI-compatible providers (an id, never an address) and X-LLM-Key
+    carries the visitor's key for it. Shape-checked only; used for this request, never stored or
+    logged."""
+    pid = (x_llm_provider or "").strip().lower()
+    if not pid or pid == "anthropic":
+        return "anthropic", _user_key(x_anthropic_key or x_llm_key)
+    if not x_llm_key:
+        return pid, None
+    if not ai.llm_config()["byok"]:
+        raise HTTPException(403, "This deployment does not accept user-supplied API keys.")
+    p = llm_compat.get(pid)
+    if p is None:
+        raise HTTPException(400, "This server does not offer that AI provider.")
+    if not llm_compat.valid_key(p, x_llm_key):
+        raise HTTPException(400, f"That doesn't look like a {p.label} API key (expected {p.key_hint}).")
+    return pid, x_llm_key.strip()
 
 
 def ndjson(events) -> StreamingResponse:

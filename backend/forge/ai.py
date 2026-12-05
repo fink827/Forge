@@ -2,6 +2,8 @@
 
 Two interpreters produce the same structured `DesignAction`:
   • LLMInterpreter — Claude with JSON-schema structured outputs (used when an API key is set)
+  • llm_compat.CompatInterpreter — an OpenAI-compatible provider (Gemini, Groq, OpenRouter, or the
+    server owner's own endpoint) with the same schema, validation and repair loop
   • RuleInterpreter — deterministic regex/keyword parser (offline fallback, always available)
 
 Neither may emit geometry. They only choose a template, parameter values and allowlisted
@@ -59,6 +61,7 @@ class Interpretation:
     model: str | None = None
     attempts: int = 1
     changes: list[dict] = field(default_factory=list)
+    provider: str | None = None  # which AI provider read the request ("anthropic" when None and engine "llm")
 
 
 # ----------------------------------------------------------------------------- spec merge
@@ -130,11 +133,21 @@ def diff_specs(old: dict | None, new: dict | None) -> list[dict]:
 
 
 # ----------------------------------------------------------------------------- catalog
-def catalog_text() -> str:
+def catalog_text(compact: bool = False) -> str:
+    """The template catalog for the model's instructions. `compact` leaves out each parameter's
+    description and puts a template's parameters on one line (about half the tokens), for free
+    tiers whose per-minute token limit is smaller than the full catalog (Groq: 8K tokens/minute)."""
     lines = []
     for t in TEMPLATES.values():
         lines.append(f"## template `{t.id}` — {t.name}\n{t.description}")
-        for p in t.params:
+        if compact:
+            ps = []
+            for p in t.params:
+                rng = (f" {p.min:g}–{p.max:g}" if p.kind in ("float", "int") else
+                       f" {'|'.join(map(str, p.options))}" if p.kind == "enum" else f" {p.kind}")
+                ps.append(f"{p.name}{rng}{' ' + p.unit if p.unit and p.kind in ('float', 'int') else ''} (={p.default!r})")
+            lines.append("params: " + "; ".join(ps))
+        for p in ([] if compact else t.params):
             rng = ""
             if p.kind in ("float", "int"):
                 rng = f" range [{p.min:g}, {p.max:g}]"
@@ -261,13 +274,27 @@ def action_schema() -> dict:
 
 # ----------------------------------------------------------------------------- LLM
 def llm_config() -> dict:
+    from . import llm_compat
+
     key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
     disabled = os.environ.get("FORGE_LLM", "auto").lower() in ("off", "rules", "0", "false")
     byok = os.environ.get("FORGE_ALLOW_BYOK", "true").lower() not in ("0", "false", "off", "no")
-    return {"provider": "anthropic", "configured": key and not disabled,
+    compat = llm_compat.allowed()
+    # With FORGE_LLM_BASE_URL set, FORGE_LLM_MODEL names the model at that endpoint, so Claude's
+    # model then comes from FORGE_ANTHROPIC_MODEL (unchanged behaviour when no base URL is set).
+    claude = (os.environ.get("FORGE_ANTHROPIC_MODEL") or
+              (None if "custom" in compat else os.environ.get("FORGE_LLM_MODEL")) or "claude-opus-5-5")
+    server = "anthropic" if key else "custom" if "custom" in compat else None
+    return {"provider": "anthropic", "configured": bool(server) and not disabled,
             "byok": byok and not disabled,
-            "model": os.environ.get("FORGE_LLM_MODEL", "claude-opus-5-5"),
-            "effort": os.environ.get("FORGE_LLM_EFFORT", "low")}
+            "model": claude,
+            "effort": os.environ.get("FORGE_LLM_EFFORT", "low"),
+            "server_provider": server if not disabled else None,
+            "server_model": (claude if server == "anthropic" else compat["custom"].model if server else None),
+            "providers": [{"id": "anthropic", "label": "Anthropic Claude", "model": claude, "key_hint": "sk-ant-…",
+                           "keys_url": "https://console.anthropic.com/settings/keys",
+                           "free_tier": "Paid: usage is billed to your Anthropic account.", "key_optional": False}]
+                         + [p.public() for p in compat.values()]}
 
 
 _KEY_RE = re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,250}$")
@@ -1941,8 +1968,15 @@ class RuleInterpreter:
 
 
 # ----------------------------------------------------------------------------- orchestration
-def check_key(api_key: str) -> dict:
+def check_key(api_key: str, provider: str | None = None) -> dict:
     """Verify a key with a free Models API lookup (no tokens are consumed)."""
+    if provider and provider != "anthropic":
+        from . import llm_compat
+
+        p = llm_compat.get(provider)
+        if p is None:
+            return {"ok": False, "error": "This server does not offer that AI provider."}
+        return llm_compat.check_key(p, api_key)
     import anthropic
 
     cfg = llm_config()
@@ -1960,17 +1994,48 @@ def check_key(api_key: str) -> dict:
         return {"ok": False, "error": f"Anthropic returned an error ({e.status_code})."}
 
 
+def provider_label(provider: str | None) -> str:
+    """Short name of the provider that read a request, for the chat ("Claude", "Groq")."""
+    from . import llm_compat
+
+    if not provider or provider == "anthropic":
+        return "Claude"
+    p = llm_compat.get(provider)
+    return p.label if p else provider
+
+
+def interpreter_for(provider: str | None, user_key: str | None):
+    """The AI interpreter for one request: the visitor's own key for the provider they chose,
+    else the server's own model, else None (the offline rule-based parser is used)."""
+    from . import llm_compat
+
+    cfg = llm_config()
+    use_user = bool(user_key) and cfg["byok"]
+    if use_user and provider and provider != "anthropic":
+        p = llm_compat.get(provider)
+        if p is None:
+            raise LLMError("This server does not offer that AI provider.")
+        return llm_compat.CompatInterpreter(p, user_key)
+    if use_user or cfg["server_provider"] == "anthropic":
+        return LLMInterpreter(user_key if use_user else None)
+    if cfg["server_provider"] == "custom":
+        return llm_compat.CompatInterpreter(llm_compat.get("custom"), os.environ.get("FORGE_LLM_API_KEY") or None)
+    return None
+
+
 def interpret(message: str, current: dict | None, history: list[dict],
-              user_key: str | None = None) -> Interpretation:
+              user_key: str | None = None, provider: str | None = None) -> Interpretation:
     cfg = llm_config()
     use_user = bool(user_key) and cfg["byok"]
     if use_user or cfg["configured"]:
+        compat = (provider not in (None, "anthropic")) if use_user else cfg["server_provider"] == "custom"
         try:
-            return LLMInterpreter(user_key if use_user else None).interpret(message, current, history)
+            return interpreter_for(provider, user_key).interpret(message, current, history)
         except LLMError as e:
             log.warning("LLM unavailable (%s); falling back to rule-based parser", e)
             res = RuleInterpreter().interpret(message, current, history)
             who = "your API key" if use_user else "the AI service"
-            res.action.warnings.append(f"Claude unavailable via {who} ({e}); used the offline rule-based parser.")
+            name = provider_label(provider if use_user else cfg["server_provider"]) if compat else "Claude"
+            res.action.warnings.append(f"{name} unavailable via {who} ({e}); used the offline rule-based parser.")
             return res
     return RuleInterpreter().interpret(message, current, history)

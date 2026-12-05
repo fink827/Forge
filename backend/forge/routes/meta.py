@@ -41,7 +41,11 @@ async def health():
     return {"status": "ok" if cad == "ok" else "degraded", "cad": cad,
             "kernel": f"OpenCascade via OCP {ocp_version}", "cadquery": cadquery.__version__,
             "llm": {"configured": cfg["configured"], "byok": cfg["byok"], "model": cfg["model"],
-                    "mode": "llm" if cfg["configured"] else "byok" if cfg["byok"] else "rules"},
+                    "mode": "llm" if cfg["configured"] else "byok" if cfg["byok"] else "rules",
+                    # which providers this host accepts a visitor's key for (ids and labels only;
+                    # a server owner's own endpoint is never revealed), and the server's own model
+                    "providers": cfg["providers"] if cfg["byok"] else [],
+                    "server_provider": cfg["server_provider"], "server_model": cfg["server_model"]},
             "templates": len(TEMPLATES), "fea": _fea_available(), "generative": _generative_available(),
             "host": _host()}
 

@@ -32,8 +32,8 @@ the browser.
   `%APPDATA%\FORGE`, Linux `~/.local/share/forge`. The log of the last run is `forge.log` there.
   Deleting the app does not delete them.
 - **Offline:** everything works without internet. Requests are read by FORGE's offline
-  interpreter; if you have your own Anthropic API key you can paste it in **Settings**, and only
-  then do requests go to Claude.
+  interpreter; if you have your own key (Anthropic, or a free Google Gemini, Groq or OpenRouter
+  key) you can paste it in **Settings**, and only then do requests go to that provider.
 - **Share links** made in the desktop app point at your own computer, so they only open there.
   Use the website to share with others.
 - Only your own computer can reach it (it listens on 127.0.0.1, not on your network).

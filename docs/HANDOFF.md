@@ -235,11 +235,37 @@ none of it is AI. Read `docs/streams/e-design-review.md` for the rule, the limit
   `lib/store/agent.ts` (`fixChecks`, `lastFix`), types in `lib/types/agent.ts`.
 - Evidence: `backend/scripts/review_evidence.py` → `docs/evidence/review/`.
 
+## MCP server, model providers and the design-brief benchmark (added 2026-12-03 to 12-05)
+- `backend/forge/routes/mcp.py`: `/api/mcp`, Streamable HTTP, stateless JSON-RPC, 14 tools
+  (`list_part_types`, `describe_part_type`, `build_part`, `check_strength`, `fix_warnings`,
+  `save_design`, `check_requirements`, `size_for_load`, `start_generative`, `generative_status`,
+  `check_assembly`, `flat_pattern`, `compare_designs`, `natural_frequencies`). Every tool wraps
+  the same engineering code the app uses; FORGE calls no model here. Tests: `test_mcp.py`,
+  `test_mcp_full.py`.
+- `backend/forge/requirements.py`: `evaluate(spec, requirements)`, the deterministic checker
+  behind `check_requirements` and the benchmark's grader (mass, size, fine-mesh FEA, FORGE's own
+  checks, parameters, derived values). An unknown key or check id is refused, never ignored.
+  Tests: `test_requirements.py`.
+- `backend/forge/llm_compat.py`: `CompatInterpreter`, the in-app interpreter over an
+  OpenAI-compatible API for a user's own Gemini, Groq or OpenRouter key (headers
+  `X-LLM-Provider` + `X-LLM-Key`; a fixed allowlist of addresses; a custom endpoint only from the
+  server's `FORGE_LLM_BASE_URL`/`FORGE_LLM_MODEL`). Same schema, validation and repair loop as
+  the Claude path. Tests: `test_llm_compat.py` (stand-in provider). Real runs:
+  `docs/evidence/assistant/`.
+- `backend/forge/bench/` + `backend/scripts/agent_bench.py` (`run`, `status`, `grade`,
+  `evidence`): a model gets a written brief and the MCP tools; the grader checks the saved design
+  through its share link. Briefs in `backend/scripts/agent_briefs/` (`dev.json` 10, `test.json`
+  30, with witness designs checked by `agent_brief_witness.py`); they were committed before any
+  model ran: don't edit them after the fact. Transcripts and results: `docs/evidence/agent/`.
+  Tests: `test_agent_bench.py` (scripted model, no network). Design: `docs/briefs/matthew-07-design-agent.md`.
+
 ## Hard constraints from the user
-- **Never put the user's Anthropic key on a hosted deployment.** Public FORGE runs keyless.
-  Visitors may paste their own key in Settings: it's sent in the `X-Anthropic-Key` header,
-  used per request, and never persisted or logged. `backend/.env` should stay empty except for
-  local recording.
+- **Never put a user's key on a hosted deployment.** Public FORGE runs keyless.
+  Visitors may paste their own key in Settings: it's sent in the `X-Anthropic-Key` header (or
+  `X-LLM-Provider` + `X-LLM-Key` for Gemini, Groq, OpenRouter),
+  used per request, and never persisted or logged. `backend/.env` is git-ignored and holds only
+  the developer's own key for local runs (since 2026-12-04: Matthew's free Gemini key, used by
+  the benchmark and eval scripts; never print it, never copy it anywhere).
 - Don't type API keys into the app's UI while testing. BYOK forwards them to api.anthropic.com.
 
 ## Environment gotchas (this Mac)

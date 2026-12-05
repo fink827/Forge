@@ -20,12 +20,15 @@ and finite-element stress simulation, let a topology optimiser carve it lighter 
 second solver), and export verified STEP/STL/3MF files and dimensioned drawings. It runs in the
 browser from a link, or as a desktop app with nothing to install.
 
-Where the AI is: Claude reads the request and chooses the part and its dimensions (in the app,
-with your own key), or drives FORGE's tools itself as a design agent over MCP (one real run,
-recorded unedited in `docs/evidence/mcp/`). The geometry, measurements, FEA and optimiser are
-deterministic engineering code, and every result is checked before you see it. Without a key, an
-offline rule-based parser reads requests instead, and the app says so. Open a share link on an
-iPhone or iPad to place the part on your desk at real size in AR.
+Where the AI is: a language model reads the request and chooses the part and its dimensions (in
+the app, with your own key: Claude, or a free-tier Gemini, Groq or OpenRouter key), or works as
+the design engineer itself with FORGE's 14 tools over MCP. That is measured: on 30 held-out
+written design briefs, Gemini 3.5 Flash-Lite on a free key designed and saved a part that met
+every requirement in 29, graded by FORGE's deterministic checker rather than by the model's own
+words (`docs/evidence/agent/`). The geometry, measurements, FEA and optimiser are deterministic
+engineering code, and every result is checked before you see it. Without a key, an offline
+rule-based parser reads requests instead, and the app says so. Open a share link on an iPhone or
+iPad to place the part on your desk at real size in AR.
 
 ## 2. Problem and solution
 **The problem.** Turning an idea for a physical part into a manufacturable file needs CAD skills
@@ -43,21 +46,39 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
 "will it hold 5 kg?". Everything stays editable: every change is a versioned, diffable edit.
 
 ## 3. AI implementation
-- **Model and API:** Anthropic Claude (default `claude-opus-5-5`, configurable) through the
-  official `anthropic` Python SDK, with **strict JSON-schema structured outputs**.
+- **Models and APIs:** in the app, the user's own key: Anthropic Claude (default
+  `claude-opus-5-5`) through the official `anthropic` SDK, or a free-tier key from Google Gemini
+  (default `gemini-3.5-flash-lite`), Groq or OpenRouter through their OpenAI-compatible APIs. All
+  use **strict JSON-schema structured outputs** and the same validation and repair loop. Over MCP,
+  any model the user connects.
 - **What the AI does:** it interprets the request (create, modify, ask a clarifying question,
   run a load check or size the part) and chooses a part family and parameter values. It never
   writes or runs code, and it never produces geometry directly.
-- **Claude as a design agent, through MCP (run for real):** FORGE is also a Model Context
-  Protocol server (`/api/mcp`). Add it to Claude (Claude Code, the Claude apps or any MCP client)
-  and Claude can design with FORGE's own tools: list and describe part types, build and measure a
-  part, check its strength with FEA, apply the design review's verified fixes, and save it as a
-  link with 3D view and STEP/STL downloads. Claude plans and iterates; every number it reports
-  comes from a tool result. This path **has run with a real model**: on 2026-12-03 Claude Sonnet
-  5.5, given only these six tools, designed a PETG shelf bracket for 4 kg, checked it on the fine
-  FEA mesh (safety factor 49.6), found no warnings to fix and saved it, in 45 s and 5 turns. The
-  run is kept unedited as a labelled recording (`docs/evidence/mcp/agent-run-shelf-bracket.md`).
-  FORGE holds no key for this: the model runs in the user's own Claude.
+- **A model as the design engineer, through MCP:** FORGE is also a Model Context Protocol server
+  (`/api/mcp`) with **14 tools**: list and describe part types, build and measure a part, check
+  its strength with FEA, size it for a load, check it against written requirements, apply the
+  design review's verified fixes, run generative design, check an assembly, get a flat pattern,
+  compare two designs, find natural frequencies, and save the result as a link with a 3D view
+  and STEP/STL downloads. The model plans and iterates; every number comes from a tool result.
+  FORGE holds no key for this: the model runs on the user's side.
+- **Measured, not demonstrated (2026-12-05):** we wrote 40 design briefs ("a PETG shelf bracket
+  that holds 12 kg with a safety factor of 2, under 30 g…"), each with machine-checkable
+  requirements, and committed them **before any model ran**: 10 for development, 30 held out. A
+  model gets a brief and the 14 tools, designs the part and saves it. Then FORGE's deterministic
+  checker grades the **saved design** against the brief (mass, size, fine-mesh FEA safety factor
+  and deflection, FORGE's own checks), independently of anything the model said. On the 30
+  held-out briefs, **Gemini 3.5 Flash-Lite on a free-tier key passed 29** (one attempt each,
+  temperature 0, median 7 turns, 55,241 tokens and 23.6 s per brief; 9 of 10 on the development
+  briefs; the prompt was not changed after seeing either). All 243 numbers with units in its final
+  answers matched FORGE's measurements. A small local model
+  (Qwen2.5-7B, 4-bit, on the developer's laptop) saved no design in any of the 4 held-out briefs
+  it finished before we stopped it: it repeated failing tool calls until a cap ended each run. So
+  the benchmark is not something any model passes. Every transcript is kept unedited:
+  `docs/evidence/agent/`. What this does not show: the briefs stay inside FORGE's own part types,
+  each was run once, and one model family did the passing.
+- **An earlier single run with Claude:** on 2026-12-03 Claude Sonnet 5.5, with the six tools the
+  server had then, designed a PETG shelf bracket for 4 kg (fine-mesh safety factor 49.6) in 45 s
+  and 5 turns, kept as a labelled recording (`docs/evidence/mcp/agent-run-shelf-bracket.md`).
 - **Guardrails:** every AI answer is validated against typed, bounded parameters and
   cross-feature engineering constraints (e.g. gear undercut, bolt-circle fit). Violations, and
   any CAD-kernel error, are fed back to Claude for at most two repair attempts; if it still
@@ -79,18 +100,25 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   are deterministic engineering code (the review is a table of which dimension cures which check
   and a search for the smallest change that passes, confirmed by rebuilding). The AI decides *what*
   to build; physics-based code decides whether it works.
-- **Evaluation:** `backend/scripts/eval_claude.py` grades Claude (and the offline baseline) on a
-  fixed set of realistic requests and builds every result with the kernel.
-- **Status, stated plainly:** the in-app Claude interpreter (your own API key in Settings) is
-  built and covered by unit tests against a scripted stand-in for the API (strict schema, request
-  shape, the repair loop, refusals, bounded retries), but it has **not been run with a real key**,
-  so we report no accuracy figure for it. The MCP path above has run with a real model, once,
-  recorded; one run is a demonstration, not an accuracy figure. The video, the screenshots and the public site use the offline parser. Judges can
-  paste their own Anthropic key in Settings to try the Claude path.
+- **Evaluation:** three scripts, all graded by deterministic code. `backend/scripts/agent_bench.py`
+  runs the design-brief benchmark above; `backend/scripts/eval_claude.py` grades the in-app
+  interpreter on fixed sets of everyday requests and builds every result with the kernel;
+  `backend/scripts/parser_evidence.py` does the same for the offline parser.
+- **The in-app Assistant with a real model (measured 2026-12-05):** Gemini 3.5 Flash-Lite on a
+  free key, through the same interpreter the Settings page uses, read **60 of 62** requests of a
+  held-out set completely right (one run each, no prompt tuning; in at least one of the two misses
+  the provider did not answer), and 23 of the 27 built-in cases (all 4 misses were
+  provider "503" errors, counted as not passed). Reports: `docs/evidence/assistant/`.
+- **Status, stated plainly:** the Gemini path has run for real as above. The **Claude (Anthropic
+  key) path in the app has not been run with a real key**: it is covered by unit tests against a
+  scripted stand-in for the API (strict schema, request shape, the repair loop, refusals, bounded
+  retries), so we report no accuracy figure for it. Groq and OpenRouter are tested against a
+  stand-in only. The video, the screenshots and the public site use the offline parser unless a
+  shot says otherwise. Judges can paste their own key in Settings (a free Gemini key works).
 
 ## 4. Responsible use, limitations and dependencies
 - **Keys and privacy:** the public deployment holds no API key. Visitors may paste their own
-  Anthropic key; it is sent per request in a header, used for that call only, and never stored
+  key (Anthropic, Gemini, Groq or OpenRouter; only those fixed addresses are ever called); it is sent per request in a header, used for that call only, and never stored
   or logged. Projects are kept per anonymous browser workspace; no accounts or personal data.
   The desktop app keeps projects on the user's own computer and only listens on 127.0.0.1.
 - **Security incident, disclosed:** on 2026-12-02 the website's first server was broken into,
@@ -163,15 +191,23 @@ measured mass and wall thickness, DFM rules, verified exports, and a finite-elem
   must be started again. Generative-design downloads are kept for the last 64 runs. The
   desktop download is large (about 520–540 MB for macOS) because it carries its own Python, CAD kernel,
   mesher and solvers.
-- **External dependencies:** Anthropic API (optional, bring your own key); open-source CadQuery /
+- **External dependencies:** a model provider's API (optional, bring your own key: Anthropic, or the
+  free tiers of Google Gemini, Groq or OpenRouter, whose limits and data terms are their own: Google
+  says free-tier prompts may be used to improve its products, and the Settings page says so); open-source CadQuery /
   OpenCascade, gmsh, scikit-fem, pyamg, FastAPI, Next.js and React Three Fiber (licences below).
-- **Claude with a real key:** not exercised before submission (see §3). The tests cover the code
-  path against a stand-in, not the model's accuracy.
+- **Claude with a real key in the app:** not exercised before submission (see §3). The tests cover
+  the code path against a stand-in, not the model's accuracy. The measured results in §3 are for
+  Gemini 3.5 Flash-Lite on a free tier, which can change or be withdrawn by Google.
+- **The benchmark's limits:** 40 briefs written by the project itself, all within FORGE's part
+  types; one attempt per brief; the hosted model's free daily quota decided which model could be
+  run in full. One held-out brief (a square bearing flange "with 4 bolts") was graded as failed
+  because the model left a bolt-count setting at 3 that a square flange ignores (the part has 4
+  holes); we kept the brief and the grade as committed.
 
 ## 5. Working demo
 - **Website:** https://34-9-229-137.sslip.io. No sign-up: open it and type a request, or press "Run the 5-minute
   guided demo". It runs keyless with the offline parser;
-  paste your own Anthropic key under Settings in the sidebar to use Claude.
+  paste your own key under Settings in the sidebar to use an AI model (a free Google Gemini key works; so does an Anthropic key).
 - **Desktop app:** [TODO Matthew: download link once released]. macOS on Apple Silicon (about 520–540 MB;
   install notes in `desktop/README.md`) [TODO Matthew: say "signed and notarized" only once it is;
   add Windows and Linux only if their CI builds pass]. Nothing to install first, no account, no
@@ -192,8 +228,9 @@ architecture notes in `docs/HANDOFF.md`, the desktop build in `desktop/README.md
 ## 8. Demonstration video
 [TODO Matthew: YouTube link] — about 3 minutes, recorded from the running app
 (`docs/demo/recording-guide.md`). Requests in the app are read by FORGE's offline parser, and the
-video says so; waits that are sped up are labelled. The AI part is shown from the recorded MCP
-run (Claude designing with FORGE's tools), labelled as a recording.
+video says so; waits that are sped up are labelled. The AI part is shown from a recorded benchmark
+run (a model designing with FORGE's tools, then FORGE's checker grading the saved part), labelled
+as a recording. [TODO Matthew: make this match what you actually record.]
 
 ## Team
 [TODO Matthew: your name; you are the only team member. Add yourself as the only member on the
@@ -220,10 +257,12 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   part appears on your desk at its real size in AR Quick Look. Any design also exports as USDZ,
   checked before download like every other file: read back, in metres, with the volume and size
   of the solid.
-- **Claude can drive it.** FORGE is an MCP server: connect it to Claude and ask for a part ("a
-  PETG shelf bracket for 4 kg, safety factor 2"); Claude builds it, checks its strength with
-  FORGE's FEA, fixes warnings and hands back a link, every number from FORGE's tools. A real run is
-  recorded unedited in `docs/evidence/mcp/`.
+- **An AI model can be the design engineer, and we measured it.** FORGE is an MCP server with 14
+  tools: connect a model and give it a brief ("a PETG shelf bracket for 12 kg, safety factor 2,
+  under 30 g"); it builds the part, checks its strength with FORGE's FEA, checks it against the
+  brief and hands back a link, every number from FORGE's tools. On 30 held-out briefs a free-tier
+  Gemini model got 29 right, graded by FORGE's deterministic checker on the saved design
+  (`docs/evidence/agent/`, every transcript unedited).
 - You type *"a 65 mm wheel, 15 mm wide, 4 mm D-shaft, groove for a rubber tire"* and FORGE
   builds a real B-rep solid with the OpenCascade kernel and shows it in a browser CAD viewport.
 - You keep talking: *"make it 20% wider and add traction grooves"*. FORGE changes only those
@@ -311,7 +350,8 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
 - **CAD:** Python, CadQuery 2.8 on OpenCascade 7.9. Templates are deterministic parametric
   programs with typed, bounded parameters and cross-feature constraints (e.g. an
   undercut check for gears, bolt-circle fit, groove depth vs. rim thickness).
-- **AI:** Claude (Anthropic API) with strict JSON-schema structured outputs. The model picks a
+- **AI:** Claude (Anthropic API), or Gemini, Groq or OpenRouter through their OpenAI-compatible
+  APIs, with strict JSON-schema structured outputs. The model picks a
   template and parameter values only — never code. FORGE validates the result and feeds any
   constraint violations back to the model for at most two repair attempts. An offline
   rule-based parser provides the same interface when no key is present.
@@ -487,6 +527,6 @@ first five are what most judges will see). Regenerate them with `npm run screens
 
 ## Try it
 - Code: https://github.com/fink827/Forge
-- Website: https://34-9-229-137.sslip.io. It runs keyless; paste your own Anthropic key in Settings to use Claude.
+- Website: https://34-9-229-137.sslip.io. It runs keyless; paste your own key in Settings to use an AI model (a free Gemini key works).
 - Desktop app: [TODO Matthew: download link]
 - Video: [TODO Matthew: YouTube link]

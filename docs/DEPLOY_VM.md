@@ -224,4 +224,5 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 100
 ```
 
 `docker compose ... down` stops it (add `-v` only to delete all projects). The VM costs money
-until you delete it at the provider, after judging.
+until you delete it at the provider, after the last judging that uses the site (at least Jan 19,
+2027; [`TIMELINE.md`](TIMELINE.md)).

@@ -17,6 +17,21 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 | 🔲 | **Deadline: the pages disagree.** Rules: Dec 7, 2026 "at the deadline displayed on the official Devpost submission page". Devpost's widget and schedule: **Dec 25, 2026, 5:00 PM EST**. A manager wrote "DEC 7" in the forum a month ago. | Keep the plan: submit on Dec 6, before any Dec 7 cut-off. You can still edit until Devpost closes submissions (Dec 25, 5:00 PM EST; re-read 2026-12-04: no organiser announcement, no later date). |
 | 🔲 | **Devpost's own judging box uses other criteria** (30/30/20/20: Innovation & Creativity, Technical Execution & Complexity, Design & UX, Presentation & Impact, including "Is the project fully deployable and practical for end-users?"). | Nothing to change; the write-up covers both sets. A working website link matters for "deployable". |
 
+## Other hackathons (added 2026-12-04)
+
+FORGE also qualifies for four more Devpost hackathons; dates, requirements and the freeze
+(Dec 25, 5:00 PM to Dec 30, 5:00 PM: no merges, no redeploys) are in [`TIMELINE.md`](TIMELINE.md).
+None of them changes what SLAY HACKS needs.
+
+| | Item | When (ET) |
+|---|---|---|
+| 🔲 | **AI OpenBuild:** enter FORGE; add representative AI inputs and outputs, one failure case and how it was tested, and a line that FORGE was built inside its window | Thu Dec 10, 11:45 PM |
+| ⚠️ | **A 3:00 cut of the video** for Arbiter (2–3 min max) and GenHacks (≤3 min); the SLAY HACKS cut runs longer | Fri Dec 18 |
+| 🔲 | **Arbiter Hacks V1**, General track: public repo, the 3:00 video, the description | Mon Dec 21, 12:00 AM |
+| 🔲 | **GenHacks**, track "AI, Agentic Systems, Cybersecurity, and Dev Tools": final text, the 3:00 video, tools and AI listed | Sat Dec 26, 5:00 PM |
+| ⚠️ | **Open Agentic Web Challenge:** an agentic page beside the app (built on a branch after brief 07, merged after the freeze), a video under 2 min with you explaining it | Mon Jan 11, 11:00 AM |
+| ⚠️ | **Keep the website up** until at least Jan 19 (later if the optional Twilio or PICO entries use it) | |
+
 ## Required submission items
 
 | # | Requirement | Status | Where / what's left |

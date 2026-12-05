@@ -16,6 +16,9 @@ Matthew's goal (brief 04): FORGE as **a website anyone can open** (keyless), **a
 download**, and **a demo that works for him**, then a complete Devpost submission for SLAY HACKS
 2026.
 
+*(2026-12-04: the dates below are superseded. Devpost closes SLAY HACKS Fri Dec 25, 5:00 PM EST;
+the current calendar, with the other hackathons, is [`docs/TIMELINE.md`](../TIMELINE.md).)*
+
 - **Tue Dec 1:** Matthew creates the Google Cloud free-trial VM and sends its external IP.
 - **Thu Dec 3: feature freeze.** After it, only bug fixes, screenshots, docs.
 - **Sat Dec 5:** Matthew records the video himself.

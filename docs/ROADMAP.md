@@ -90,8 +90,9 @@ Engineering and proof never need a key, so they come first.
 
 ## Calendar
 
-Feature freeze: **Thu Dec 3**. Submit by **Sun Dec 6** (one day of buffer before the Dec 7
-deadline).
+The weeks below are the original 30-day plan, kept as written. The SLAY HACKS deadline moved to
+**Fri Dec 25, 5:00 PM EST**; the calendar from Dec 4 on, including the other hackathons FORGE is
+entering, is [`TIMELINE.md`](TIMELINE.md).
 
 ### Week 1 · Nov 8–15 · generative design
 - ✅ **The pre-split refactor** (done Nov 8; see TEAM.md): `api.py` into routers, `store.ts` into

@@ -12,7 +12,9 @@ anything not checked says so.
 FORGE turns plain-language part requests into real parametric OpenCascade B-rep CAD, measures
 it, checks its strength with validated FEA, can carve it by topology optimisation (re-checked by
 an independent FEA), and exports verified STEP/STL/3MF/PDF/DXF. Hackathon entry for SLAY HACKS
-2026: **deadline Mon Dec 7, feature freeze Thu Dec 3, submit Sun Dec 6.** One developer,
+2026: **Devpost closes it Fri Dec 25, 5:00 PM EST** (the rules text still says Dec 7, so a
+complete entry goes in before then); the calendar, with four more hackathons FORGE is entering,
+is `docs/TIMELINE.md`. One developer,
 Matthew, plus Claude Code sessions. **No API key exists on this machine and none may be added.**
 Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROADMAP.md`.
 
@@ -291,7 +293,7 @@ brief 04 session did and knew, the state to verify, and what is left to the subm
 (`docs/briefs/matthew-04-ship-it.md`) is still the plan it continues.
 
 ```
-Continue work on FORGE (SLAY HACKS 2026). I'm Matthew. Feature freeze Thu Dec 3, I record the video by Sat Dec 5, I submit Sun Dec 6.
+Continue work on FORGE (SLAY HACKS 2026). I'm Matthew. Devpost closes SLAY HACKS Fri Dec 25, 5:00 PM EST; the calendar, with the other hackathons I'm entering, is docs/TIMELINE.md.
 Working directory: /Users/mfinkelstein/Desktop/Slay Hacks/forge
 
 Read docs/briefs/matthew-06-handoff.md in full first: it was written by the chat before you so you can carry on exactly where it stopped, and it lists how I work, the state to verify, what's left and the gotchas. Then CLAUDE.md, docs/briefs/matthew-04-ship-it.md, NEXT_CHAT_HANDOFF.md, docs/SUBMISSION_CHECKLIST.md and docs/DEPLOY_VM.md.

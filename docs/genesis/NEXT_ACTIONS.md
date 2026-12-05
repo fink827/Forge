@@ -8,7 +8,8 @@ Updated 2026-11-30. Start from `docs/briefs/matthew-06-handoff.md` (the handoff)
 ## For Matthew (only he can do these)
 
 1. **The website:** done 2026-12-01 (https://34-9-229-137.sslip.io). Never "Upgrade" the Google
-   Cloud account; after judging, delete the VM `forge` and the static address `forge-ip`.
+   Cloud account; delete the VM `forge` and the static address `forge-ip` only after the last
+   judging that uses the site (at least Jan 19, 2027; `docs/TIMELINE.md`).
 2. **CI:** read GitHub Actions for the latest pushes (repository private, so no session can).
 3. **Make the repository public** (Settings → Change visibility), then the "Desktop app" workflow
    can build Windows and Linux for free.

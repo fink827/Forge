@@ -7,6 +7,47 @@ Conversation title: **PROJECT GENESIS | Complete Audit, Architecture & Autonomou
 Read this first, then `CLAUDE.md`. Everything below was checked in the session that wrote it;
 anything not checked says so.
 
+## 0. Update 2026-12-05: brief 07 (an AI model as the design engineer, measured) is done
+
+Read `docs/briefs/matthew-07-design-agent.md` for the design and `docs/evidence/agent/README.md`
+for the results and everything odd that happened. In short:
+
+- **On `main` and deployed:** the MCP server has 14 tools (was 6) incl. `check_requirements`;
+  the Assistant takes a user's own Gemini, Groq or OpenRouter key besides Anthropic
+  (`backend/forge/llm_compat.py`; default Gemini model `gemini-3.5-flash-lite`); the benchmark
+  harness (`backend/scripts/agent_bench.py`, `backend/forge/bench/`); 40 briefs committed before
+  any run.
+- **Measured (2026-12-05, Gemini 3.5 Flash-Lite, Google's free tier):** held-out briefs 51 of 55
+  runs (attempt 1: 29 of 30; attempt 2: 22 of 25, cut short by the daily quota); development
+  briefs 9 of 10. In-app interpreter on the same model: 60 of 62 held-out requests
+  (`docs/evidence/assistant/`). Local Qwen2.5-7B: no design saved in 6 finished runs; stopped.
+- **There is now a key on this Mac:** Matthew's free Gemini key, in `backend/.env`
+  (git-ignored) as `GEMINI_API_KEY=`. He allowed it for free-tier runs on his own machine only.
+  Never print, log, commit or copy it; never put it in CI, the site, a test or a transcript;
+  never type it into a browser field (he does that himself). No spending: free tiers only.
+  There is still no Anthropic key, and the Claude-key path in the app is still unrun.
+- **Free-tier limits met:** `gemini-4-hydrogen` 20 requests a day on this key;
+  `gemini-3.5-flash-lite` ran about 55 briefs plus about 110 interpreter requests in a day before
+  the quota ended a run (it resets at midnight Pacific). `agent_bench.py run` exits 3 on quota and
+  resumes with the same command.
+- **Open, in order:**
+  1. Re-measure after the tool fix. Attempt 2's two new failures were the model writing
+     `part_type` where a spec has `template`; the MCP tools accept that since `9713596`. All
+     transcripts in `docs/evidence/agent/` predate the fix. Run the held-out set again under a
+     **new label** (`--label "gemini-3.5-flash-lite@generativelanguage.googleapis.com+spec-alias"`)
+     so the before and after stay apart, say in the evidence README that the fix was made after
+     seeing held-out runs, then quote the new number beside the old one, not instead of it.
+  2. Matthew's video shots 7b and 7c (`docs/demo/recording-guide.md`). 7c (Gemini key in the
+     Settings page) has never been clicked through with a real key; only the HTTP route has.
+  3. Brief t17's `bolt_count` requirement is unfair to a square flange (it always has 4 holes).
+     The brief is frozen; a second, harder brief set would be the place to do better.
+  4. Groq and OpenRouter have never been called with a real key.
+- **Gotchas found:** Gemini's thinking models need each tool call's `extra_content` sent back
+  (fixed `204b0d2`). CI is faster than the Mac in places: `tests/conftest.py` now clears the
+  rate-limit window before every test (`d7c67ec`). A local `llama-server` 7B model at about 13
+  tokens/s needs the Mac to itself; stop the backend test suites while it runs. Python's output
+  to a redirected log is buffered: read the transcripts for progress, not the log.
+
 ## 1. What FORGE is, and where it is going
 
 FORGE turns plain-language part requests into real parametric OpenCascade B-rep CAD, measures
@@ -15,7 +56,7 @@ an independent FEA), and exports verified STEP/STL/3MF/PDF/DXF. Hackathon entry 
 2026: **Devpost closes it Fri Dec 25, 5:00 PM EST** (the rules text still says Dec 7, so a
 complete entry goes in before then); the calendar, with four more hackathons FORGE is entering,
 is `docs/TIMELINE.md`. One developer,
-Matthew, plus Claude Code sessions. **No API key exists on this machine and none may be added.**
+Matthew, plus Claude Code sessions. **Since 2026-12-04 there is one key on this machine, Matthew's free Gemini key in `backend/.env` (section 0); no other may be added.**
 Target end state and judging logic: `docs/genesis/PROJECT_VISION.md`, `docs/ROADMAP.md`.
 
 ## 2. How Matthew works (must follow)

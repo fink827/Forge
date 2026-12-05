@@ -391,6 +391,23 @@ def test_malformed_tool_calls_become_tool_results(stub, forge, tmp_path):
     assert t["counts"]["harness_corrections"] == 4 and t["counts"]["turns"] == 4
 
 
+def test_provider_fields_on_a_tool_call_go_back_unchanged(stub, forge, tmp_path):
+    """Gemini's thinking models answer 400 ("missing a thought_signature") on the next request unless
+    each tool call returns the `extra_content` it came with (first real run, 2026-12-05)."""
+    sig = {"google": {"thought_signature": "c2lnbmF0dXJl"}}
+    stub.script = [
+        _body({"content": None, "tool_calls": [
+            {"id": "x1", "type": "function", "extra_content": sig,
+             "function": {"name": "list_part_types", "arguments": "{}"}}]}, "tool_calls"),
+        answer("Done."),
+    ]
+    t = ag.Episode(model_for(stub), mcp_for(forge), BRIEFS["bracket-light"], 1,
+                   ag.transcript_path(tmp_path, "s", "m", 1), label="s", set_name="example").run()
+    sent = stub.requests[1]["messages"][2]["tool_calls"][0]
+    assert sent["extra_content"] == sig and sent["id"] == "x1" and sent["function"]["name"] == "list_part_types"
+    assert t["messages"][2]["tool_calls"][0]["extra_content"] == sig  # and it is in the transcript
+
+
 def test_rate_limit_backoff_honours_retry_after(stub, forge, tmp_path):
     sleeps: list[float] = []
     stub.script = [http(429, {"error": "slow down: requests per minute"}, {"Retry-After": "3"}),

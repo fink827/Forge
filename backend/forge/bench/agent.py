@@ -361,10 +361,15 @@ class Episode:
                         problem = (f"FORGE has no tool named {name!r}. Its tools are: "
                                    f"{', '.join(sorted(self.tool_names))}.")
                     prepared.append((cid, name, raw, args, problem))
+                # Fields a provider adds to a tool call beside id / type / function go back to it
+                # unchanged: Gemini's thinking models refuse the next request (HTTP 400) unless each
+                # call returns its `extra_content` (the thought signature).
+                extras = [{k: v for k, v in (call or {}).items() if k not in ("id", "type", "function")}
+                          if isinstance(call, dict) else {} for call in calls]
                 t["messages"].append({"role": "assistant", "content": content or None, "tool_calls": [
-                    {"id": cid, "type": "function",
+                    {**extra, "id": cid, "type": "function",
                      "function": {"name": name, "arguments": json.dumps(args if isinstance(args, dict) else {}, ensure_ascii=False)}}
-                    for cid, name, raw, args, problem in prepared]})
+                    for (cid, name, raw, args, problem), extra in zip(prepared, extras)]})
                 for cid, name, raw, args, problem in prepared:
                     if c["tool_calls"] >= self.caps.max_tool_calls:
                         t["steps"].append(step)

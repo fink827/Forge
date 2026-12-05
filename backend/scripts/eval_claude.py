@@ -15,6 +15,13 @@ equally good alternative readings (any one passes).
 Grading is deterministic: the action, the template and every parameter the request states
 (numbers within 1 %); the spec must also validate and build. Writes docs/eval/<stamp>.md and
 .json. The key is read from the environment only and never written anywhere.
+
+--provider gemini|groq|openrouter runs the same cases through the app's OpenAI-compatible
+interpreter (forge/llm_compat.py) instead of Claude, with your own free-tier key: read from
+GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY in the environment or backend/.env, never
+printed or written. --provider-model picks another model at that provider; --pause waits between
+cases, and a case that hits the provider's rate limit is retried after a minute (up to 3 times)
+and is otherwise reported as "not answered", apart from the failures.
 """
 from __future__ import annotations
 
@@ -27,8 +34,9 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+ENV_FILE = pathlib.Path(__file__).resolve().parents[1] / ".env"
 
-from forge import ai  # noqa: E402
+from forge import ai, llm_compat  # noqa: E402
 from forge.engine import DesignError, build_design  # noqa: E402
 from forge.spec import default_spec  # noqa: E402
 
@@ -148,26 +156,65 @@ def grade(case, res, build: bool = True) -> tuple[bool, list[str]]:
     return not why, why
 
 
-def run(interp, name: str, cases, build: bool = True, quiet: bool = False) -> dict:
-    """`quiet` prints only the score: for a held-out set whose individual failures stay unseen."""
+def read_env(name: str, env_file: pathlib.Path = ENV_FILE) -> str | None:
+    """`name` from the environment, else from backend/.env (`NAME=value`). Never printed."""
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        line = line.strip().removeprefix("export ").lstrip()
+        k, sep, v = line.partition("=")
+        if sep and k.strip() == name:
+            return v.strip().strip("'\"") or None
+    return None
+
+
+def rate_limited(e: Exception) -> bool:
+    return isinstance(e, ai.LLMError) and "rate limit" in str(e)
+
+
+def run(interp, name: str, cases, build: bool = True, quiet: bool = False, pause: float = 0.0,
+        retry_wait: float = 60.0) -> dict:
+    """`quiet` prints only the score: for a held-out set whose individual failures stay unseen.
+    A case the provider's rate limit stopped (after 3 retries) is "not answered": counted apart,
+    never as a pass."""
     rows = []
     for case in cases:
         c = as_case(case)
         cur = default_spec(c["current"]) if c["current"] else None
+        if pause and rows:
+            time.sleep(pause)
         t = time.perf_counter()
-        try:
-            res = interp.interpret(c["request"], cur, []) if name != "rules" else interp.interpret(c["request"], cur)
-            ok, why = grade(c, res, build)
-            attempts = res.attempts
-        except Exception as e:  # noqa: BLE001 - an eval records failures, it doesn't stop on them
-            ok, why, attempts = False, [f"{type(e).__name__}: {e}"], 0
+        unanswered = False
+        for retry in range(4):
+            try:
+                res = interp.interpret(c["request"], cur, []) if name != "rules" else interp.interpret(c["request"], cur)
+                ok, why = grade(c, res, build)
+                attempts = res.attempts
+            except Exception as e:  # noqa: BLE001 - an eval records failures, it doesn't stop on them
+                ok, why, attempts = False, [f"{type(e).__name__}: {e}"], 0
+                if rate_limited(e):
+                    unanswered = True
+                    if retry < 3:
+                        time.sleep(retry_wait)
+                        t = time.perf_counter()
+                        continue
+            else:
+                unanswered = False
+            break
         rows.append({"request": c["request"], "pass": ok, "why": why, "seconds": round(time.perf_counter() - t, 2),
-                     "attempts": attempts})
+                     "attempts": attempts, **({"not_answered": True} if unanswered else {})})
         if not quiet:
             print(f"[{name}] {'PASS' if ok else 'FAIL'} {rows[-1]['seconds']:>6.2f}s  {c['request'][:70]}"
                   + ("" if ok else f"  ← {why}"))
-    print(f"[{name}] {sum(r['pass'] for r in rows)}/{len(rows)} passed")
-    return {"engine": name, "rows": rows, "passed": sum(r["pass"] for r in rows), "total": len(rows)}
+    skipped = sum(bool(r.get("not_answered")) for r in rows)
+    print(f"[{name}] {sum(r['pass'] for r in rows)}/{len(rows)} passed"
+          + (f" ({skipped} not answered: rate limit)" if skipped else ""))
+    return {"engine": name, "rows": rows, "passed": sum(r["pass"] for r in rows), "total": len(rows),
+            "not_answered": skipped}
 
 
 def cost(usage: dict, model: str) -> float | None:
@@ -190,6 +237,10 @@ def main(argv=None) -> int:
     ap.add_argument("--no-build", action="store_true", help="skip building each spec with the kernel (quick runs)")
     ap.add_argument("--score-only", action="store_true",
                     help="print and write only the score, not the individual results (for the held-out test set)")
+    ap.add_argument("--provider", choices=sorted(llm_compat.PROVIDERS),
+                    help="run the app's OpenAI-compatible interpreter with your own free-tier key instead of Claude")
+    ap.add_argument("--provider-model", help="another model at --provider (default: the app's default for it)")
+    ap.add_argument("--pause", type=float, default=0.0, help="seconds to wait between cases (free-tier rate limits)")
     args = ap.parse_args(argv)
     if args.model:
         os.environ["FORGE_LLM_MODEL"] = args.model
@@ -204,7 +255,24 @@ def main(argv=None) -> int:
     build, quiet = not args.no_build, args.score_only
     results = [run(ai.RuleInterpreter(), "rules", cases, build, quiet)]
     usage, model = None, ai.llm_config()["model"]
-    if not args.rules_only:
+    engine = "claude"
+    if args.provider and not args.rules_only:
+        engine = args.provider
+        if args.provider_model:
+            os.environ[f"FORGE_{args.provider.upper()}_MODEL"] = args.provider_model
+        prov = llm_compat.get(args.provider)
+        key = read_env(f"{args.provider.upper()}_API_KEY")
+        if prov is None or not key:
+            print(f"No {args.provider.upper()}_API_KEY in the environment or backend/.env — ran the offline baseline only.")
+        elif not llm_compat.valid_key(prov, key):
+            print(f"The {prov.label} key has the wrong shape — ran the offline baseline only.")
+        else:
+            model = prov.model
+            print(f"\nSending {len(cases)} requests to {prov.label} {model} (free tier; no cost estimate).")
+            llm = llm_compat.CompatInterpreter(prov, key)
+            results.append(run(llm, engine, cases, build, quiet, args.pause))
+            usage = {**llm.usage, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+    elif not args.rules_only:
         if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
             print("No ANTHROPIC_API_KEY in the environment — ran the offline baseline only.")
         else:
@@ -221,20 +289,21 @@ def main(argv=None) -> int:
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    spent = cost(usage, model) if usage else None
+    spent = cost(usage, model) if usage and engine == "claude" else None
     if quiet:  # keep the held-out set's individual results unseen: scores only
         results = [{k: v for k, v in r.items() if k != "rows"} | {"rows": []} for r in results]
-    report = {"stamp": stamp, "set": set_name, "built": build, "model": model, "effort": ai.llm_config()["effort"],
+    report = {"stamp": stamp, "set": set_name, "built": build, "model": model, "provider": engine,
+              "effort": ai.llm_config()["effort"] if engine == "claude" else None,
               "results": results, "usage": usage, "cost_usd": spent}
     (out / f"{stamp}-{set_name}.json").write_text(json.dumps(report, indent=2))
     lines = [f"# FORGE interpreter eval — {stamp}, set “{set_name}”"
              + ("" if build else " (specs not built)"), "",
-             "| Engine | Passed | Mean latency | Repair attempts > 1 |", "|---|---|---|---|"]
+             "| Engine | Passed | Not answered (rate limit) | Mean latency | Repair attempts > 1 |", "|---|---|---|---|---|"]
     for r in results:
         rows = r["rows"]
         lat = f"{sum(x['seconds'] for x in rows) / len(rows):.2f} s" if rows else "–"
-        lines.append(f"| {r['engine']}{' (' + model + ')' if r['engine'] == 'claude' else ''} | {r['passed']}/{r['total']} | "
-                     f"{lat} | {sum(x['attempts'] > 1 for x in rows) if rows else '–'} |")
+        lines.append(f"| {r['engine']}{' (' + model + ')' if r['engine'] != 'rules' else ''} | {r['passed']}/{r['total']} | "
+                     f"{r.get('not_answered', 0)} | {lat} | {sum(x['attempts'] > 1 for x in rows) if rows else '–'} |")
     if usage:
         lines += ["", f"Tokens: {usage['input_tokens']:,} in, {usage['output_tokens']:,} out, "
                   f"{usage['cache_read_input_tokens']:,} cache-read, {usage['cache_creation_input_tokens']:,} cache-write "

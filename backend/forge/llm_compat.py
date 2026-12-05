@@ -61,7 +61,10 @@ PROVIDERS: dict[str, Provider] = {
         # https://aistudio.google.com/docs/openai (OpenAI compatibility, "still in beta");
         # model: https://aistudio.google.com/docs/models + /docs/pricing ("Free of charge")
         base_url="https://generativelanguage.googleapis.com/v1beta/openai",
-        model="gemini-4-hydrogen",
+        # gemini-3.5-flash-lite is the model FORGE was measured with on a free key (2026-12-05:
+        # docs/evidence/assistant/ and docs/evidence/agent/). gemini-4-hydrogen, the first
+        # default, allowed that free key 20 requests a day.
+        model="gemini-3.5-flash-lite",
         # AI Studio keys: the older "AIza" + 35 characters, and since 2026-05-28 "auth keys"
         # (seen as "AQ." + token; the docs give no format, so this check is deliberately loose)
         key_re=re.compile(r"^(?:AIza[0-9A-Za-z_\-]{35}|AQ\.[0-9A-Za-z_\-.]{20,400})$"), key_hint="AQ.… or AIza…",

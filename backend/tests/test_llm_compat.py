@@ -319,7 +319,7 @@ def test_key_check(client, stub):
     stub({"object": "list", "data": [{"id": "openai/gpt-oss-20b"}, {"id": "llama-3.1-8b-instant"}]})
     r = client.post("/api/llm/check", headers={"X-LLM-Provider": "groq", "X-LLM-Key": GROQ_KEY}).json()
     assert r == {"ok": True, "model": "openai/gpt-oss-20b", "provider": "groq", "label": "Groq"}
-    s = stub({"object": "list", "data": [{"id": "models/gemini-4-hydrogen"}]})
+    s = stub({"object": "list", "data": [{"id": "models/gemini-3.5-flash-lite"}]})
     r = client.post("/api/llm/check", headers={"X-LLM-Provider": "gemini", "X-LLM-Key": GEMINI_KEY}).json()
     assert r["ok"] and str(s.requests[0].url) == "https://generativelanguage.googleapis.com/v1beta/openai/models"
     stub({"object": "list", "data": [{"id": "some-other-model"}]})

@@ -83,5 +83,6 @@ def grade_runs(runs_dir: Path, mcp: MCPClient, *, labels: list[str] | None = Non
         g = grade(t, mcp)
         write_atomic(gp, g)
         counts[g["outcome"]] = counts.get(g["outcome"], 0) + 1
-        log(f"{p.parent.name}/{p.name}: {g['outcome']}" + (f" — {g.get('reason')}" if g.get("reason") else ""))
+        log(f"{p.parent.name}/{p.name}: {g['outcome']}" + (f" — {g.get('reason')}" if g.get("reason") else "")
+            + (f" — {g['view_url']}" if g.get("view_url") else ""))
     return counts

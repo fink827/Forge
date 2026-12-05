@@ -49,11 +49,18 @@ about 2½ minutes, no High), so film shot 4 on the Mac.
 ## Rules that keep it honest (hackathon rule on accurate representation)
 
 - Say once, near the start, that the requests are read by **FORGE's offline interpreter** (no AI
-  key). Only say Claude did something where Claude really did it: shot 7b below (the MCP run),
-  or a recording made with your own key in Settings.
-- Shot 7b shows the AI. If you show the 2026-12-03 run from its file, **say it is a recording**
-  ("this is a recorded run from December 3rd") and put "Recorded run" on screen. If you run it
-  again live in Claude Code, that is a new real run: keep it unedited apart from labelled speed-ups.
+  key), unless you record with your Gemini key active in Settings (shot 7c), in which case the
+  chat itself shows which model read each request. Only say a model did something where a model
+  really did it: shots 7b and 7c below.
+- Shot 7b shows the AI. A live run is a new real run: keep it unedited apart from labelled
+  speed-ups, **and keep it whatever the result is**. The model passed 51 of 55 runs, not all of
+  them. If a take fails, you may record another take, but then don't say or imply it works every
+  time: say the measured number ("51 of 55 runs"). If you show the results page instead, say it
+  is a recorded result from December 5th.
+- Say the model's real name and tier: "Gemini 3.5 Flash-Lite, on a free key". Don't say "Claude"
+  for these shots.
+- Never show the key: it is read from `backend/.env`, which must not be open on screen, and in
+  Settings paste it **before** you start recording.
 - The CAD, measurements, FEA, generative design and the design review's fixes are **engineering
   code, not AI**. Don't call them AI: say "FORGE fixes it", not "the AI fixes it".
 - If you cut or speed up a wait, **say so** ("this part is sped up") or put a label on screen.
@@ -79,12 +86,36 @@ templates on the start screen are a list, not cards. Every button and tab name i
 | 5 | **New Design**, type: **Make a NEMA 17 motor mount assembly with a 4 mm plate and an 8 mm output shaft 60 mm long.** Open **Analysis** (the mates table), drag the **Exploded view** slider out and back. Then **Params** → set **Motor screw length** to **12**, Enter → **Analysis** (the Design review card is now at the top: scroll down a little to the red "4 overlaps between parts") → **X-ray**. Click **X-ray** again before the next shot (it stays on). | 5–15 s each | "Assemblies too: it picks the screws and measures every mate. If I make the screws 12 mm they hit the motor, and it finds the clash and shows it in red." |
 | 6 | **New Design**, type: **Sheet metal u-channel from 2 mm aluminium, 30, 50 and 30 mm flanges, 60 mm wide.** Turn it, then **Make** tab → scroll to the flat pattern. | 2–5 s | "Sheet metal: it works out the flat pattern with the bend allowances, ready as a DXF for a laser cutter." |
 | 7 | **New Design** → **Import a STEP part and design a plate that bolts to it** → choose `forge/docs/demo/nema17-motor.step`. Show the found holes, then **Build the plate**, and turn the view. | 5–20 s | "And I can bring a part in. It finds the motor's bolt pattern and shaft, and designs a plate that bolts straight onto it." |
-| 7b | **The AI part (recommended; about 25 s).** Either (a) open `docs/evidence/mcp/agent-run-shelf-bracket.md` (on GitHub once the repository is public, or in your editor) and scroll from the request through the tool calls to Claude's answer; or (b) run it live: in a terminal with the backend running, `claude mcp add --transport http forge http://127.0.0.1:8000/api/mcp`, then ask Claude the same request (README → "Use FORGE from Claude"). It uses your Claude subscription, no API key. | (a) none; (b) about 45 s, speed it up and say so | "FORGE is also a tool for an AI agent. Here Claude, connected over MCP, designs a shelf bracket with FORGE's own tools, checks it with the FEA and hands back a link. Every number it gives comes from FORGE's tools. [For (a): This is a recorded run from December 3rd.]" |
+| 7b | **The AI part: a model as the design engineer (recommended; about 30 s).** In a terminal (big font), with the backend running and your Gemini key in `backend/.env`, run the one-brief command under "Shot 7b commands" below. The model's tool calls scroll by, one line per turn. Then run the grade command: it prints **passed** (or not) and the design's link. Open the link to show the part. Then show the results table: `docs/evidence/agent/README.md` on GitHub. | run 20–60 s (speed it up and say so), grade 5–20 s | "FORGE is also a set of tools for an AI model. Here a Gemini model on a free key gets a written brief: an L-bracket with slotted M6 holes. It picks the part, builds it, checks it and saves it, using only FORGE's tools. Then FORGE's own checker grades the saved part against the brief. It doesn't take the model's word for it. On thirty briefs it had never seen, the model passed 51 of 55 runs. Every transcript is in the repository." |
+| 7c | *(Optional, about 15 s; **not yet walked with a real key in the browser**, so try it before recording.)* Before recording: **Settings** → **AI interpreter** → Provider **Google Gemini** → paste your key → **Use** (it should say "Key works"). Then record: **New Design**, type **A PETG shelf bracket, 60 mm base and 50 mm upright, 25 mm wide and 4 mm thick, with a gusset**, and point at the line under the reply that names the model ("Google Gemini · gemini-3.5-flash-lite · your key"). | 3–10 s | "In the app, the same kind of model can read my requests, with my own free key. It only chooses the part and its numbers. The CAD kernel builds it and checks it." |
 | 8 | End on the app, or a title card. | | "Real CAD, real analysis, nothing faked. The engineering is done by the CAD kernel and the solvers. That's FORGE." |
 
-**To get under 3 minutes**, drop in this order: shot 6, shot 7, the X-ray part of shot 5. Keep
-shot 7b: without it the video shows no AI at all, and AI integration is a judged criterion. The
-rules recommend about 2 to 4 minutes; stay under 4.
+**To get under 3 minutes**, drop in this order: shot 7c, shot 6, shot 7, shot 2b, the X-ray part
+of shot 5. Keep shot 7b: without it the video shows no AI at all, and AI integration is a judged
+criterion. The rules recommend about 2 to 4 minutes; stay under 4. (Other hackathons FORGE
+enters want a 3:00 cut: `docs/TIMELINE.md`.)
+
+### Shot 7b commands
+
+Gemini's free tier allows a limited number of requests a day (the benchmark used it up on
+2026-12-05; it resets at midnight Pacific time), so do a practice run and the real take on the
+same day and don't run the whole benchmark before recording. Use a folder of your own for the
+take so it doesn't mix with the evidence:
+
+```bash
+cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge/backend" && rm -rf ~/forge-video-run && .venv/bin/python scripts/agent_bench.py run --set test --briefs t05-bracket-slots --forge http://127.0.0.1:8000 --base-url https://generativelanguage.googleapis.com/v1beta/openai --model gemini-3.5-flash-lite --key-env GEMINI_API_KEY --runs-dir ~/forge-video-run
+```
+
+```bash
+cd "/Users/mfinkelstein/Desktop/Slay Hacks/forge/backend" && .venv/bin/python scripts/agent_bench.py grade --set test --forge http://127.0.0.1:8000 --runs-dir ~/forge-video-run
+```
+
+The brief it runs (t05): "An L-bracket with slotted holes for M6 screws…" (the full text and
+its requirements are in `backend/scripts/agent_briefs/test.json`). This brief passed on the
+first benchmark attempt (7 turns, about 20 s) and failed on the second and on a practice run,
+both times because the model wrote `part_type` where FORGE wanted `template`; FORGE's tools
+accept that since 2026-12-05, but this brief has **not been re-run since** (the quota was used
+up). Any other brief id from `test.json` works the same way.
 
 ## After recording
 

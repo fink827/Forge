@@ -576,7 +576,11 @@ def test_evidence_is_deterministic_and_keyless(stub, forge, tmp_path):
     r = run_set([BRIEFS["bracket-light"], BRIEFS["wheel-70"]], "example", model_for(stub), mcp, runs, "stub-model@x",
                 forge_meta={"commit": "abc123", "commit_dirty": False}, log=lambda s: None)
     assert r == {"ran": 2, "skipped_complete": 0}
-    assert grade_runs(runs, mcp, log=lambda s: None) == {"passed": 1, "no_design": 1}
+    lines: list[str] = []
+    assert grade_runs(runs, mcp, log=lines.append) == {"passed": 1, "no_design": 1}
+    passed = [ln for ln in lines if ": passed" in ln]  # a graded design's line ends with its link
+    assert len(passed) == 1 and "/s/" in passed[0].rsplit(" — ", 1)[-1]
+    assert not any("/s/" in ln for ln in lines if "no_design" in ln)
     assert grade_runs(runs, mcp, log=lambda s: None) == {}  # graded runs are not graded again
     with pytest.raises(MCPError, match="no check_requirements"):  # no run is marked an error for a missing tool
         grade_runs(runs, NoCheckMCP("http://testserver", http=forge), regrade=True, log=lambda s: None)

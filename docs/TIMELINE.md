@@ -29,7 +29,7 @@ re-read each event's page and rules before entering.
 |---|---|---|
 | Before Mon Dec 7 | SLAY HACKS: a complete entry in on Devpost (editable until Dec 25) | Matthew |
 | **Thu Dec 10, 11:45 PM** | **AI OpenBuild** closes: enter FORGE | Matthew; Claude drafts the extra text |
-| Dec 5 to ~Dec 24 | Brief 07 phases 1–4: MCP tools, benchmark, providers, runs, evidence | sessions |
+| Dec 5 (done) | Brief 07 phases 1–4: MCP tools, benchmark, providers, runs, evidence. All on `main` and deployed on Dec 5; left over: re-measure after the `part_type` tool fix, Matthew's video shots 7b/7c | sessions |
 | Fri Dec 18 | A 3:00 cut of the video (for Arbiter and GenHacks) | Claude edits, Matthew approves |
 | **Sun Dec 20, 9:00 PM PST (Mon Dec 21, 12:00 AM ET)** | **Arbiter Hacks V1** closes (General track) | Matthew |
 | **Fri Dec 25, 5:00 PM** | **SLAY HACKS** closes; last edits before it; freeze starts | Matthew |
@@ -98,8 +98,8 @@ and a public YouTube video **under 2 minutes** showing it in a browser, with Mat
 
 Plan:
 
-- [ ] Branch `matthew/agentic-web` from `main` once brief 07's MCP tools (phase 1) and providers
-      (phase 3) are merged; its own worktree and ports (8400/3400). Start no earlier than that, and
+- [ ] Branch `matthew/agentic-web` from `main`: brief 07's MCP tools (phase 1) and providers
+      (phase 3) have been on `main` since 2026-12-05 (`49da0b7`), so this can start; its own worktree and ports (8400/3400). Start no earlier than that, and
       not while the brief 07 sessions are using the Mac.
 - [ ] Build it as an addition beside the existing app, so nothing a SLAY HACKS judge sees changes:
       an agent network whose tools are FORGE's own `/api/mcp`, driven by the visitor's model.

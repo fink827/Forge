@@ -1,8 +1,9 @@
 # SLAY HACKS 2026 — submission checklist for FORGE
 
 Every row re-checked against [`HACKATHON_RULES.md`](HACKATHON_RULES.md) and the repository on
-**2026-11-27** (brief 04). Feature freeze **Thu Dec 3**; Matthew submits **Sun Dec 6**; Devpost
-deadline **Mon Dec 7, 2026** (the exact time is on the Devpost submission page). Text to paste
+**2026-11-27** (brief 04). Matthew submits a complete entry **by Sun Dec 6** (the written rules
+say Dec 7); Devpost closes submissions **Fri Dec 25, 2026, 5:00 PM EST** (widget and schedule,
+re-read 2026-12-04), and the entry can be edited until then. Text to paste
 is in [`DEVPOST.md`](DEVPOST.md); every place that still needs Matthew is marked
 **[TODO Matthew: …]** there.
 
@@ -13,7 +14,7 @@ Legend: ✅ done · ⚠️ needs attention · 🔲 only you can do it
 | | Item | What to do |
 |---|---|---|
 | 🔲 | **Eligibility says "Students only"** (and "above legal age of majority"; companies excluded). A violation of the published eligibility is a disqualification ground (rule 11.5). The overview also welcomes "independent builders", and the forum question about it has no answer. | Confirm you are an enrolled student. If not, email slayyhacks@gmail.com before submitting and ask whether independent builders are eligible. |
-| 🔲 | **Deadline: the pages disagree.** Rules: Dec 7, 2026 "at the deadline displayed on the official Devpost submission page". Devpost's widget and schedule: **Dec 25, 2026, 5:00 PM EST**. A manager wrote "DEC 7" in the forum a month ago. | Keep the plan: submit on Dec 6, before any Dec 7 cut-off. You can still edit until Devpost closes submissions. |
+| 🔲 | **Deadline: the pages disagree.** Rules: Dec 7, 2026 "at the deadline displayed on the official Devpost submission page". Devpost's widget and schedule: **Dec 25, 2026, 5:00 PM EST**. A manager wrote "DEC 7" in the forum a month ago. | Keep the plan: submit on Dec 6, before any Dec 7 cut-off. You can still edit until Devpost closes submissions (Dec 25, 5:00 PM EST; re-read 2026-12-04: no organiser announcement, no later date). |
 | 🔲 | **Devpost's own judging box uses other criteria** (30/30/20/20: Innovation & Creativity, Technical Execution & Complexity, Design & UX, Presentation & Impact, including "Is the project fully deployable and practical for end-users?"). | Nothing to change; the write-up covers both sets. A working website link matters for "deployable". |
 
 ## Required submission items

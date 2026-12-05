@@ -10,6 +10,25 @@ word. The submission requirements match too; **item 7 is cut off on the Devpost 
 (it ends at "explaining its"), so nothing is missing from our copy. What the pages add, and where
 they disagree with each other, is in the next section.
 
+## Deadline re-check, 2026-12-04 (afternoon ET, logged out)
+
+- Devpost's deadline widget (overview and rules pages) and the
+  [schedule page](https://slayy-hacks.devpost.com/details/dates): submissions close
+  **Dec 25, 2026, 5:00 PM EST**; judging Dec 26, 9:00 AM – Dec 30, 5:00 PM EST; winners
+  Dec 31, 6:00 PM EST. The overview counts "21 more days to deadline". This is the date Devpost
+  enforces.
+- **No later date is shown anywhere**, and the organisers have not announced an extension: the
+  [updates page](https://slayy-hacks.devpost.com/updates) carries only sponsor posts (Adaption,
+  DevSwarm), and the forum thread
+  [Dates Extended](https://slayy-hacks.devpost.com/forum_topics/46055-dates-extended) has one
+  comment, another participant asking the same question. Rules §2 and the overview text still
+  say December 7 (judging Dec 8–14, winners Dec 16).
+- The eligibility thread ("Is it only open to students?") still has no organiser answer.
+- 1,124 participants registered; the project gallery is not published.
+
+**Plan:** a complete submission goes in **before Dec 7** (it covers the written rules) and is
+edited until Dec 25, 5:00 PM EST. Work after Dec 7 improves an entry that already exists.
+
 ## What the Devpost pages add (read 2026-12-03)
 
 ### Eligibility (the "Who can participate" box on the [overview](https://slayy-hacks.devpost.com/))
@@ -36,8 +55,8 @@ A manager answered "DEC 7" in the forum
 ([Submission Deadline Clarification](https://slayy-hacks.devpost.com/forum_topics/45801-submission-deadline-clarification),
 about 28 days before 2026-12-03, when the widget showed a different date). A newer thread,
 [Dates Extended](https://slayy-hacks.devpost.com/forum_topics/46055-dates-extended) (2026-12-02),
-asks whether the dates really moved; no organiser answer. **Plan for Dec 7**: submitting earlier
-is never wrong, and Devpost lets you edit a submission until the deadline it enforces.
+asks whether the dates really moved; no organiser answer (still none on 2026-12-04, see the
+re-check above). Submit before Dec 7, then edit until Dec 25.
 
 ### Prizes ([overview → Prizes](https://slayy-hacks.devpost.com/#prizes))
 

@@ -1,7 +1,7 @@
 # FORGE — rules for Claude Code sessions
 
 FORGE turns plain-language part requests into real OpenCascade B-rep CAD, with measured analysis,
-validated FEA and verified exports. It is a SLAY HACKS 2026 entry (deadline 2026-12-07).
+validated FEA and verified exports. It is a SLAY HACKS 2026 entry (Devpost closes submissions 2026-12-25, 5:00 PM EST; the written rules say 2026-12-07).
 
 Read first: `docs/HANDOFF.md` (architecture), `docs/TEAM.md` (areas, parallel sessions and the git
 workflow), `docs/ROADMAP.md` (the plan), `docs/HACKATHON_RULES.md` (what judges require).

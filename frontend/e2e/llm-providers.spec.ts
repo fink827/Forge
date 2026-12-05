@@ -11,7 +11,8 @@ async function openSettings(page: Page) {
   await page.goto("/");
   const menu = page.getByRole("button", { name: "Open menu" });
   if (await menu.isVisible()) await menu.click();
-  const side = page.locator("aside").filter({ visible: true });
+  // the sidebar (the Assistant panel is an <aside> too, and shows the same form when keyless)
+  const side = page.locator("aside").filter({ visible: true }).filter({ has: page.getByRole("button", { name: "Settings" }) });
   await side.getByRole("button", { name: "Settings" }).click();
   await expect(side.getByText("AI interpreter", { exact: true })).toBeVisible();
   return side;

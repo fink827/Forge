@@ -47,8 +47,9 @@ TARGETS = {  # (sys.platform, machine) -> (python-build-standalone triple, archi
     ("win32", "amd64"): ("x86_64-pc-windows-msvc", "windows-x64"),
     ("linux", "x86_64"): ("x86_64-unknown-linux-gnu", "linux-x64"),
 }
-# in backend/requirements.txt for the tests only; the app doesn't need them
-DEV_ONLY = {"pytest", "pypdfium2", "httpx"}
+# in backend/requirements.txt for the tests only; the app doesn't need them. (httpx was here until
+# 2026-12-05: forge/llm_compat.py now imports it at start-up, and the app without it did not start.)
+DEV_ONLY = {"pytest", "pypdfium2"}
 # Installed as dependencies but never loaded by FORGE: numba/llvmlite and the Jupyter viewer
 # (trame and its web server) come with CadQuery, matplotlib and networkx/imageio/tifffile with
 # scikit-image, pip only builds the bundle. Removing them is checked by running the whole backend

@@ -27,8 +27,8 @@ for the results and everything odd that happened. In short:
   never type it into a browser field (he does that himself). No spending: free tiers only.
   There is still no Anthropic key, and the Claude-key path in the app is still unrun.
 - **Free-tier limits met:** `gemini-4-hydrogen` 20 requests a day on this key;
-  `gemini-3.5-flash-lite` ran about 55 briefs plus about 110 interpreter requests in a day before
-  the quota ended a run (it resets at midnight Pacific). `agent_bench.py run` exits 3 on quota and
+  `gemini-3.5-flash-lite` has a daily limit too (not published per key; it ended the second
+  held-out attempt after 25 briefs; it resets at midnight Pacific). `agent_bench.py run` exits 3 on quota and
   resumes with the same command.
 - **Open, in order:**
   1. Re-measure after the tool fix. Attempt 2's two new failures were the model writing

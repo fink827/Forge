@@ -383,7 +383,7 @@ does the geometry, so every millimetre on screen is a millimetre in the STEP fil
   generative design.
 - **Deployment:** Docker Compose with Caddy for HTTPS on one x86-64 virtual machine; CI builds
   both images on Linux and streams a generative run through the proxy.
-- **Tests:** 1128 backend tests and 44 real-browser Playwright tests; GitHub Actions runs the
+- **Tests:** 1217 backend tests and 47 real-browser Playwright tests (2026-12-05: 1217 passed; 46 passed and 1, which needs a stand-in AI provider, skipped); GitHub Actions runs the
   backend tests and frontend checks on Linux on every push to `main`. They include the full demo
   flow through the HTTP API, hand-calculated volumes (revolves, shells, patterns, bearing
   housings, lofts, sweeps, threads), gear-mesh and thread-mating interference checks with
